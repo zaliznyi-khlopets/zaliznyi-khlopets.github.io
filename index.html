@@ -12,6 +12,7 @@
   <link rel="canonical" href="https://zaliznyi-khlopets.github.io/">
   <link rel="preload" href="/fonts/FixelDisplay-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/FixelText-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/FixelText-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
   <meta property="og:type" content="website">
   <meta property="og:locale" content="uk_UA">
   <meta property="og:site_name" content="Залізний хлопець">
@@ -138,7 +139,7 @@
             <p class="forecast__hint" data-forecast-hint>Мінус 80&nbsp;кг від старту</p>
             <div class="slider">
               <input id="fc-range" class="slider__input" type="range" min="70" max="170" step="1" value="110" data-forecast-range aria-valuetext="110 кілограмів">
-              <div class="slider__ticks" aria-hidden="true"><span>70</span><span>90</span><span>110</span><span>130</span><span>150</span><span>170</span></div>
+              <div class="slider__ticks" aria-hidden="true"><span style="--p:0">70</span><span style="--p:0.2">90</span><span style="--p:0.4">110</span><span style="--p:0.6">130</span><span style="--p:0.8">150</span><span style="--p:1">170</span></div>
             </div>
             <div class="field">
               <label for="fc-nick" class="field__label">Нік <span class="field__opt">— якщо хочеш у&nbsp;топ угадавших</span></label>
@@ -170,7 +171,7 @@
             <p class="crowd__meta" data-crowd-meta>Рахуємо квитки…</p>
           </div>
           <div class="histo" data-histo role="img" aria-label="Гістограма прогнозів"></div>
-          <div class="histo__axis" aria-hidden="true"><span>70</span><span>90</span><span>110</span><span>130</span><span>150</span><span>170&nbsp;кг</span></div>
+          <div class="histo__axis" aria-hidden="true"><span style="--p:0.0098">70</span><span style="--p:0.2059">90</span><span style="--p:0.4020">110</span><span style="--p:0.5980">130</span><span style="--p:0.7941">150</span><span style="--p:0.9902">170</span></div>
         </div>
       </div>
     </section>
