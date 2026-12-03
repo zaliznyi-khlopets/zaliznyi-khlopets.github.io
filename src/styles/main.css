@@ -323,3 +323,14 @@ button { cursor: pointer; }
 .sheet__img { width: 100%; height: auto; aspect-ratio: 9 / 16; max-height: 56dvh; object-fit: contain; border-radius: 14px; background: var(--night-950); }
 .sheet__hint { color: var(--ink-500); font-size: 13px; text-align: center; }
 .sheet__actions { display: grid; gap: var(--s3); }
+
+/* ---------- Ночь финала: итог и топ-10 ---------- */
+.finale { list-style: none; padding: 0; margin: 0; border-radius: var(--r-ctl); background: #050914aa; border: 1px solid var(--night-700); overflow: hidden; }
+.finale__row { display: grid; grid-template-columns: 36px 1fr auto 64px; gap: var(--s3); align-items: center; min-height: 48px; padding: 0 var(--s4); border-top: 1px solid #141a30; }
+.finale__row:first-child { border-top: 0; }
+.finale__row--me { background: #ffd23f14; }
+.finale__pos { color: var(--ink-500); font-weight: 600; }
+.finale__row:nth-child(-n+3) .finale__pos, .finale__row--me .finale__pos { color: var(--shirt); }
+.finale__nick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.finale__kg { font: 800 18px/1 var(--font-display); }
+.finale__diff { text-align: right; color: var(--signal-green); font-size: var(--fs-small); }

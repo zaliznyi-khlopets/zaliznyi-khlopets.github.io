@@ -1,5 +1,5 @@
 // Прогноз финального веса: ползунок-рейка, ник, «закомпостувати», гистограмма народного прогноза.
-import { api, myForecast, DataError } from './data.js';
+import { api, myForecast, DataError, mode, logEvent } from './data.js';
 import { setFlaps, fmtKg } from './flap.js';
 import { sound, vibrate } from './sound.js';
 import { plural, errorNotice } from './board.js';
@@ -11,13 +11,21 @@ let stats = null;
 let startKg = config.startKg;
 let currentKg = config.startKg;
 
+// Коды ошибок — docs/DATA.md (S2). У каждого свой текст.
 const ERR = {
   closed: 'Каса вже зачинена — фінальний ефір почався.',
-  duplicate: 'З цього телефона квиток уже закомпостовано.',
-  nick: 'Такий нік не пропустить контролер. Спробуй інший.',
+  already_submitted: 'З цього телефона квиток уже закомпостовано — ось він.',
+  nick_rejected: 'Цей нік не підійде, спробуй інший.',
+  nick_chars: 'Цей нік не підійде, спробуй інший.',
+  nick_too_long: 'Нік — до 20 символів.',
+  nick_empty: 'Нік порожній. Напиши хоч щось або зітри поле.',
+  bad_weight: 'Вага має бути від 60 до 250 кг.',
+  bad_device: 'Не вдалося впізнати телефон. Онови сторінку і спробуй ще.',
+  busy: 'На касі черга. Спробуй ще раз за хвилину.',
   network: 'Немає зв’язку. Перевір інтернет і натисни ще раз.',
-  unavailable: 'Каса тимчасово не працює. Спробуй за кілька хвилин.',
+  server: 'Щось пішло не так на сервері. Спробуй за кілька хвилин.',
 };
+const isNickErr = (c) => c?.startsWith('nick_');
 
 export function initForecast({ board }) {
   startKg = board?.startKg ?? startKg;
@@ -47,25 +55,40 @@ export function initForecast({ board }) {
   });
   range.addEventListener('change', () => vibrate(8));
 
-  nick.addEventListener('input', () => { nick.removeAttribute('aria-invalid'); $('[data-forecast-error]').hidden = true; });
+  // Ник проверяет сервер (фильтр мата), по паузе в наборе и при уходе с поля
+  let nickTimer = 0, nickSeq = 0;
+  const checkNick = async () => {
+    const v = nick.value.trim();
+    if (!v) return;
+    const seq = ++nickSeq;
+    const r = await api.checkNick(v);
+    if (seq !== nickSeq || nick.value.trim() !== v) return;
+    if (isNickErr(r.error)) fail(r.error, null, false);
+  };
+  nick.addEventListener('input', () => {
+    nick.removeAttribute('aria-invalid'); $('[data-forecast-error]').hidden = true;
+    clearTimeout(nickTimer); nickTimer = setTimeout(checkNick, 600);
+  });
+  nick.addEventListener('blur', () => { clearTimeout(nickTimer); checkNick(); });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const kg = Number(range.value);
     const n = nick.value.trim().replace(/\s+/g, ' ');
-    if (n && !/^[\p{L}\p{N} _.\-']{1,20}$/u.test(n)) return fail('nick', 'Лише літери, цифри, пробіл, «_», «.» і «-», до 20 символів.');
+    if (n.length > 20) return fail('nick_too_long');
     const btn = $('[data-forecast-submit]');
     btn.dataset.loading = ''; btn.setAttribute('aria-disabled', 'true');
     $('[data-btn-text]', btn).textContent = 'Компостуємо…';
     try {
       const res = await api.submitForecast({ kg, nick: n });
       myForecast.set({ kg: res.kg, nick: res.nick || '', at: new Date().toISOString() });
+      logEvent('forecast_submit');
       sound.chime(); vibrate([10, 40, 10]);
       showDone(true);
       refreshCrowd();
     } catch (err) {
-      const code = err instanceof DataError ? err.code : 'unavailable';
-      if (code === 'duplicate') { showDone(true); return; }
+      const code = err instanceof DataError ? err.code : 'server';
+      if (code === 'already_submitted' && err.forecast) { myForecast.set({ ...err.forecast, at: new Date().toISOString() }); showDone(true); return; }
       fail(code);
     } finally {
       delete btn.dataset.loading; btn.removeAttribute('aria-disabled');
@@ -73,16 +96,21 @@ export function initForecast({ board }) {
     }
   });
 
-  function fail(code, text) {
+  function fail(code, text, focus = true) {
     const el = $('[data-forecast-error]');
-    el.textContent = text || ERR[code] || ERR.unavailable;
+    el.textContent = text || ERR[code] || ERR.server;
     el.hidden = false;
-    if (code === 'nick') { nick.setAttribute('aria-invalid', 'true'); nick.focus(); }
+    if (isNickErr(code)) { nick.setAttribute('aria-invalid', 'true'); if (focus) nick.focus(); }
     if (code === 'closed') setClosed();
     vibrate(30);
   }
 
   if (myForecast.get()) showDone(false);
+  // Сервер — источник правды: прогноз этого устройства мог быть сделан до очистки кеша страницы
+  if (mode === 'live') api.getMyForecast().then((f) => {
+    if (f) { myForecast.set(f); showDone(false); }
+    else if (myForecast.get() && $('[data-forecast-closed]').hidden) { myForecast.set(null); $('[data-forecast-done]').hidden = true; form.hidden = false; }
+  }).catch(() => {});
   refreshCrowd();
 }
 
@@ -101,11 +129,27 @@ function showDone(focus) {
   if (focus) done.focus();
 }
 
-export function setClosed() {
+export function setClosed({ resultPublished = false } = {}) {
   $('[data-forecast-form]').hidden = true;
   $('[data-forecast-closed]').hidden = false;
   const done = $('[data-forecast-done]');
-  if (myForecast.get()) { done.hidden = false; $('[data-forecast-closed]').hidden = true; $('[data-mine-note]').innerHTML = 'Каса зачинена, твій квиток у&nbsp;грі. Дивимось фінал на&nbsp;СТБ.'; }
+  if (myForecast.get() && !resultPublished) { done.hidden = false; $('[data-forecast-closed]').hidden = true; $('[data-mine-note]').innerHTML = 'Каса зачинена, твій квиток у&nbsp;грі. Дивимось фінал на&nbsp;СТБ.'; }
+  if (resultPublished) { done.hidden = true; showFinale(); }
+}
+
+// Ночь финала: итог, топ-10 угадавших и место этого телефона
+async function showFinale() {
+  const box = $('[data-forecast-closed]');
+  try {
+    const f = await api.getFinale();
+    if (!f.resultPublished) return;
+    const row = (x, me) => `<li class="finale__row${me ? ' finale__row--me' : ''}"><span class="finale__pos">${String(x.pos).padStart(2, '0')}</span><span class="finale__nick" title="${escapeHtml(x.nick)}">${escapeHtml(x.nick)}</span><span class="finale__kg">${fmtKg(x.kg)}</span><span class="finale__diff">±${fmtKg(x.diff)}</span></li>`;
+    box.innerHTML = `<p class="label label--shirt">Фінал. Табло зупинилось</p>
+      <p class="forecast__mine">${fmtKg(f.resultKg)}&nbsp;<span class="board__unit">кг</span></p>
+      <p class="lead">Мінус ${fmtKg(startKg - f.resultKg)}&nbsp;кг від старту. ${f.total.toLocaleString('uk-UA')} ${plural(f.total, 'квиток', 'квитки', 'квитків')} у&nbsp;народному прогнозі.</p>
+      ${f.top.length ? `<p class="label">Топ-${f.top.length} угадавших</p><ol class="finale">${f.top.map((x) => row(x)).join('')}</ol>` : ''}
+      ${f.me ? `<p class="label">Твій квиток</p><ol class="finale">${row(f.me, true)}</ol>` : ''}`;
+  } catch { /* остаётся «Дивимось фінал на СТБ» */ }
 }
 
 async function refreshCrowd() {
@@ -114,7 +158,6 @@ async function refreshCrowd() {
   if (!stats) skeleton(histo);
   try {
     stats = await api.getForecastStats();
-    if (stats.closed) setClosed();
     drawHisto(histo, meta);
   } catch {
     histo.removeAttribute('data-loading');

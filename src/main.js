@@ -1,4 +1,4 @@
-import { api, myForecast, mode } from './data.js';
+import { api, myForecast, mode, now, logEvent } from './data.js';
 import { icons } from './icons.js';
 import { config } from './config.js';
 import { sound } from './sound.js';
@@ -49,13 +49,18 @@ if (config.supportUrl) {
 }
 
 // ---------- Табло ----------
+const stateKey = (b) => JSON.stringify([b.weighIns, b.finaleAt, b.forecastOpen, b.resultPublished, !!b.fromCache]);
+function applyFinale(b) {
+  const started = startCountdown(b.finaleAt, () => setClosed());
+  if (!b.forecastOpen || started) setClosed({ resultPublished: b.resultPublished });
+}
+
 async function loadBoard() {
   boardLoading();
   try {
     board = await api.getBoard();
     const s = renderBoard(board);
-    const started = startCountdown(board.finaleAt, setClosed);
-    if (started) setClosed();
+    applyFinale(board);
     return s;
   } catch {
     $('[data-hero-status]').innerHTML = '<i class="lamp-dot lamp-dot--red"></i><span>Немає зв’язку</span>';
@@ -70,7 +75,32 @@ initRecords();
 
 let rt = 0;
 addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board && renderTracks(board), 200); });
-addEventListener('online', () => { if (!board) loadBoard(); });
+addEventListener('online', () => { if (!board) loadBoard(); else refreshBoard(); });
+
+// Перечитываем табло: бот публикует вес по расписанию, сайт узнаёт о нём только так (docs/DATA.md).
+// В ночь эфира (вс 19:00–23:59 по Киеву) — каждые 3 мин, иначе — каждые 15; и при возврате на вкладку.
+async function refreshBoard() {
+  if (!board || document.hidden) return;
+  try {
+    const b = await api.getBoard();
+    if (stateKey(b) === stateKey(board)) return;
+    board = b;
+    renderBoard(b); // табло перещёлкнется на новый вес у всех, кто смотрит
+    applyFinale(b);
+  } catch { /* остаётся последнее табло */ }
+}
+const kyiv = () => new Date(now() + 2 * 3600e3); // shortcut: зима UTC+2, как в board.js
+const isAirNight = () => kyiv().getUTCDay() === 0 && kyiv().getUTCHours() >= 19;
+(function loop() { setTimeout(() => { refreshBoard(); loop(); }, isAirNight() ? 3 * 60e3 : 15 * 60e3); })();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard(); });
+
+// Аналитика: визит с источником (utm из ссылки в био) и ключевые клики
+logEvent('visit');
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (a?.closest('[data-socials]')) logEvent('social_click', { campaign: new URL(a.href).hostname });
+  if (a?.matches('[data-support-link]')) logEvent('support_click');
+});
 
 // ---------- Картинки для сторис ----------
 const sheet = $('[data-sheet]');
@@ -85,6 +115,7 @@ document.addEventListener('click', async (e) => {
     const { makeStory } = await import('./story.js');
     const data = kind === 'board' ? { s: summarize(board) } : myForecast.get();
     storyBlob = await makeStory(kind, data);
+    logEvent('story_download', { campaign: kind });
     if (storyUrl) URL.revokeObjectURL(storyUrl);
     storyUrl = URL.createObjectURL(storyBlob);
     const name = kind === 'board' ? 'zaliznyi-khlopets-tablo.png' : 'zaliznyi-khlopets-prognoz.png';

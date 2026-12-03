@@ -1,6 +1,7 @@
 // Табло веса: первый экран, блок «Табло», колія 190 → 90, график по эфирам, отсчёт до финала.
 import { setFlaps, flapsLoading, fmtKg } from './flap.js';
 import { icons } from './icons.js';
+import { now } from './data.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const NBSP = ' ';
@@ -36,8 +37,9 @@ export function renderBoard(b) {
 
   const status = $('[data-hero-status]');
   status.innerHTML = s.onlyStart
-    ? `<i class="lamp-dot lamp-dot--amber"></i><span>Старт · ${dateUa(s.last.publishedAt || '2026-10-04')}</span>`
-    : `<i class="lamp-dot"></i><span>Ефір ${s.last.episode} · ${dateUa(s.last.publishedAt)}</span>`;
+    ? `<i class="lamp-dot lamp-dot--amber"></i><span>Старт · ${dateUa(s.last.airedOn || '2026-10-04')}</span>`
+    : `<i class="lamp-dot"></i><span>Ефір ${s.last.episode} · ${dateUa(s.last.airedOn)}</span>`;
+  if (b.fromCache) status.innerHTML = '<i class="lamp-dot lamp-dot--red"></i><span>Офлайн · останнє табло</span>';
 
   const delta = $('[data-hero-delta]');
   if (!s.onlyStart) {
@@ -149,15 +151,17 @@ function renderChart(b, s) {
 }
 
 /** Отсчёт до эфира финала. Возвращает true, если финал уже начался. */
+let cdTimer = 0;
 export function startCountdown(finaleAt, onStart) {
   const el = $('[data-countdown]');
+  clearInterval(cdTimer);
   if (!finaleAt) { el.hidden = true; return false; }
   const t = new Date(finaleAt).getTime();
   const tick = () => {
-    const ms = t - Date.now();
+    const ms = t - now();
     if (ms <= 0) {
       el.innerHTML = '<i class="lamp-dot lamp-dot--red"></i><span>Фінал в ефірі. Дивимось на&nbsp;СТБ</span>';
-      clearInterval(timer); onStart?.();
+      clearInterval(cdTimer); onStart?.();
       return;
     }
     const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60;
@@ -165,9 +169,9 @@ export function startCountdown(finaleAt, onStart) {
     el.innerHTML = `<i class="lamp-dot lamp-dot--amber"></i><span>Фінал через <b>${d}&nbsp;${plural(d, 'день', 'дні', 'днів')} ${p(h)}:${p(m)}:${p(s)}</b></span>`;
   };
   el.hidden = false;
-  const timer = setInterval(tick, 1000);
+  cdTimer = setInterval(tick, 1000);
   tick();
-  return t <= Date.now();
+  return t <= now();
 }
 
 export function plural(n, one, few, many) {

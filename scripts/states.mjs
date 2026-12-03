@@ -63,6 +63,10 @@ await open('?mock=full&no3d', async (p) => {
 // 6. Касса закрыта (финал начался), 10 000 прогнозов
 await open('?mock=closed&no3d', async (p) => { await p.waitForTimeout(1500); await shot(p, '20-closed-hero'); await at(p, '#prognoz'); await shot(p, '21-closed-forecast'); });
 await open('?mock=many&no3d', async (p) => { await at(p, '[data-crowd]'); await shot(p, '22-many-crowd'); await at(p, '#rekordy'); await p.waitForTimeout(1200); await shot(p, '23-many-records'); });
+// 6b. Ночь финала: итог раскрыт, топ-10 и место этого телефона
+await open('?mock=final&no3d', async (p) => { await at(p, '#prognoz'); await p.waitForTimeout(800); await shot(p, '21b-finale-result'); await at(p, '[data-forecast-closed] .finale', 200); await shot(p, '21c-finale-top'); });
+// 6c. Живой ник: проверка сервером по паузе
+await open('?mock=full&no3d', async (p) => { await at(p, '#prognoz'); await p.locator('[data-forecast-nick]').fill('бля_фан'); await p.waitForTimeout(1500); await at(p, '[data-forecast-nick]', 380); await shot(p, '19b-nick-live-check'); });
 // 7. Уменьшенное движение
 await open('?mock=full&no3d', async (p) => { await p.waitForTimeout(800); await shot(p, '24-reduced-motion-hero'); }, { reducedMotion: 'reduce' });
 // 8. Узкий экран 360 и низкий 360×640
