@@ -447,6 +447,10 @@ def add_heavy(arm, body, L):
             x /= tot
             if name in torso_bones: off += torso(co) * x
             elif name.startswith("clavicle"): off += torso(co) * x * 0.7
+            elif name.startswith("thigh"):
+                # верх бедра плавно перенимает форму живота — иначе на подоле «карниз»
+                t = 0.75 * smoothstep(seg[name][0].z - 0.24, seg[name][0].z + 0.02, co.z)
+                off += (limb(co, name) * (1 - t) + torso(co) * t) * x
             elif name in seg: off += limb(co, name) * x
             elif name == "Head": off += face(co) * x
         out.append(co + off)
