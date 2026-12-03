@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Кирило — перегляд персонажа</title>
 <!-- Інструмент розробки. Запуск: з кореня репо `npx vite` (або будь-який статичний сервер) → /tools/character-viewer.html
-     Параметри: ?clip=Run&heavy=0.5&ui=0&cam=front|side|back|hero|face&fix=0 -->
+     Параметри: ?clip=Run&heavy=0.5&ui=0&cam=front|side|back|hero|face -->
 <style>
   @font-face { font-family: Fixel; src: url(../public/fonts/FixelText-SemiBold.woff2) format('woff2'); font-weight: 600; font-display: swap; }
   @font-face { font-family: Fixel Display; src: url(../public/fonts/FixelDisplay-ExtraBold.woff2) format('woff2'); font-weight: 800; font-display: swap; }
@@ -46,7 +46,6 @@
     <span class="kg" id="kg">190</span>
   </div>
   <div class="clips" id="clips" role="group" aria-label="Анімації"></div>
-  <label class="toggle"><input type="checkbox" id="fix" checked> Руки й ноги ширше, коли важчий (heavyPose)</label>
 </div>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -127,22 +126,6 @@ const CAMS = { hero: [2.2, 1.55, 4.6], front: [0, 1.05, 5.6], side: [5.6, 1.05, 
 camera.position.set(...(CAMS[q.get('cam')] || CAMS.hero));
 if (q.get('cam') === 'face') controls.target.set(0, 1.68, 0);
 
-// --- heavyPose: на важкій фігурі руки й стегна відводимо від тіла, щоб не провалювались у живіт
-const FWD = new THREE.Vector3(0, 0, 1);
-const _q = new THREE.Quaternion(), _p = new THREE.Quaternion();
-function rotateWorld(bone, axis, angle) {
-  bone.parent.getWorldQuaternion(_p);
-  _q.setFromAxisAngle(axis, angle);
-  bone.quaternion.premultiply(_p.clone().invert().multiply(_q).multiply(_p));
-}
-function heavyPose(rig, h) {
-  if (h <= 0) return;
-  rig.upperarm_l && rotateWorld(rig.upperarm_l, FWD, -0.55 * h);  // ліва рука (+X) — від тіла
-  rig.upperarm_r && rotateWorld(rig.upperarm_r, FWD, 0.55 * h);
-  rig.thigh_l && rotateWorld(rig.thigh_l, FWD, -0.09 * h);
-  rig.thigh_r && rotateWorld(rig.thigh_r, FWD, 0.09 * h);
-}
-
 let mixer, actions = {}, current, meshes = [], rig = {}, heavy = parseFloat(q.get('heavy') ?? '1');
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const t0 = performance.now();
@@ -184,7 +167,6 @@ function setHeavy(h) {
   blob.scale.setScalar(1 + 0.35 * h);
 }
 $('heavy').addEventListener('input', (e) => setHeavy(parseFloat(e.target.value)));
-if (q.get('fix') === '0') $('fix').checked = false;
 window.__viewer = { ready: false, play, setHeavy, seek: (t) => { mixer.timeScale = 1; mixer.setTime(t); mixer.timeScale = 0; } };
 
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -193,13 +175,9 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 const clock = new THREE.Clock(); let frames = 0, acc = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
-  if (mixer) mixer.update(dt);
-  // heavyPose — поверх анимации и только на этот кадр: потом возвращаем позу, чтобы поворот не копился
-  const saved = $('fix').checked && heavy > 0 ? ['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r'].map((n) => rig[n] && [rig[n], rig[n].quaternion.clone()]).filter(Boolean) : [];
-  if (saved.length) heavyPose(rig, heavy);
+  if (mixer) mixer.update(dt);  // разводка рук по весу уже в модели (морф heavy) — ничего поверх не нужно
   controls.update();
   renderer.render(scene, camera);
-  for (const [b, qq] of saved) b.quaternion.copy(qq);
   frames++; acc += dt;
   if (acc >= 1) { const fps = Math.round(frames / acc); const el = $('fps'); el.textContent = `${fps} fps`; el.classList.toggle('low', fps < 55); window.__viewer.fps = fps; frames = 0; acc = 0; }
 });

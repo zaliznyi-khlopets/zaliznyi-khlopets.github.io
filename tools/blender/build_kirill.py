@@ -24,7 +24,11 @@ UAL = [
 PRINT_PNG = os.path.join(HERE, "shirt_print.png")
 
 HEIGHT = 1.90       # рост вместе с волосами, м
-HEAD_SCALE = 1.27   # мультяшная голова
+HEAD_SCALE = 1.42   # мультяшная голова
+EYE_SCALE = 1.22    # глаза вместе с веками крупнее
+ARM_SHEAR = 0.0     # сдвиг рук морфом выключен: морф не умеет поворачивать, пальцы растягиваются (см. CHARACTER.md)
+LEG_SHEAR = 0.04    # морф: стопы шире на 190 кг
+CLIP_ARM_OUT = 17   # градусов отведения плеча, запечённых во все клипы (руки вниз — не прилипают к бокам)
 FPS = 30
 SMILE = {"mouth_dz": 0.036, "corner_x": 0.024}  # от кончика носа, м (масштаб исходной модели)
 BASE_BULK = 0.16   # доля морфа heavy, уже «вшитая» в базовую фигуру
@@ -32,11 +36,11 @@ BASE_BULK = 0.16   # доля морфа heavy, уже «вшитая» в ба�
 # Палитра — из DESIGN.md (shirt, night) + кожа/волосы по референсу.
 COL = {
     "skin": "#F1C3A0", "shirt": "#FFD23F", "shorts": "#151925", "sock": "#F2F0EA",
-    "shoe": "#1B2A57", "sole": "#EEF1FA", "hair": "#D2AC72", "brow": "#C29B62",
+    "shoe": "#1B2A57", "sole": "#F7F5EE", "hair": "#D2AC72", "brow": "#C29B62",
 }
 ROUGH = {"skin": 0.62, "shirt": 0.88, "shorts": 0.8, "sock": 0.9, "shoe": 0.55, "sole": 0.7, "hair": 0.75, "brow": 0.8}
 # толщина ткани над кожей (м): даёт подгибку-кромку на рукавах, подоле, горловине, шортах
-THICK = {"skin": 0.0, "shirt": 0.011, "shorts": 0.006, "sock": 0.002, "shoe": 0.016, "sole": 0.018}
+THICK = {"skin": 0.0, "shirt": 0.011, "shorts": 0.006, "sock": 0.002, "shoe": 0.02, "sole": 0.026}
 
 
 def srgb(h):
@@ -158,7 +162,36 @@ def smile(body, W):
         v.co.z += 0.0042 * k + 0.0018 * ch
         v.co.y += 0.0022 * k - 0.0016 * ch
     for v in me.vertices:
-        if pv.get(v.index) == 3: v.co.z += 0.0025
+        if pv.get(v.index) == 3: v.co.z += 0.0055
+
+
+def soften_face(body, W):
+    """Мультяшнее: глаза с веками крупнее, мелкий рельеф лица сглажен. Полной перелепки нет."""
+    me = body.data
+    part = me.attributes["part"]
+    pv = {}
+    for p in me.polygons:
+        for i in p.vertices: pv[i] = part.data[p.index].value
+    eyes = [v.co.copy() for v in me.vertices if pv.get(v.index) == 2]
+    cl = sum((c for c in eyes if c.x > 0), Vector()) / max(1, sum(1 for c in eyes if c.x > 0))
+    cr = sum((c for c in eyes if c.x <= 0), Vector()) / max(1, sum(1 for c in eyes if c.x <= 0))
+    for v, w in zip(me.vertices, W):
+        if w.get("Head", 0) < 0.5: continue
+        c = cl if v.co.x > 0 else cr
+        k = 1.0 if pv.get(v.index) == 2 else gauss((v.co - c).length, 0, 0.022)
+        v.co = c + (v.co - c) * (1 + (EYE_SCALE - 1) * k)
+        if pv.get(v.index) == 1 and v.co.z > c.z:  # верхнее веко вверх — взгляд открытый, не хмурый
+            v.co.z += 0.0022 * gauss((v.co - c).length, 0.012, 0.008)
+    bm = bmesh.new(); bm.from_mesh(me)
+    pl = bm.faces.layers.int["part"]
+    face = set()
+    for f in bm.faces:
+        if f[pl] == 1: face.update(f.verts)
+    face = [v for v in face if W[v.index].get("Head", 0) > 0.95 and not v.is_boundary
+            and min((v.co - cl).length, (v.co - cr).length) > 0.03]
+    for _ in range(3):
+        bmesh.ops.smooth_vert(bm, verts=face, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.to_mesh(me); bm.free()
 
 
 def cartoonify(arm, body):
@@ -166,6 +199,7 @@ def cartoonify(arm, body):
     W = vweights(body)
     c = bone_head(arm, "Head")
     smile(body, W)
+    soften_face(body, W)
     for v, w in zip(me.vertices, W):
         h = w.get("Head", 0.0)
         if h > 0: v.co = c + (v.co - c) * (1 + (HEAD_SCALE - 1) * h)
@@ -213,7 +247,7 @@ def landmarks(arm):
     L["shorts_z"] = L["knee"].z + 0.07
     L["sock_z"] = L["ankle"].z + 0.075
     L["shoe_z"] = L["ankle"].z + 0.012
-    L["sole_z"] = 0.028
+    L["sole_z"] = 0.038  # толстая игрушечная подошва
     L["neck_co"] = Vector((0, L["neck"].y, L["neck"].z + 0.015))
     L["neck_no"] = Vector((0, -0.42, 1)).normalized()
     return L
@@ -302,15 +336,15 @@ def dress(arm, body):
 
     # принт: грудь и спина — отдельные слои поверх футболки со своей развёрткой
     uv = bm.loops.layers.uv.active
-    z_top = L["clav"].z - 0.075
+    z_top = L["clav"].z - 0.055
     decal = []
-    FW, FH = 0.30, 0.15     # физический размер верхней половины текстуры (грудь): надпись ≈ 25 см
+    FW, FH = 0.25, 0.125    # физический размер верхней половины текстуры (грудь): надпись ≈ 21 см, на 190 кг целиком спереди
     BS = 0.36               # нижний левый квадрат (спина): знак ≈ 18 см
     for f in [f for f in bm.faces if reg[f] == SHIRT]:
         n = f.normal
         # по вертикали грань целиком в своей половине текстуры (иначе залезет в соседний рисунок),
         # по горизонтали хватит одной вершины: за краем u — прозрачные поля текстуры
-        front = n.y < 0.05 and all(z_top - FH < v.co.z < z_top for v in f.verts) and any(abs(v.co.x) < FW / 2 for v in f.verts)
+        front = n.y < 0.3 and all(v.co.z > z_top - FH for v in f.verts) and any(v.co.z < z_top and abs(v.co.x) < FW / 2 for v in f.verts)
         back = n.y > 0.25 and all(z_top - BS < v.co.z < z_top for v in f.verts) and any(abs(v.co.x) < BS / 2 for v in f.verts)
         if front or back: decal.append((f, front))
     dup = bmesh.ops.duplicate(bm, geom=[f for f, _ in decal])
@@ -356,7 +390,7 @@ def make_material(name):
         bsdf.inputs["Roughness"].default_value = 0.25
     elif name == "print":
         img = bpy.data.images.load(PRINT_PNG)
-        tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = img
+        tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = img; tex.extension = 'EXTEND'  # glTF: CLAMP_TO_EDGE
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         rnd = nt.nodes.new("ShaderNodeMath"); rnd.operation = 'ROUND'
         nt.links.new(tex.outputs["Alpha"], rnd.inputs[0])
@@ -404,14 +438,15 @@ def add_heavy(arm, body, L):
         d.normalize()
         front, back, side = max(0, -d.y), max(0, d.y), abs(d.x)
         z = co.z
-        # один широкий «яйцевидный» объём, без колец: профиль по высоте общий, по кругу — разный
-        prof = gauss(z, navel + 0.03, 0.22)
-        r = prof * (0.075 + 0.15 * front ** 1.2 + 0.085 * side + 0.05 * back)
-        r += 0.05 * gauss(z, chest, 0.12) * front
+        # «груша»: вверх длинный пологий переход в грудь и бока, вниз — полнее и короче, без колец и полок
+        zc = navel - 0.03
+        prof = gauss(z, zc, 0.30 if z > zc else 0.16)
+        r = prof * (0.08 + 0.145 * front ** 1.1 + 0.055 * side + 0.06 * back)  # бока уже — там висят руки
+        r += 0.07 * gauss(z, chest, 0.13) * front
         r += 0.06 * gauss(z, pz - 0.08, 0.12) * back
         r += 0.07 * gauss(z, pz - 0.05, 0.12) * side
         off = d * r
-        off.z -= 0.025 * gauss(z, navel - 0.08, 0.10) * front ** 1.5  # живот чуть провисает
+        off.z -= 0.03 * gauss(z, navel - 0.06, 0.12) * front ** 1.2  # низ живота мягко опускается
         off.z += 0.03 * gauss(z, chest + 0.12, 0.08)                  # плечи «округляются»
         return off
 
@@ -438,6 +473,13 @@ def add_heavy(arm, body, L):
         return off
 
     torso_bones = {"pelvis", "spine_01", "spine_02", "spine_03"}
+    ARM_PARTS = ("upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb")
+    LEG_PARTS = ("thigh", "calf", "foot", "ball")
+    x_sh = abs(bone_head(arm, "upperarm_l").x)
+    hip_z = bone_head(arm, "thigh_l").z
+    x_wr = abs(bone_head(arm, "hand_l").x)
+    ank_z = bone_head(arm, "foot_l").z
+    print(f"REPORT hand_r shear at heavy=1: {ARM_SHEAR * (x_wr - x_sh):.3f} m (bind +Z)")
     out = []
     for v, w in zip(me.vertices, W):
         co = v.co
@@ -453,6 +495,14 @@ def add_heavy(arm, body, L):
                 off += (limb(co, name) * (1 - t) + torso(co) * t) * x
             elif name in seg: off += limb(co, name) * x
             elif name == "Head": off += face(co) * x
+        sx = 1 if co.x > 0 else -1
+        sfx = "_l" if sx > 0 else "_r"
+        wa = sum(x for n, x in w.items() if n.endswith(sfx) and n.startswith(ARM_PARTS)) / tot
+        if wa:  # bind-«вверх» у опущенной руки = «от тела»: сдвиг по Z растёт от плеча к кисти
+            off.z += ARM_SHEAR * min(max(0.0, abs(co.x) - x_sh), x_wr - x_sh) * wa
+        wl = sum(x for n, x in w.items() if n.endswith(sfx) and n.startswith(LEG_PARTS)) / tot
+        if wl:
+            off.x += sx * LEG_SHEAR * min(max(0.0, hip_z - co.z), hip_z - ank_z) * wl  # ниже щиколотки — как щиколотка
         out.append(co + off)
     # 90 кг на 190 см — не худой: базовая форма берёт часть «тяжёлой»
     for i, (v, co) in enumerate(zip(me.vertices, out)):
@@ -788,6 +838,14 @@ def build_clips(arm, s):
         ca.append(blend(P, Q, k))
     clips["Caught"] = ca
 
+    # руки, опущенные вдоль тела, чуть отводим во всех клипах — на любой фигуре не прилипают к бокам
+    for frames in clips.values():
+        for P in frames:
+            for side, sg in (("l", -1), ("r", 1)):
+                M = rig.fk(P)
+                d = (M[f"upperarm_{side}"].to_quaternion() @ Vector((0, 1, 0))).normalized()
+                k = smoothstep(0.3, 0.9, -d.z)
+                if k: rig.rotate_world(P, f"upperarm_{side}", Quaternion(Vector((0, 1, 0)), sg * math.radians(CLIP_ARM_OUT) * k))
     for name, frames in clips.items():
         write_action(arm, name, fix_quat_sign(frames))
     for a in src.values(): bpy.data.actions.remove(a)
