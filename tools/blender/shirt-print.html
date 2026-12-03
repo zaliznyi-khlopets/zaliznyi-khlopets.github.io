@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<title>Принт футболки Кирила</title>
+<!-- Генератор текстуры принта: верх 1024×512 — грудь, низ 512×512 слева — спина.
+     Рендер: node tools/blender/render-print.mjs (Playwright) → tools/blender/shirt_print.png -->
+<style>
+  body { margin: 0; background: #444; }
+  canvas { display: block; }
+</style>
+<canvas id="c" width="1024" height="1024"></canvas>
+<script>
+(async () => {
+  const font = new URLSearchParams(location.search).get('font') || '../../public/fonts/FixelDisplay-ExtraBold.woff2';
+  document.fonts.add(await new FontFace('Fixel', `url(${font})`, { weight: 800 }).load());
+  const c = document.getElementById('c'), g = c.getContext('2d');
+  const INK = '#050914', SODIUM = '#FF9F43';
+
+  // Грудь: две строки, вторая чуть крупнее — «ХЛОПЕЦЬ» читается первой с расстояния.
+  g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const fit = (text, maxW, size) => { g.font = `800 ${size}px Fixel`; const w = g.measureText(text).width; return size * Math.min(1, maxW / w); };
+  const s1 = fit('ЗАЛІЗНИЙ', 860, 170), s2 = fit('ХЛОПЕЦЬ', 900, 200);
+  g.font = `800 ${s1}px Fixel`; g.fillText('ЗАЛІЗНИЙ', 512, 60 + s1 * 0.78);
+  // рейка-разделитель со шпалами
+  const ry = 60 + s1 * 0.78 + 26;
+  g.fillRect(120, ry, 784, 10);
+  for (let x = 140; x < 904; x += 46) g.fillRect(x, ry - 8, 14, 26);
+  g.font = `800 ${s2}px Fixel`; g.fillText('ХЛОПЕЦЬ', 512, ry + 34 + s2 * 0.76);
+
+  // Спина: знак-«Ж» из рейок (как public/mark.svg, без плашки).
+  g.save(); g.translate(0, 512); g.scale(8, 8);
+  g.strokeStyle = INK; g.lineCap = 'round';
+  g.lineWidth = 4.5; g.beginPath(); g.moveTo(22, 54); g.lineTo(29, 12); g.moveTo(42, 54); g.lineTo(35, 12); g.stroke();
+  g.lineWidth = 3.5; g.beginPath();
+  for (const [x1, y, x2] of [[18, 46, 46], [21, 35, 43], [24, 25, 40], [26.5, 17, 37.5]]) { g.moveTo(x1, y); g.lineTo(x2, y); }
+  g.stroke();
+  g.fillStyle = SODIUM; g.beginPath(); g.arc(32, 10, 3.5, 0, Math.PI * 2); g.fill();
+  g.restore();
+  document.title = 'ready';
+})();
+</script>
+</html>
