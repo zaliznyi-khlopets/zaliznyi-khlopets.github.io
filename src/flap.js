@@ -68,11 +68,15 @@ export async function setFlaps(root, text, { label, animate = true } = {}) {
   root._run = (root._run || 0) + 1;
   const run = root._run;
   await document.fonts?.ready; // крутим после подмены шрифта: одна раскладка вместо двух
+  // Полная прокрутка ≈ 1,4 с. Если кадры голодают (слабый GPU, 3D компилируется) — дощёлкиваем сразу:
+  // вес на табло важнее анимации.
+  const deadline = performance.now() + len * STAGGER + 20 * HALF + 1000;
   await Promise.all(cells.map(async (c, i) => {
     c.classList.toggle('flap--narrow', chars[i] === ',');
     await new Promise((r) => setTimeout(r, i * STAGGER));
     for (const ch of path(c._ch, chars[i])) {
       if (root._run !== run) return; // пришло новое значение — бросаем старую прокрутку
+      if (performance.now() > deadline) { paint(c, chars[i]); return; }
       await flipOnce(c, ch);
     }
   }));

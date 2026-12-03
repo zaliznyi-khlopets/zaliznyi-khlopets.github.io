@@ -19,3 +19,4 @@
   .soon__text { text-align: center; justify-items: center; }
   .soon__text .hero__cta { grid-template-columns: 1fr 1fr; width: 100%; }
 }
+.soon__main .poster__edge { -webkit-mask-image: linear-gradient(90deg, #0000 74%, #000 90%); mask-image: linear-gradient(90deg, #0000 74%, #000 90%); }
