@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Залізний хлопець — Кирило Черних. Табло ваги, прогноз і гра</title>
+  <meta name="description" content="Кирило з Лозови скидає 100 кг на очах у всієї країни. Табло ваги після кожного ефіру, прогноз фіналу і гра, де можна пограти за Кирила.">
+  <meta name="theme-color" content="#050914">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="canonical" href="https://zaliznyi-khlopets.github.io/">
+  <link rel="preload" href="/fonts/FixelDisplay-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/FixelText-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="uk_UA">
+  <meta property="og:site_name" content="Залізний хлопець">
+  <meta property="og:title" content="Залізний хлопець — наступна станція: нове життя">
+  <meta property="og:description" content="Табло ваги Кирила після кожного ефіру. Вгадай, скільки він важитиме у фіналі.">
+  <meta property="og:url" content="https://zaliznyi-khlopets.github.io/">
+  <meta property="og:image" content="https://zaliznyi-khlopets.github.io/og/home.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Нічний перон, вокзальне табло з вагою Кирила і написом «Наступна станція — нове життя»">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://zaliznyi-khlopets.github.io/og/home.png">
+  <script>document.documentElement.classList.add('js')</script>
+  <link rel="stylesheet" href="/src/styles/main.css">
+</head>
+<body>
+  <a class="skip" href="#tablo">До табло ваги</a>
+
+  <header class="topbar" data-topbar>
+    <a class="brand" href="/" aria-label="Залізний хлопець — на початок">
+      <img src="/mark.svg" width="32" height="32" alt="">
+      <span>Залізний хлопець</span>
+    </a>
+    <button class="icon-btn" type="button" data-sound aria-pressed="false" aria-label="Увімкнути звук табло"></button>
+  </header>
+
+  <main>
+    <!-- 1. Первый экран: ночной перрон -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero__poster" aria-hidden="true">
+        <div class="poster__sky"></div>
+        <div class="poster__lamp" style="--x: 9%; --h: 52%"><i></i></div>
+        <div class="poster__lamp" style="--x: 30%; --h: 40%"><i></i></div>
+        <div class="poster__lamp" style="--x: 70%; --h: 40%"><i></i></div>
+        <div class="poster__lamp" style="--x: 91%; --h: 52%"><i></i></div>
+        <div class="poster__fog"></div>
+        <div class="poster__platform"></div>
+        <div class="poster__edge"></div>
+        <svg class="poster__hero" viewBox="0 0 110 230" aria-hidden="true"><g fill="#0a0f22"><ellipse cx="55" cy="24" rx="14" ry="17"/><path d="M47 38h16v10H47z"/><path d="M26 54Q55 40 84 54L92 66Q102 100 92 128L84 138 82 222H63L59 146H51L47 222H28L26 138Q14 112 18 80Z"/><path d="M22 60Q8 92 13 132h9q0-34 9-62z"/><path d="M88 62q14 32 9 70h-9q0-34-9-62z"/></g></svg>
+      </div>
+      <div class="hero__canvas" data-scene aria-hidden="true"></div>
+
+      <div class="hero__board">
+        <div class="board" data-board-hero>
+          <div class="board__row">
+            <span class="label">Наступна станція</span>
+            <span class="board__status label" data-hero-status><i class="lamp-dot lamp-dot--amber"></i><span>Вмикаємо</span></span>
+          </div>
+          <div class="board__row board__row--station">
+            <p class="board__station">Нове життя</p>
+            <div class="board__delta" data-hero-delta hidden>
+              <span class="label">Скинув</span>
+              <span class="delta" data-hero-delta-value></span>
+            </div>
+          </div>
+          <div class="board__weight">
+            <span class="flaps flaps--hero" data-flap="hero" data-len="5" role="img" aria-label="Вага завантажується"></span>
+            <span class="board__unit">кг</span>
+          </div>
+        </div>
+        <p class="countdown" data-countdown hidden></p>
+      </div>
+
+      <div class="hero__bottom">
+        <p class="label label--shirt">Кирило Черних · Лозова · 23&nbsp;роки</p>
+        <h1 id="hero-title" class="h1 hero__title">Залізний хлопець</h1>
+        <p class="hero__lead">Мінус 100&nbsp;кг на&nbsp;очах у&nbsp;всієї країни. Тепер за&nbsp;мене можна пограти.</p>
+        <div class="hero__cta">
+          <a class="btn btn--primary" href="/game/" data-track="cta_play">Грати за&nbsp;Кирила <span data-icon="arrow"></span></a>
+          <a class="btn btn--secondary" href="#prognoz" data-track="cta_forecast">Вгадати вагу у&nbsp;фіналі <span data-icon="down"></span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Табло ваги -->
+    <section class="section" id="tablo" aria-labelledby="tablo-title">
+      <div class="wrap">
+        <div class="section__head reveal">
+          <h2 id="tablo-title" class="h2">Кожен ефір —&nbsp;нова станція</h2>
+          <p class="lead">Старт —&nbsp;190&nbsp;кг у&nbsp;Лозовій. Кінцева —&nbsp;90. Табло оновлюється після кожного ефіру, неділя, 19:00.</p>
+        </div>
+
+        <div class="tablo reveal" data-tablo>
+          <div class="tablo__grid">
+            <div class="stat stat--main">
+              <span class="label">Зараз</span>
+              <span class="flaps flaps--big" data-flap="now" data-len="5" role="img" aria-label="Вага завантажується"></span>
+            </div>
+            <div class="stat"><span class="label">Всього</span><span class="stat__v" data-stat="total">—</span></div>
+            <div class="stat"><span class="label">За&nbsp;тиждень</span><span class="stat__v" data-stat="week">—</span></div>
+            <div class="stat"><span class="label">Шляху пройдено</span><span class="stat__v" data-stat="pct">—</span></div>
+          </div>
+          <p class="tablo__note" data-tablo-note></p>
+          <div class="rail" data-rail aria-label="Колія від 190 до 90 кілограмів"></div>
+          <div class="chart" data-chart hidden></div>
+          <div class="tablo__actions">
+            <button class="btn btn--secondary btn--sm" type="button" data-story="board"><span data-icon="download"></span>Скачати для&nbsp;сторіс</button>
+            <span class="tablo__updated label" data-updated></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Прогноз -->
+    <section class="section section--forecast" id="prognoz" aria-labelledby="prognoz-title">
+      <div class="wrap forecast">
+        <div class="section__head reveal">
+          <h2 id="prognoz-title" class="h2">Скільки я&nbsp;важитиму у&nbsp;фіналі?</h2>
+          <p class="lead">Вгадай і&nbsp;закомпостуй квиток. Один прогноз з&nbsp;телефона. Каса зачиняється, щойно почнеться фінальний ефір.</p>
+        </div>
+
+        <div class="ticket reveal" data-forecast>
+          <div class="ticket__head">
+            <span class="label">Прогноз</span>
+            <span class="label" data-ticket-no>Лозова → Нове життя</span>
+          </div>
+
+          <form class="forecast__form" data-forecast-form novalidate>
+            <label class="sr-only" for="fc-range">Твій прогноз ваги у&nbsp;фіналі, кілограмів</label>
+            <div class="forecast__value">
+              <span class="flaps flaps--big" data-flap="forecast" data-len="3" aria-hidden="true"></span>
+              <span class="board__unit">кг</span>
+            </div>
+            <p class="forecast__hint" data-forecast-hint>Мінус 80&nbsp;кг від старту</p>
+            <div class="slider">
+              <input id="fc-range" class="slider__input" type="range" min="70" max="170" step="1" value="110" data-forecast-range aria-valuetext="110 кілограмів">
+              <div class="slider__ticks" aria-hidden="true"><span>70</span><span>90</span><span>110</span><span>130</span><span>150</span><span>170</span></div>
+            </div>
+            <div class="field">
+              <label for="fc-nick" class="field__label">Нік <span class="field__opt">— якщо хочеш у&nbsp;топ угадавших</span></label>
+              <input id="fc-nick" class="field__input" type="text" name="nick" maxlength="20" autocomplete="nickname" inputmode="text" enterkeyhint="done" placeholder="Наприклад, lozova_fan" data-forecast-nick>
+              <p class="field__error" data-forecast-error role="alert" hidden></p>
+            </div>
+            <div class="ticket__perf" aria-hidden="true"></div>
+            <button class="btn btn--primary btn--block" type="submit" data-forecast-submit><span data-btn-text>Закомпостувати квиток</span> <span data-icon="ticket"></span></button>
+          </form>
+
+          <div class="forecast__done" data-forecast-done hidden tabindex="-1">
+            <p class="label label--green">Квиток закомпостовано</p>
+            <p class="forecast__mine"><span data-mine-kg>—</span>&nbsp;<span class="board__unit">кг</span></p>
+            <p class="forecast__mine-note" data-mine-note>Побачимось на&nbsp;фіналі. Якщо вгадаєш —&nbsp;потрапиш у&nbsp;топ-10.</p>
+            <div class="ticket__perf" aria-hidden="true"></div>
+            <button class="btn btn--primary btn--block" type="button" data-story="forecast"><span data-icon="share"></span>Картинка для&nbsp;сторіс</button>
+          </div>
+
+          <div class="forecast__closed" data-forecast-closed hidden>
+            <p class="label label--red"><i class="lamp-dot lamp-dot--red"></i>Каса зачинена</p>
+            <p class="forecast__closed-title">Дивимось фінал на&nbsp;СТБ</p>
+            <p class="lead">Прийом прогнозів завершено. Результат і&nbsp;топ-10 угадавших з'являться тут після ефіру.</p>
+          </div>
+        </div>
+
+        <div class="crowd reveal" data-crowd aria-live="polite">
+          <div class="crowd__head">
+            <h3 class="h3">Народний прогноз</h3>
+            <p class="crowd__meta" data-crowd-meta>Рахуємо квитки…</p>
+          </div>
+          <div class="histo" data-histo role="img" aria-label="Гістограма прогнозів"></div>
+          <div class="histo__axis" aria-hidden="true"><span>70</span><span>90</span><span>110</span><span>130</span><span>150</span><span>170&nbsp;кг</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Гра -->
+    <section class="section section--game" id="gra" aria-labelledby="gra-title">
+      <div class="wrap game-teaser reveal">
+        <div class="game-teaser__text">
+          <h2 id="gra-title" class="h2">Тепер за&nbsp;мене можна пограти</h2>
+          <p class="lead">Тренування в&nbsp;такт свистку, нічний перекус у&nbsp;депо і&nbsp;втеча від тренера по&nbsp;дахах потягів. Тут вага замість очок: що менше —&nbsp;то краще.</p>
+          <ul class="stations" aria-label="Маршрут гри">
+            <li>Лозова</li><li>Харків</li><li>Київ</li><li>Нове життя</li>
+          </ul>
+          <a class="btn btn--primary" href="/game/" data-track="teaser_play">Грати за&nbsp;Кирила <span data-icon="play"></span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Рекорди -->
+    <section class="section" id="rekordy" aria-labelledby="rekordy-title">
+      <div class="wrap">
+        <div class="section__head reveal">
+          <h2 id="rekordy-title" class="h2">Рейс дня: хто скинув найбільше</h2>
+          <p class="lead">Одна траса для всіх на&nbsp;добу. Опівночі —&nbsp;новий рейс.</p>
+        </div>
+        <div class="records reveal" data-records>
+          <div class="tabs" role="tablist" aria-label="Період рекордів">
+            <button class="tab" role="tab" type="button" id="tab-day" aria-selected="true" aria-controls="records-panel" data-period="day">Сьогодні</button>
+            <button class="tab" role="tab" type="button" id="tab-week" aria-selected="false" aria-controls="records-panel" data-period="week" tabindex="-1">Тиждень</button>
+          </div>
+          <div class="records__panel" id="records-panel" role="tabpanel" aria-labelledby="tab-day" data-records-panel aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Підтримка (скрыта, пока нет ссылки monobank) -->
+    <section class="section section--support" id="pidtrymka" aria-labelledby="pidtrymka-title" data-support hidden>
+      <div class="wrap">
+        <div class="ticket ticket--support reveal">
+          <div class="ticket__head"><span class="label">Квиток на&nbsp;наступну станцію</span><span class="label">Без&nbsp;пересадок</span></div>
+          <h2 id="pidtrymka-title" class="h2">Хочеш підкинути вугілля в&nbsp;топку?</h2>
+          <p class="lead">Це не&nbsp;збір на&nbsp;жалість. Це квиток у&nbsp;мою команду: тренування, нормальна їжа і&nbsp;мрія колись сісти в&nbsp;кабіну машиніста.</p>
+          <div class="ticket__perf" aria-hidden="true"></div>
+          <a class="btn btn--primary btn--block" href="#" target="_blank" rel="noopener" data-support-link><span data-icon="heart"></span>Купити квиток у&nbsp;monobank</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 7. Соцмережі -->
+  <footer class="footer">
+    <div class="wrap footer__inner">
+      <div>
+        <p class="h3">Пиши, підписуйся, ганяй мене далі</p>
+        <ul class="socials" data-socials></ul>
+      </div>
+      <p class="footer__legal">Сайт особистий, не&nbsp;пов'язаний із&nbsp;СТБ та&nbsp;Укрзалізницею. Вага —&nbsp;лише з&nbsp;ефірів, які вже вийшли.</p>
+    </div>
+  </footer>
+
+  <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
+  <dialog class="sheet" data-sheet aria-labelledby="sheet-title">
+    <div class="sheet__inner">
+      <div class="sheet__head">
+        <p class="h3" id="sheet-title">Картинка для&nbsp;сторіс</p>
+        <button class="icon-btn" type="button" data-sheet-close aria-label="Закрити"><span data-icon="close"></span></button>
+      </div>
+      <img class="sheet__img" data-sheet-img alt="" width="1080" height="1920">
+      <p class="sheet__hint" data-sheet-hint>Не завантажується? Натисни й&nbsp;утримуй картинку —&nbsp;«Зберегти».</p>
+      <div class="sheet__actions">
+        <button class="btn btn--primary btn--block" type="button" data-sheet-share><span data-icon="share"></span>Поділитися</button>
+        <a class="btn btn--secondary btn--block" href="/og/home.png" data-sheet-download download="zaliznyi-khlopets.png"><span data-icon="download"></span>Зберегти PNG</a>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

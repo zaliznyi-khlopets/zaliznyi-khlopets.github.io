@@ -1,0 +1,126 @@
+import { api, myForecast, mode } from './data.js';
+import { icons } from './icons.js';
+import { config } from './config.js';
+import { sound } from './sound.js';
+import { boardLoading, renderBoard, renderTracks, startCountdown, errorNotice, summarize } from './board.js';
+import { initForecast, setClosed } from './forecast.js';
+import { initRecords } from './records.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+let board = null;
+
+// ---------- Иконки в разметке ----------
+document.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icons[el.dataset.icon] || ''; });
+
+// ---------- Звук ----------
+const soundBtn = $('[data-sound]');
+const paintSound = (on) => {
+  soundBtn.innerHTML = on ? icons.soundOn : icons.soundOff;
+  soundBtn.setAttribute('aria-pressed', on);
+  soundBtn.setAttribute('aria-label', on ? 'Вимкнути звук табло' : 'Увімкнути звук табло');
+};
+paintSound(sound.enabled);
+sound.onChange(paintSound);
+soundBtn.addEventListener('click', () => { sound.set(!sound.enabled); sound.click(); });
+addEventListener('pointerdown', () => sound.unlock(), { once: true, capture: true });
+
+// ---------- Шапка: плашка появляется после первого экрана ----------
+const topbar = $('[data-topbar]');
+new IntersectionObserver(([e]) => topbar.toggleAttribute('data-solid', !e.isIntersecting), { rootMargin: '-80px 0px 0px 0px' }).observe($('.hero__board'));
+
+// ---------- Появление блоков: маска + сдвиг, стаггер ----------
+const io = new IntersectionObserver((es) => es.forEach((e) => {
+  if (!e.isIntersecting) return;
+  e.target.setAttribute('data-in', '');
+  io.unobserve(e.target);
+}), { rootMargin: '0px 0px -12% 0px' });
+document.querySelectorAll('.reveal').forEach((el, i) => {
+  const siblings = el.parentElement.querySelectorAll(':scope > .reveal');
+  el.style.setProperty('--d', `${[...siblings].indexOf(el) * 60}ms`);
+  io.observe(el);
+});
+
+// ---------- Соцсети и поддержка ----------
+$('[data-socials]').innerHTML = config.socials.filter((s) => s.url).map((s) =>
+  `<li><a href="${s.url}" target="_blank" rel="noopener me">${icons[s.id]}<span>${s.label}${s.handle ? ` <span class="field__opt">${s.handle}</span>` : ''}</span></a></li>`).join('');
+if (config.supportUrl) {
+  $('[data-support]').hidden = false;
+  $('[data-support-link]').href = config.supportUrl;
+}
+
+// ---------- Табло ----------
+async function loadBoard() {
+  boardLoading();
+  try {
+    board = await api.getBoard();
+    const s = renderBoard(board);
+    const started = startCountdown(board.finaleAt, setClosed);
+    if (started) setClosed();
+    return s;
+  } catch {
+    $('[data-hero-status]').innerHTML = '<i class="lamp-dot lamp-dot--red"></i><span>Немає зв’язку</span>';
+    errorNotice($('[data-tablo-note]'), () => { $('[data-tablo-note]').textContent = ''; loadBoard(); });
+    return null;
+  }
+}
+
+const boardReady = loadBoard();
+boardReady.then((s) => initForecast({ board: s ? { startKg: board.startKg, currentKg: s.last.kg } : null }));
+initRecords();
+
+let rt = 0;
+addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board && renderTracks(board), 200); });
+addEventListener('online', () => { if (!board) loadBoard(); });
+
+// ---------- Картинки для сторис ----------
+const sheet = $('[data-sheet]');
+let storyUrl = null, storyBlob = null;
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-story]');
+  if (!btn) return;
+  const kind = btn.dataset.story;
+  if (kind === 'board' && !board) return;
+  btn.dataset.loading = '';
+  try {
+    const { makeStory } = await import('./story.js');
+    const data = kind === 'board' ? { s: summarize(board) } : myForecast.get();
+    storyBlob = await makeStory(kind, data);
+    if (storyUrl) URL.revokeObjectURL(storyUrl);
+    storyUrl = URL.createObjectURL(storyBlob);
+    const name = kind === 'board' ? 'zaliznyi-khlopets-tablo.png' : 'zaliznyi-khlopets-prognoz.png';
+    $('[data-sheet-img]').src = storyUrl;
+    $('[data-sheet-img]').alt = kind === 'board' ? 'Картинка для сторіс: табло ваги Кирила' : 'Картинка для сторіс: мій прогноз ваги Кирила у фіналі';
+    const dl = $('[data-sheet-download]'); dl.href = storyUrl; dl.download = name;
+    const file = new File([storyBlob], name, { type: 'image/png' });
+    $('[data-sheet-share]').hidden = !(navigator.canShare?.({ files: [file] }));
+    $('[data-sheet-share]').onclick = () => navigator.share({ files: [file], text: kind === "forecast" ? `${config.siteUrl}/prognoz/` : config.siteUrl }).catch(() => {});
+    sheet.showModal();
+  } catch {
+    toast('Не вдалося намалювати картинку. Спробуй ще раз.');
+  } finally { delete btn.dataset.loading; }
+});
+$('[data-sheet-close]').addEventListener('click', () => sheet.close());
+sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
+
+function toast(text) {
+  const t = $('[data-toast]');
+  t.textContent = text; t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; }, 3200);
+}
+addEventListener('offline', () => toast('Ти офлайн. Табло оновиться, коли повернеться зв’язок.'));
+
+// ---------- 3D-сцена перрона: лениво, если есть WebGL и не режим экономии ----------
+// Старт — первое касание, скролл, клавиша или движение мыши; до этого виден 2D-постер того же кадра.
+// Разбор three.js (~140 КБ gzip) и создание WebGL-контекста — длинные задачи, их не отдаём на загрузку.
+// Нет WebGL — WebGLRenderer бросит ошибку, остаётся постер.
+const sceneEl = $('[data-scene]');
+if ('WebGLRenderingContext' in window && !navigator.connection?.saveData && !new URLSearchParams(location.search).has('no3d')) {
+  const EVENTS = ['pointerdown', 'pointermove', 'scroll', 'keydown', 'touchstart'];
+  const start = () => {
+    EVENTS.forEach((e) => removeEventListener(e, start));
+    import('./scene/platform.js').then((m) => m.mountPlatform(sceneEl)).catch(() => { /* остаётся 2D-постер */ });
+  };
+  EVENTS.forEach((e) => addEventListener(e, start, { passive: true }));
+}
+
+if (mode !== 'live' && import.meta.env.DEV) console.info(`[zk] дані: ${mode}`);

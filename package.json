@@ -1,0 +1,24 @@
+{
+  "name": "zaliznyi-khlopets",
+  "version": "1.0.0",
+  "description": "Залізний хлопець — сайт, табло ваги та гра Кирила",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "shot": "node scripts/shot.mjs",
+    "og": "node scripts/og.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "vite": "^8.4.1"
+  },
+  "private": true
+}
