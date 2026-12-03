@@ -5,3 +5,11 @@ dist/
 *.local
 docs/review/**/*.webm
 .DS_Store
+# тяжёлые артефакты замеров: в репо только сводка и один HTML-отчёт
+docs/review/**/trace.json
+docs/review/**/perf/*.json
+docs/review/**/perf/lh-mobile.report.html
+docs/review/**/perf/lh-mobile-1.report.html
+docs/review/**/perf/lh-mobile-2.report.html
+scripts/_*.mjs
+docs/review/**/perf/prod-mobile-*.report.html
