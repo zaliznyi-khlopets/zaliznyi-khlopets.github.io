@@ -1,0 +1,21 @@
+/* Экран «Гра прибуває незабаром» (до S4/S5) */
+.soon__main { position: relative; min-height: 100svh; isolation: isolate; overflow: hidden; display: grid; align-content: space-between; gap: var(--s7); padding: calc(88px + env(safe-area-inset-top)) var(--pad) calc(var(--s5) + env(safe-area-inset-bottom)); }
+.soon__main .hero__poster { position: absolute; inset: 0; z-index: -2; }
+.soon__main::after { content: ''; position: absolute; inset: auto 0 0 0; height: 55%; z-index: -1; background: linear-gradient(#05091400, #050914e6 50%, var(--night-950)); }
+.dep { width: 100%; max-width: 640px; margin: 0 auto; border-radius: 16px; background: linear-gradient(#0e1220f2, #090c16f2); border: 1px solid #222a45; box-shadow: var(--shadow-deep); overflow: hidden; }
+.dep__head, .dep__row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); }
+.dep__head { border-bottom: 1px solid #1a2140; }
+.dep__row { min-height: 72px; }
+.dep__row + .dep__row { border-top: 1px solid #141a30; }
+.dep__row--sub { min-height: 56px; color: var(--ink-300); font-size: var(--fs-small); }
+.dep__route { font: 800 18px/1.15 var(--font-display); }
+.flaps--word { justify-content: flex-end; }
+.flaps--word { font-size: 22px; gap: 2px; }
+.flaps--word .flap { width: .74em; border-radius: 4px; }
+.soon__text { width: 100%; max-width: 640px; margin: 0 auto; display: grid; gap: var(--s3); }
+@media (min-width: 1024px) {
+  .dep__route { font-size: 24px; }
+  .flaps--word { font-size: 34px; }
+  .soon__text { text-align: center; justify-items: center; }
+  .soon__text .hero__cta { grid-template-columns: 1fr 1fr; width: 100%; }
+}

@@ -1,0 +1,21 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="base.css">
+<style>
+.hero{position:relative;height:100svh;min-height:680px;overflow:hidden;display:grid;place-items:center;padding:20px}
+.scene{filter:blur(3px) brightness(.8)}
+.tk{position:relative;width:100%;max-width:420px;background:#F5EDD6;color:#121521;border-radius:18px;padding:22px 22px 0;transform:rotate(-2.5deg);box-shadow:0 40px 80px #000c;
+ -webkit-mask:radial-gradient(circle 14px at 0 70%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 14px at 100% 70%,#0000 98%,#000) right/51% 100% no-repeat}
+.tk .lbl{color:#6b6450}
+.tk .route{display:flex;justify-content:space-between;align-items:end;margin:12px 0 18px}
+.tk .route .d{font-size:34px}
+.tk .w{font-size:84px;margin:6px 0 16px}
+.stub{border-top:2px dashed #c9bf9f;margin:0 -22px;padding:16px 22px 20px;display:flex;justify-content:space-between;align-items:center}
+.cta{position:absolute;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));display:grid;gap:10px;max-width:420px;margin:auto}
+@media(min-width:1024px){.tk{max-width:520px}.tk .w{font-size:120px}.cta{grid-template-columns:1fr 1fr;max-width:620px;bottom:48px}}
+</style>
+<div class="hero"><div class="scene"><div class="lamp" style="left:10%;height:50%"></div><div class="lamp" style="left:90%;height:50%"></div><div class="fog"></div><div class="plat"></div><div class="edge"></div></div>
+<div class="tk"><div style="display:flex;justify-content:space-between"><span class="lbl">Проїзний квиток № 190</span><span class="lbl">Ефір 10</span></div>
+<div class="route"><div><div class="lbl">Звідки</div><div class="d">Лозова</div></div><div class="d" style="font-size:24px">→</div><div style="text-align:right"><div class="lbl">Куди</div><div class="d">Нове життя</div></div></div>
+<div class="lbl">Пасажир · Кирило Черних</div><div class="d w">168,4<span style="font-size:.3em"> кг</span></div>
+<div class="stub"><span class="lbl">Проїхав</span><span class="d" style="font-size:30px;color:#0f8a4c">−21,6 кг</span></div></div>
+<div class="cta"><a class="btn p">Грати за Кирила <span>→</span></a><a class="btn s">Вгадати вагу у фіналі <span>→</span></a></div></div>
+</html>
