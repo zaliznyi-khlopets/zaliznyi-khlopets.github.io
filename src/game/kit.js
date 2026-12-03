@@ -1,0 +1,101 @@
+// Загрузка наборов моделей (park.glb — поезда и реквизит, items.glb — бонусы) и сборка мешей/инстансов.
+// Модели: у каждой два материала — M_Paint (краска в вершинных цветах) и M_Glow (фары, окна, огни, без света).
+// Документация: docs/TRAINS.md.
+import { Group, Mesh, InstancedMesh, MeshStandardMaterial, MeshBasicMaterial, Matrix4, Quaternion, Vector3, Euler, Box3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+/** Ночная «подсветка краски»: доля собственного цвета, которая видна без света (0 днём, ~0,2 ночью). Общая на все наборы. */
+export const PAINT_LIFT = { value: 0.2 };
+
+export function kitMaterials() {
+  const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.06 });
+  // игрушечные цвета не тонут в ночи: добавляем часть альбедо в эмиссию (дешевле, чем ещё один источник света)
+  paint.onBeforeCompile = (s) => {
+    s.uniforms.uLift = PAINT_LIFT;
+    s.fragmentShader = s.fragmentShader
+      .replace('void main() {', 'uniform float uLift;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uLift;');
+  };
+  return { paint, glow: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
+}
+
+/** → { models: { [name]: { parts: [{ geometry, glow }], extras, box } }, mesh(name), instanced(name, n) } */
+export async function loadKit(url, { onProgress, materials = kitMaterials() } = {}) {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, onProgress);
+  const models = {};
+  for (const node of gltf.scene.children) {
+    const meshes = node.isMesh ? [node] : node.children.filter((c) => c.isMesh);
+    // геометрия квантована (KHR_mesh_quantization): масштаб/сдвиг деквантизации живут в матрице узла — несём её с собой
+    gltf.scene.updateMatrixWorld(true);
+    const parts = meshes.map((m) => ({ geometry: m.geometry, glow: m.material.name === 'M_Glow', matrix: m.matrixWorld.clone() }));
+    const box = new Box3();
+    parts.forEach((p) => { p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox.clone().applyMatrix4(p.matrix)); });
+    models[node.name] = { parts, extras: { ...node.userData }, box };
+  }
+  return {
+    models,
+    materials,
+    /** Обычная группа мешей (для витрины, главной, катсцен). */
+    mesh(name) {
+      const g = new Group(); g.name = name;
+      for (const p of need(models, name).parts) {
+        const m = new Mesh(p.geometry, p.glow ? materials.glow : materials.paint);
+        m.applyMatrix4(p.matrix);
+        g.add(m);
+      }
+      g.userData = { ...models[name].extras };
+      return g;
+    },
+    /** Пул инстансов: один draw call на материал, сколько бы копий ни стояло. */
+    instanced(name, count) { return new InstancedModel(need(models, name), materials, count); },
+  };
+}
+
+const need = (models, name) => { if (!models[name]) throw new Error(`нет модели ${name}`); return models[name]; };
+
+const _m = new Matrix4(), _m2 = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), _e = new Euler();
+
+export class InstancedModel {
+  constructor(model, materials, count) {
+    this.model = model;
+    this.object = new Group();
+    this.meshes = model.parts.map((p) => {
+      const im = new InstancedMesh(p.geometry, p.glow ? materials.glow : materials.paint, count);
+      im.frustumCulled = false; // инстансы разбросаны по трассе: сфера пересчитывалась бы каждый кадр
+      im.count = 0;
+      this.object.add(im);
+      return im;
+    });
+    this.capacity = count;
+    this.free = Array.from({ length: count }, (_, i) => count - 1 - i);
+    this.used = 0;
+    this.max = 0; // старший занятый индекс + 1
+    _m.makeScale(0, 0, 0);
+    for (const im of this.meshes) for (let i = 0; i < count; i++) im.setMatrixAt(i, _m);
+  }
+
+  /** Взять слот; null, если пул кончился. */
+  take() {
+    const i = this.free.pop();
+    if (i === undefined) return null;
+    this.used++;
+    if (i + 1 > this.max) { this.max = i + 1; for (const im of this.meshes) im.count = this.max; }
+    return i;
+  }
+
+  release(i) {
+    if (i == null) return;
+    _m.makeScale(0, 0, 0);
+    for (const im of this.meshes) { im.setMatrixAt(i, _m); im.instanceMatrix.needsUpdate = true; }
+    this.free.push(i); this.used--;
+  }
+
+  set(i, x, y, z, rotY = 0, scale = 1, rotX = 0, rotZ = 0) {
+    _p.set(x, y, z); _q.setFromEuler(_e.set(rotX, rotY, rotZ)); _s.setScalar(scale);
+    _m.compose(_p, _q, _s);
+    this.meshes.forEach((im, k) => { im.setMatrixAt(i, _m2.multiplyMatrices(_m, this.model.parts[k].matrix)); im.instanceMatrix.needsUpdate = true; });
+  }
+
+  releaseAll() { for (let i = 0; i < this.capacity; i++) if (!this.free.includes(i)) this.release(i); }
+}

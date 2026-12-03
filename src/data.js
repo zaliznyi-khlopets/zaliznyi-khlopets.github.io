@@ -49,7 +49,7 @@ export const now = () => Date.now() + skew;
 
 // ---------- Supabase RPC ----------
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function rpc(name, body = {}, { retryBusy = 0 } = {}) {
+export async function rpc(name, body = {}, { retryBusy = 0 } = {}) { // экспорт — для игры (src/game/net.js)
   if (!navigator.onLine) throw new DataError('network');
   let res;
   try {
