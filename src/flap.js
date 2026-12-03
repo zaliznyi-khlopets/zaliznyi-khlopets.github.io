@@ -24,6 +24,9 @@ function paint(el, ch) {
   el._ch = ch;
 }
 
+// Без кадров (скрытый webview, 3D компилируется) .finished не наступает — не ждём дольше 3 полуоборотов
+const done = (anim) => Promise.race([anim.finished, new Promise((r) => setTimeout(r, HALF * 3))]);
+
 // Один переворот: верх старого падает, низ нового опускается
 async function flipOnce(el, next) {
   const cur = el._ch;
@@ -34,9 +37,9 @@ async function flipOnce(el, next) {
   fb.style.transform = 'rotateX(90deg)';
   el.append(ft, fb);
   sound.click();
-  await ft.animate([{ transform: 'rotateX(0)' }, { transform: 'rotateX(-90deg)', filter: 'brightness(.6)' }], { duration: HALF, easing: 'cubic-bezier(.5,0,1,.6)' }).finished;
+  await done(ft.animate([{ transform: 'rotateX(0)' }, { transform: 'rotateX(-90deg)', filter: 'brightness(.6)' }], { duration: HALF, easing: 'cubic-bezier(.5,0,1,.6)' }));
   ft.remove();
-  await fb.animate([{ transform: 'rotateX(90deg)', filter: 'brightness(1.4)' }, { transform: 'rotateX(0)' }], { duration: HALF, easing: 'cubic-bezier(0,.4,.5,1)' }).finished;
+  await done(fb.animate([{ transform: 'rotateX(90deg)', filter: 'brightness(1.4)' }, { transform: 'rotateX(0)' }], { duration: HALF, easing: 'cubic-bezier(0,.4,.5,1)' }));
   bottom.firstChild.textContent = next;
   fb.remove();
   el._ch = next;
@@ -67,7 +70,7 @@ export async function setFlaps(root, text, { label, animate = true } = {}) {
   }
   root._run = (root._run || 0) + 1;
   const run = root._run;
-  await document.fonts?.ready; // крутим после подмены шрифта: одна раскладка вместо двух
+  await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500))]); // крутим после подмены шрифта: одна раскладка вместо двух
   // Полная прокрутка ≈ 1,4 с. Если кадры голодают (слабый GPU, 3D компилируется) — дощёлкиваем сразу:
   // вес на табло важнее анимации.
   const deadline = performance.now() + len * STAGGER + 20 * HALF + 1000;
