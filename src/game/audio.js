@@ -1,0 +1,104 @@
+// Звук игры синтезом WebAudio (0 КБ файлов). Состояние звука общее с сайтом: localStorage 'zk:sound'.
+// В игре звук включается на первом касании «Біжимо», если человек сам его не выключал ('0').
+const KEY = 'zk:sound';
+let ctx = null, master = null, noise = null, rumble = null, rumbleGain = null;
+let enabled = false;
+const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const write = (v) => { try { localStorage.setItem(KEY, v); } catch { /* приватный режим */ } };
+
+function ensure(wake = true) {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+    const len = ctx.sampleRate * 1.5;
+    noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (wake && ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+
+function env(g, t, a, peak, dec) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec);
+}
+function tone(type, f0, f1, dur, vol, at = 0) {
+  if (!on()) return;
+  const t = ctx.currentTime + at;
+  const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ctx.createGain(); env(g, t, 0.01, vol, dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+function hiss(f0, f1, dur, vol, q = 1.2, type = 'bandpass', at = 0) {
+  if (!on()) return;
+  const t = ctx.currentTime + at;
+  const s = ctx.createBufferSource(); s.buffer = noise; s.playbackRate.value = 1;
+  const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ctx.createGain(); env(g, t, 0.008, vol, dur);
+  s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+const on = () => enabled && ctx && ctx.state === 'running';
+
+export const sfx = {
+  get enabled() { return enabled; },
+  /** На первом жесте: включить, если человек не выключал звук сам. */
+  /** Під завантаженням: створити контекст заздалегідь (на Windows це до секунди), грати почне лише після жесту. */
+  prepare() { if (read() !== '0') ensure(false); },
+  firstTouch() { if (read() !== '0') { enabled = true; ensure(); } },
+  set(v) { enabled = v; write(v ? '1' : '0'); if (v) ensure(); if (!v) this.rumble(0); },
+  suspend() { ctx?.suspend(); },
+  resume() { if (enabled) ensure(); },
+  jump() { hiss(500, 2200, 0.22, 0.18); tone('sine', 300, 520, 0.16, 0.05); },
+  slide() { hiss(1800, 300, 0.32, 0.16, 0.8); },
+  lane() { hiss(2600, 1400, 0.07, 0.07, 2); },
+  good() { tone('sine', 880, 880, 0.12, 0.12); tone('sine', 1320, 1320, 0.22, 0.1, 0.07); },
+  bad() { tone('square', 240, 120, 0.28, 0.06); tone('sine', 160, 90, 0.3, 0.14); },
+  power() { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 0.18, 0.09, i * 0.06)); },
+  bump() { hiss(900, 200, 0.18, 0.25, 0.7, 'lowpass'); tone('sine', 120, 60, 0.2, 0.3); },
+  crash() { hiss(1200, 80, 0.6, 0.4, 0.6, 'lowpass'); tone('sine', 90, 40, 0.5, 0.45); tone('square', 70, 50, 0.3, 0.05); },
+  whistle() { // свисток тренера: две трели
+    if (!on()) return;
+    for (let k = 0; k < 2; k++) {
+      const t = ctx.currentTime + k * 0.32;
+      const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 2750;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 34; const lg = ctx.createGain(); lg.gain.value = 140; lfo.connect(lg).connect(o.frequency);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2900; f.Q.value = 3;
+      const g = ctx.createGain(); env(g, t, 0.02, 0.06, 0.26);
+      o.connect(f).connect(g).connect(master); o.start(t); lfo.start(t); o.stop(t + 0.32); lfo.stop(t + 0.32);
+    }
+  },
+  horn() { // гудок «Тарпана»: аккорд из пил через низкие частоты
+    if (!on()) return;
+    const t = ctx.currentTime;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; f.connect(master);
+    for (const hz of [311, 370, 466]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.06);
+      g.gain.setValueAtTime(0.05, t + 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+      o.connect(g).connect(f); o.start(t); o.stop(t + 1.1);
+    }
+  },
+  chime() { [660, 880].forEach((hz, i) => tone('sine', hz, hz, 0.9, 0.11, i * 0.16)); },
+  caught() { [523, 440, 349, 262].forEach((f, i) => tone('triangle', f, f * 0.98, 0.26, 0.09, i * 0.14)); },
+  finish() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f, 0.4, 0.08, i * 0.1)); },
+  /** Стук колёс: пара щелчков на каждый «стык». */
+  clack() { hiss(3200, 1800, 0.035, 0.05, 2.5); hiss(3000, 1700, 0.035, 0.045, 2.5, 'bandpass', 0.09); },
+  /** Гул ветра/рельсов, громкость 0..1 от скорости. */
+  rumble(level) {
+    if (!on()) { if (rumbleGain) rumbleGain.gain.value = 0; return; }
+    if (!rumble) {
+      rumble = ctx.createBufferSource(); rumble.buffer = noise; rumble.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+      rumbleGain = ctx.createGain(); rumbleGain.gain.value = 0;
+      rumble.connect(f).connect(rumbleGain).connect(master); rumble.start();
+    }
+    rumbleGain.gain.setTargetAtTime(0.09 * level, ctx.currentTime, 0.3);
+  },
+};
+
+export const vibrate = (p) => { try { navigator.vibrate?.(p); } catch { /* iOS — нет */ } };

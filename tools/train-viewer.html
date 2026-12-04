@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Парк поїздів — перегляд</title>
+<!-- Інструмент розробки. Запуск: `npm run dev` → http://localhost:5173/tools/train-viewer.html
+     Параметри: ?model=tarpan_head | consist:tarpan | consist:er | consist:freight | consist:passenger | all | props | items
+                &cam=three|front|side|runner|top  &kirill=1 (масштаб поруч)  &ui=0 (без панелі, для кадрів) -->
+<style>
+  @font-face { font-family: Fixel; src: url(/fonts/FixelText-SemiBold.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+  :root { --night-950:#050914; --night-900:#0A1228; --night-800:#111C3D; --night-700:#1B2A57; --ink-100:#EEF1FA; --ink-300:#AEB7D6;
+          --ink-500:#7D8AB4; --shirt:#FFD23F; --ease-out:cubic-bezier(.16,1,.3,1); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--night-950); color: var(--ink-100); font: 600 15px/1.4 Fixel, system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100dvh; touch-action: none; }
+  .panel { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto;
+           background: color-mix(in srgb, var(--night-800) 88%, transparent); border: 1.5px solid var(--night-700); border-radius: 20px; padding: 14px; backdrop-filter: blur(10px); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .row + .row { margin-top: 8px; }
+  button { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--night-700); background: transparent; color: var(--ink-100);
+           font: inherit; cursor: pointer; transition: transform .12s var(--ease-out), background .24s var(--ease-out); }
+  button:hover { background: var(--night-700); }
+  button:active { transform: scale(.97); }
+  button[aria-pressed=true] { background: var(--shirt); border-color: var(--shirt); color: var(--night-950); }
+  button:focus-visible { outline: 3px solid var(--shirt); outline-offset: 3px; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; justify-content: space-between; pointer-events: none; gap: 8px; }
+  .hud span { background: var(--night-900); padding: 8px 12px; border-radius: 12px; color: var(--ink-300); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="hud"><span id="status">Завантажую парк…</span><span id="info"></span></div>
+<div class="panel" id="panel" hidden>
+  <div class="row" id="models" role="group" aria-label="Моделі"></div>
+  <div class="row" id="cams" role="group" aria-label="Камера"></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { loadKit } from '/src/game/kit.js';
+import { CONSISTS, buildConsist } from '/src/game/consists.js';
+
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+// ніч станції, як у грі (src/game/world.js — палітра «Лозова»)
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0A1228');
+scene.fog = new THREE.Fog('#0A1228', 30, 120);
+scene.add(new THREE.HemisphereLight('#8FA6E8', '#2A1C14', 1.15));
+const moon = new THREE.DirectionalLight('#BFD0FF', 1.1); moon.position.set(-8, 14, 6); scene.add(moon);
+const sodium = new THREE.DirectionalLight('#FFB46A', 1.3); sodium.position.set(10, 6, -4); scene.add(sodium);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#1A1F2B', roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.25; scene.add(ground);
+// колія 1520 мм
+const rails = new THREE.Group();
+const railMat = new THREE.MeshStandardMaterial({ color: '#9AA1AD', metalness: 0.6, roughness: 0.35 });
+const sleeperMat = new THREE.MeshStandardMaterial({ color: '#3A2E26', roughness: 0.9 });
+for (const x of [-0.76, 0.76]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 160), railMat); r.position.set(x, -0.08, 0); rails.add(r); }
+const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.12, 0.26), sleeperMat, 260);
+for (let i = 0; i < 260; i++) sl.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, -0.2, -80 + i * 0.62));
+rails.add(sl); scene.add(rails);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const [park, items] = await Promise.all([loadKit('/models/trains/park.glb'), loadKit('/models/items.glb')]);
+let kirill = null;
+if (q.get('kirill') === '1') {
+  const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/kirill.glb');
+  kirill = g.scene; kirill.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+  const mixer = new THREE.AnimationMixer(kirill); mixer.clipAction(g.animations.find((c) => c.name === 'Idle')).play(); mixer.update(0.4);
+  scene.add(kirill);
+}
+
+const TRAINS = ['tarpan_head', 'tarpan_car', 'elektrychka_head', 'elektrychka_car', 'loco_electric', 'loco_diesel', 'coach', 'boxcar', 'tank', 'flatcar'];
+const PROPS = ['signal_dwarf', 'signal_mast', 'catenary_mast', 'catenary_low', 'ramp', 'lamp_post'];
+let shown = null;
+function show(id) {
+  if (shown) scene.remove(shown);
+  shown = new THREE.Group();
+  let len = 0;
+  if (id.startsWith('consist:')) {
+    const c = buildConsist(park, CONSISTS[id.slice(8)]); shown.add(c.object); len = c.length;
+    c.object.position.z = c.length / 2;
+  } else if (id === 'all') {
+    let x = -TRAINS.length * 2.2;
+    for (const n of TRAINS) { const m = park.mesh(n); m.position.x = x; x += 4.4; shown.add(m); }
+    len = 16;
+  } else if (id === 'props') {
+    PROPS.forEach((n, i) => { const m = park.mesh(n); m.position.x = (i - 2.5) * 4; shown.add(m); });
+    len = 8;
+  } else if (id === 'items') {
+    Object.keys(items.models).forEach((n, i) => { const m = items.mesh(n); m.position.set((i % 4 - 1.5) * 1.1, 0.1, Math.floor(i / 4) * -1.2); shown.add(m); });
+    len = 3;
+  } else {
+    shown.add(park.mesh(id)); len = park.models[id].extras.length || 6;
+    const e = park.models[id].extras; $('info').textContent = `${id} · ${e.length ?? '—'} × ${e.width ?? '—'} × ${(+e.height).toFixed(2)} м`;
+  }
+  if (kirill) kirill.position.set(id === 'all' ? 0 : 2.6, 0, id.startsWith('consist') ? 0 : len / 2 - 2);
+  scene.add(shown);
+  setCam(q.get('cam') || 'three', len, id);
+  document.querySelectorAll('#models button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id));
+  history.replaceState(null, '', `?${new URLSearchParams({ ...Object.fromEntries(q), model: id })}`);
+}
+let curLen = 16, curId = '';
+function setCam(cam, len = curLen, id = curId) {
+  curLen = len; curId = id; q.set('cam', cam);
+  const L = Math.max(len, 6);
+  const small = id === 'items' || id === 'props';
+  const P = {
+    three: [L * 0.55 + 4, L * 0.22 + 2, L * 0.75 + 4], front: [0.0, 2.2, L * 0.5 + 12], side: [L * 0.9 + 6, 2.4, 0],
+    runner: [3.4, 4.2, L * 0.5 + 16], top: [0.01, L * 1.4 + 6, 0.01],
+  }[cam];
+  if (small) { camera.position.set(P[0] * 0.45, P[1] * 0.5 + 0.6, P[2] * 0.45); controls.target.set(0, 0.5, -0.5); }
+  else { camera.position.set(...P); controls.target.set(0, cam === 'runner' ? 2.0 : 1.8, cam === 'runner' ? 0 : 0); }
+  if (id === 'all') { camera.position.set(0, 9, 34); controls.target.set(0, 1.8, 0); }
+  controls.update();
+  document.querySelectorAll('#cams button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cam === cam));
+}
+
+for (const id of [...TRAINS, 'consist:tarpan', 'consist:er', 'consist:passenger', 'consist:freight', 'all', 'props', 'items']) {
+  const b = document.createElement('button'); b.textContent = id.replace('consist:', '⟶ '); b.dataset.id = id; b.onclick = () => show(id); $('models').append(b);
+}
+for (const cam of ['three', 'front', 'side', 'runner', 'top']) {
+  const b = document.createElement('button'); b.textContent = cam; b.dataset.cam = cam; b.onclick = () => setCam(cam); $('cams').append(b);
+}
+show(q.get('model') || 'tarpan_head');
+$('status').textContent = 'Парк поїздів';
+$('panel').hidden = q.get('ui') === '0';
+if (q.get('ui') === '0') document.querySelector('.hud').hidden = true;
+
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+window.__viewer = { ready: true };
+</script>
+</body>
+</html>
