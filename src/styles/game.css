@@ -9,7 +9,7 @@
 .hud > * { pointer-events: none; }
 .hud__top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); }
 .hud__btns { display: flex; gap: var(--s2); pointer-events: auto; }
-.hud .icon-btn { background: #050914b3; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.hud .icon-btn { background: #050914cc; } /* без backdrop-filter: над живым canvas он пересчитывается каждый кадр */
 .weight { display: grid; gap: 4px; padding: var(--s2) var(--s3) var(--s2); border-radius: 16px; background: linear-gradient(#0e1220e6, #090c16e6); border: 1px solid #222a45; box-shadow: var(--shadow-deep); }
 .weight .label { font-size: 11px; }
 .weight__row { display: flex; align-items: flex-end; gap: 6px; }
@@ -25,7 +25,7 @@
 /* маршрут: колея с четырьмя станциями */
 .route { display: grid; gap: 6px; padding: 0 var(--s1); }
 .route__rail { position: relative; height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, #2a3866 0 6px, #1b2a57 6px 9px); box-shadow: inset 0 1px 0 #0008; }
-.route__done { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 3px; background: linear-gradient(90deg, #ffd23f99, var(--shirt)); box-shadow: 0 0 12px #ffd23f66; }
+.route__done { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(0); border-radius: 3px; background: linear-gradient(90deg, #ffd23f99, var(--shirt)); box-shadow: 0 0 12px #ffd23f66; }
 .route__train { position: absolute; top: 50%; left: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #fff6d0 0 26%, var(--shirt) 28% 62%, #e0a800 64%); border: 2px solid var(--night-950); box-shadow: 0 0 14px 2px #ffd23f88; }
 .route__stops { position: relative; height: 14px; }
 .route__stops span { position: absolute; top: 0; transform: translateX(-50%); font: 600 10px/1.2 var(--font-text); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-500); white-space: nowrap; }
@@ -65,7 +65,7 @@
 .bubble[data-red] { background: var(--signal-red); color: #fff; }
 .bubble[data-red]::after { border-top-color: var(--signal-red); }
 
-.station { position: fixed; left: 50%; top: calc(150px + env(safe-area-inset-top)); display: grid; justify-items: center; gap: 8px; padding: var(--s3) var(--s4); border-radius: 16px; background: linear-gradient(#0e1220f2, #090c16f2); border: 1px solid #222a45; box-shadow: var(--shadow-deep); transform: translateX(-50%); pointer-events: none; }
+.station { position: fixed; left: 50%; top: calc(236px + env(safe-area-inset-top)); display: grid; justify-items: center; gap: 8px; padding: var(--s3) var(--s4); border-radius: 16px; background: linear-gradient(#0e1220f2, #090c16f2); border: 1px solid #222a45; box-shadow: var(--shadow-deep); transform: translateX(-50%); pointer-events: none; }
 .station .flaps--word { font-size: 26px; gap: 2px; }
 .station .flaps--word .flap { width: .74em; border-radius: 4px; }
 

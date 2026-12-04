@@ -56,7 +56,10 @@ export class Runner {
     this.reduced = reduced;
     this.park = park; this.items = items;
     this.listeners = {};
-    const r = this.renderer = new WebGLRenderer({ canvas, antialias: devicePixelRatio < 1.5, powerPreference: 'high-performance', stencil: false });
+    // MSAA на HD 520 коштує ~10 % кадрів на 1440: на вбудованих Intel — лише коли пікселів мало; телефон з DPR 1,5 і так гладкий
+    const aaQ = new URLSearchParams(location.search).get('aa');
+    const aa = aaQ ? aaQ === '1' : devicePixelRatio < 1.5 && (!weakGpu() || innerWidth * innerHeight < 1.1e6);
+    const r = this.renderer = new WebGLRenderer({ canvas, antialias: aa, powerPreference: 'high-performance', stencil: false });
     this.dpr = Math.min(devicePixelRatio, 1.5);
     r.setPixelRatio(this.dpr);
     r.outputColorSpace = SRGBColorSpace;
@@ -488,8 +491,10 @@ export class Runner {
       this.updateCamera(dt);
     }
     if (!render) return;
-    if (!this.paused || !this.pausedDrawn) this.renderer.render(this.scene, this.camera); // на паузе — один кадр и тишина
-    this.pausedDrawn = this.paused;
+    // на паузе и под экраном результата (через 2,5 с после конца) — один кадр и тишина: батарея и вентилятор
+    const still = this.paused || (this.endSent && this.endT > 2.5);
+    if (!still || !this.pausedDrawn) this.renderer.render(this.scene, this.camera);
+    this.pausedDrawn = still;
     this.adaptQuality(dt);
   }
 
@@ -632,7 +637,7 @@ export class Runner {
         this.coachGap -= 4; sfx.bad(); vibrate(35);
         if (this.coachGap <= 1.2) this.caught('coach');
       }
-      this.emit('popup', { text: fmtDelta(def.kg), kind: def.good ? 'good' : 'bad', label: def.label });
+      this.emit('popup', { text: fmtDelta(def.kg), kg: def.kg, kind: def.good ? 'good' : 'bad', label: def.label });
     }
   }
 
@@ -692,7 +697,7 @@ export class Runner {
       if (p.kind === 'tarpan') this.itemPools.tarpan.set(p.idx, x, p.y + bob, z, p.spin, 0.085);
       else this.itemPools[p.kind].set(p.idx, x, p.y + bob, z, p.spin, p.kind === 'sneakers' ? 1.25 : 1.15);
       if (n < 140 && p.d - this.d < 90) {
-        this.haloPos.set([x, p.y + 0.35, z], n * 3);
+        const hp = this.haloPos; hp[n * 3] = x; hp[n * 3 + 1] = p.y + 0.35; hp[n * 3 + 2] = z;
         const c = p.power ? HALO.power : p.good ? HALO.good : HALO.bad;
         this.haloCol.set(c, n * 3); n++;
       }
@@ -824,7 +829,7 @@ export class Runner {
 
   /** Прыгающий кадр → понижаем разрешение (1,5 → 1 → 0,8), чтобы держать 60 fps. */
   adaptQuality(dt) {
-    if (this.paused || this.state === 'idle') return;
+    if (this.paused || this.state === 'idle' || dt > 0.1) return; // разові зависання (GC, вкладка) — не привід мутнішати
     this.frameTimes.push(dt);
     if (this.frameTimes.length < 90) return;
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
@@ -835,10 +840,30 @@ export class Runner {
     }
   }
 
+  // шейдеры всех вариантов (інстанси, точки, тренер, буст) і буфери — під завантаженням, інакше старт забігу замирає на 1–2 с
+  warm() {
+    const hidden = [];
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    hidden.forEach((o) => { o.visible = false; });
+  }
+
   dispose() { this.renderer.setAnimationLoop(null); this.renderer.dispose(); }
 }
 
-const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+// вбудована графіка Intel (HD/UHD/Iris) або невідомий GPU — вважаємо слабкою
+function weakGpu() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !name || /intel/i.test(name);
+  } catch { return true; }
+}
+
+const easeInOut =(t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const HALO = { good: [0.21, 0.88, 0.55], bad: [1.0, 0.33, 0.27], power: [1.0, 0.82, 0.25] };
 const r3 = (a) => a[Math.floor(Math.random() * a.length)];
 export const fmtDelta = (kg) => `${kg < 0 ? '−' : '+'}${Math.abs(kg).toFixed(1).replace('.', ',')} кг`;

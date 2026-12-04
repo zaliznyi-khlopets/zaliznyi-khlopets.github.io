@@ -44,7 +44,7 @@ for (const [tag, vp, dsf] of [['390', { width: 390, height: 844 }, 2], ['1440', 
     await page.screenshot({ path: `${out}/${tag}-start.png` });
     await ctx.close();
   }
-  if (want('run') || want('boost') || want('pause') || want('end')) {
+  if (want('run') || want('boost') || want('station') || want('pause') || want('end')) {
     const { ctx, page } = await open(vp, { dsf });
     await ready(page);
     await run(page, 9, 20261204);
@@ -77,7 +77,7 @@ for (const [tag, vp, dsf] of [['390', { width: 390, height: 844 }, 2], ['1440', 
     const { ctx, page } = await open(vp, { dsf });
     await ready(page);
     await run(page, 2, 20261205);
-    await page.evaluate(() => { const r = window.__zkGame.runner; r.d = 3330; r.kg = 128.4; r.stationNext = 3; r.world.goTo(3, true); r.world.station(3, r.park); r.obstacles.forEach((o) => r.freeObstacle(o)); r.obstacles = []; r.gen.nextD = 3341; r.gen.spans = []; });
+    await page.evaluate(() => { const r = window.__zkGame.runner; r.d = 3330; r.kg = 128.4; r.time = 245; r.stationNext = 3; r.world.goTo(3, true); r.world.station(3, r.park); r.obstacles.forEach((o) => r.freeObstacle(o)); r.obstacles = []; r.gen.nextD = 3341; r.gen.spans = []; });
     await sleep(2000);
     await page.screenshot({ path: `${out}/${tag}-approach.png` });
     await sleep(6500);

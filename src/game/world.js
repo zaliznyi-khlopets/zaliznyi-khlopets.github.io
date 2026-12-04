@@ -149,7 +149,7 @@ export class World {
       const a = new BoxGeometry(0.03, 0.03, VIEW + 80); a.translate(x, 6.0, -(VIEW + 80) / 2 + 40); wires.push(a);
       const b = new BoxGeometry(0.025, 0.025, VIEW + 80); b.translate(x, 6.85, -(VIEW + 80) / 2 + 40); wires.push(b);
     }
-    this.wires = new Mesh(mergeGeometries(wires), new MeshBasicMaterial({ color: 0x0a0d14 }));
+    this.wires = new Mesh(mergeGeometries(wires), new MeshBasicMaterial({ color: 0x1b2a57 }));
     this.wires.frustumCulled = false;
     this.root.add(this.catenary, this.wires);
   }

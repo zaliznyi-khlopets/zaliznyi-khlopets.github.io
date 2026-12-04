@@ -102,18 +102,20 @@ async function boot() {
     document.querySelector('.loader__text').append(b);
     return;
   }
-  const [{ Runner }, , , { bindInput }] = mods;
+  const [{ Runner, fmtDelta }, , , { bindInput }] = mods;
   const [park, items, heroes] = assets;
   const { seed } = await seedP;
-  start({ Runner, bindInput, park, items, heroes, seed });
+  start({ Runner, fmtDelta, bindInput, park, items, heroes, seed });
 }
 
 // ---------------------------------------------------------------- игра
-function start({ Runner, bindInput, park, items, heroes, seed }) {
+function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const canvas = $('c');
   const runner = new Runner({ canvas, park, items, heroes, reduced });
   window.__zkGame = { runner, hooks }; // для S5 и автотестов
   runner.reset(seed);
+  runner.warm();
+  sfx.prepare();
   let runSeed = seed, firstRun = true, lastResult = null;
 
   // --- HUD
@@ -139,18 +141,24 @@ function start({ Runner, bindInput, park, items, heroes, seed }) {
   runner.on('progress', ({ d }) => {
     const f = Math.min(1, d / FINISH);
     $('routeTrain').style.transform = `translateX(${f * railW}px)`;
-    $('routeDone').style.width = `${f * 100}%`;
+    $('routeDone').style.transform = `scaleX(${f.toFixed(4)})`;
     const nextI = STATIONS.findIndex(([, at]) => at > d);
     stopEls.forEach((s, i) => s.toggleAttribute('data-on', STATIONS[i][1] <= d));
     const txt = nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI][2]} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI][1] - d) / 10) * 10))} м`;
     if (txt !== lastNext) { $('routeNext').textContent = txt; lastNext = txt; }
   });
   const pips = [...document.querySelectorAll('.coach__pips i')];
+  let coachKey = '';
   runner.on('coach', ({ gap }) => {
+    // пишем в DOM только когда что-то поменялось: событие летит каждый кадр
     const n = gap < 17 ? Math.ceil(((17 - gap) / 16) * 5) : 0;
+    const v = (Math.round(Math.max(0, Math.min(1, (9 - gap) / 7)) * 20) / 20).toFixed(2);
+    const key = `${n}|${gap < 6}|${v}`;
+    if (key === coachKey) return;
+    coachKey = key;
     pips.forEach((p, i) => p.toggleAttribute('data-on', i < n));
     $('coach').toggleAttribute('data-danger', gap < 6);
-    $('vignette').style.opacity = Math.max(0, Math.min(1, (9 - gap) / 7)).toFixed(2);
+    $('vignette').style.opacity = v;
   });
   const powers = {};
   runner.on('power', ({ kind, left }) => {
@@ -180,14 +188,23 @@ function start({ Runner, bindInput, park, items, heroes, seed }) {
     pv.copy(obj.position); pv.y += dy; pv.project(runner.camera);
     return { x: (pv.x * 0.5 + 0.5) * innerWidth, y: (-pv.y * 0.5 + 0.5) * innerHeight, behind: pv.z > 1 };
   }
-  function popup({ text, kind, label }) {
+  function popup({ text, kind, label, kg }) {
     const box = $('popups');
+    // серія однакових (вода підряд у бусті) — один напис, що росте: «−0,9 кг ×3», а не каша з трьох
+    const same = kg != null && [...box.children].find((c) => c.dataset.label === label && c.getAnimations()[0]?.currentTime < 500);
+    if (same) {
+      same.dataset.kg = +same.dataset.kg + kg; same.dataset.n = +same.dataset.n + 1;
+      same.firstChild.textContent = `${fmtDelta(+same.dataset.kg)} ×${same.dataset.n}`;
+      same.getAnimations()[0].currentTime = 170;
+      return;
+    }
     if (box.children.length > 4) box.firstChild.remove();
     const s = screenOf(runner.kirill.object, 2.2);
     const el = document.createElement('div');
     el.className = `pop pop--${kind}`;
     el.innerHTML = `<b></b>${label ? '<span></span>' : ''}`;
     el.firstChild.textContent = text; if (label) el.lastChild.textContent = label;
+    if (kg != null) { el.dataset.kg = kg; el.dataset.n = 1; el.dataset.label = label; }
     const stack = [...box.children].filter((c) => c.getAnimations().some((a) => a.currentTime < 300)).length; // свежие — выше, не в кашу
     const x = s.x + (stack % 2 ? 46 : -46) * Math.min(stack, 1);
     el.style.left = `${x}px`; el.style.top = `${s.y - stack * 34}px`;
@@ -218,6 +235,7 @@ function start({ Runner, bindInput, park, items, heroes, seed }) {
   async function station(name) {
     const el = $('station');
     el.hidden = false;
+    $('stationFlaps').dataset.len = name.length; $('stationFlaps').replaceChildren();
     setFlaps($('stationFlaps'), name.toUpperCase(), { animate: !reduced, label: name });
     if (!reduced) el.animate([{ transform: 'translate(-50%, -20px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.16,1,.3,1)' });
     clearTimeout(el._t);
@@ -306,7 +324,7 @@ function start({ Runner, bindInput, park, items, heroes, seed }) {
     $('endLabel').textContent = finish ? 'Кінцева · Нове життя' : 'Кінець рейсу';
     $('end-title').textContent = finish ? 'Нове життя!' : 'Спіймав!';
     $('endText').textContent = finish
-      ? 'Добіг! Фінальну сцену в кабіні «Тарпана» вже готуємо, а поки — запиши рекорд.'
+      ? 'Добіг до кінцевої! Фінал у кабіні «Тарпана» — вже скоро.'
       : result.reason === 'crash'
         ? (result.stats.bumps > 2 ? 'Вагони сьогодні якісь широкі. Тренер тут як тут.' : 'Не вписався в колію — і тренер тут як тут.')
         : 'Хот-доги тягнуть назад. Тренер наздогнав.';
@@ -315,7 +333,7 @@ function start({ Runner, bindInput, park, items, heroes, seed }) {
     kgEl2.textContent = gained ? `+${fmtKg(result.weight - 190)} кг` : `−${fmtKg(result.kg)} кг`;
     kgEl2.toggleAttribute('data-bad', gained);
     const st = STATIONS[result.station];
-    $('endMeta').textContent = `190 → ${fmtKg(result.weight)} кг · ${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `доїхав до ${st[2]}`}`;
+    $('endMeta').textContent = `190 → ${fmtKg(result.weight)} кг · ${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st[2]}`}`;
     const fresh = saveBest(runSeed, result);
     // рекорд
     const form = $('record'), msg = $('recordMsg'), input = $('nick'), btn = $('recordBtn');

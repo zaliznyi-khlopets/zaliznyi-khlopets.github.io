@@ -6,7 +6,7 @@ let enabled = false;
 const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const write = (v) => { try { localStorage.setItem(KEY, v); } catch { /* приватный режим */ } };
 
-function ensure() {
+function ensure(wake = true) {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
@@ -17,7 +17,7 @@ function ensure() {
     const d = noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (wake && ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
 
@@ -47,6 +47,8 @@ const on = () => enabled && ctx && ctx.state === 'running';
 export const sfx = {
   get enabled() { return enabled; },
   /** На первом жесте: включить, если человек не выключал звук сам. */
+  /** Під завантаженням: створити контекст заздалегідь (на Windows це до секунди), грати почне лише після жесту. */
+  prepare() { if (read() !== '0') ensure(false); },
   firstTouch() { if (read() !== '0') { enabled = true; ensure(); } },
   set(v) { enabled = v; write(v ? '1' : '0'); if (v) ensure(); if (!v) this.rumble(0); },
   suspend() { ctx?.suspend(); },
