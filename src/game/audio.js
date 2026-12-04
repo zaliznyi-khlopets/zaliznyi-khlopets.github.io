@@ -2,7 +2,7 @@
 // В игре звук включается на первом касании «Біжимо», если человек сам его не выключал ('0').
 const KEY = 'zk:sound';
 let ctx = null, master = null, noise = null, rumble = null, rumbleGain = null;
-let enabled = false;
+let enabled = false, warmed = false;
 const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const write = (v) => { try { localStorage.setItem(KEY, v); } catch { /* приватный режим */ } };
 
@@ -49,7 +49,19 @@ export const sfx = {
   /** На первом жесте: включить, если человек не выключал звук сам. */
   /** Під завантаженням: створити контекст заздалегідь (на Windows це до секунди), грати почне лише після жесту. */
   prepare() { if (read() !== '0') ensure(false); },
-  firstTouch() { if (read() !== '0') { enabled = true; ensure(); } },
+  /** Резолвиться, коли звук справді пішов (відкриття аудіопристрою займає до 0,3 с і смикає кадри — краще перечекати на нерухомому екрані). */
+  firstTouch() {
+    if (read() === '0') return Promise.resolve();
+    enabled = true; const c = ensure();
+    if (!c || warmed) return Promise.resolve();
+    // беззвучна нота одразу після resume: вивід стартує зараз, на нерухомому екрані, а не на першому свистку посеред обльоту
+    return c.resume().catch(() => {}).then(() => {
+      warmed = true; tone('sine', 440, 440, 0.15, 0.0001); hiss(800, 800, 0.15, 0.0001);
+      // чекаємо, поки годинник аудіо реально піде (пристрій відкрито), але не довше 0,6 с
+      const t0 = c.currentTime, start = performance.now();
+      return new Promise((r) => { const tick = () => (c.currentTime - t0 > 0.06 || performance.now() - start > 600 ? r() : setTimeout(tick, 16)); tick(); });
+    });
+  },
   set(v) { enabled = v; write(v ? '1' : '0'); if (v) ensure(); if (!v) this.rumble(0); },
   suspend() { ctx?.suspend(); },
   resume() { if (enabled) ensure(); },

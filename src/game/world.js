@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT_LIFT } from './kit.js';
+import { ROUTE, FINISH_AT } from './route.js';
 
 export const LANE = 3.3;            // шаг колей, м
 export const LANES = [-LANE, 0, LANE];
@@ -14,17 +15,19 @@ const SLEEPER = 0.625;              // шаг шпал; все периоды к
 const VIEW = 230;                   // длина «живого» участка трассы впереди
 
 // Станции: дорога сквозь ночь к утру. at — дистанция (м), где станция стоит; цвета — для её перегона.
-export const STATIONS = [
-  { name: 'Лозова', at: 0, sky: ['#03060F', '#0A1430', '#22356A'], fog: '#111C3D', ground: '#1A2238', bed: '#3A332C',
+// світло кожної станції маршруту (порядок — як у ROUTE)
+const PALETTES = [
+  { sky: ['#03060F', '#0A1430', '#22356A'], fog: '#111C3D', ground: '#1C2540', bed: '#4A4440',
     hemi: ['#8EA4E6', '#3A2A1E', 1.55], key: ['#FFB46A', 1.7], moon: ['#BFD0FF', 1.1], lamp: '#FFB861', stars: 1, sun: 0 },
-  { name: 'Харків', at: 1000, sky: ['#020B12', '#06222C', '#14505C'], fog: '#0E2F3A', ground: '#16262C', bed: '#34393A',
+  { sky: ['#020B12', '#06222C', '#14505C'], fog: '#0E2F3A', ground: '#182A30', bed: '#43494A',
     hemi: ['#86D0E2', '#1E2C28', 1.55], key: ['#BFE6FF', 1.5], moon: ['#CFF3FF', 1.15], lamp: '#D6EEFF', stars: 0.8, sun: 0 },
-  { name: 'Київ', at: 2200, sky: ['#0C1434', '#33305A', '#C56B3E'], fog: '#3E2E3A', ground: '#1A1720', bed: '#2E2722',
+  { sky: ['#0C1434', '#33305A', '#C56B3E'], fog: '#3E2E3A', ground: '#1E1A24', bed: '#433A34',
     hemi: ['#B3A6DE', '#4A3020', 1.6], key: ['#FFB27A', 1.7], moon: ['#FFD0A8', 0.8], lamp: '#FFC27A', stars: 0.35, sun: 0.35 },
-  { name: 'Нове життя', at: 3400, sky: ['#3A6CB0', '#86A9D6', '#FFC870'], fog: '#E7B07A', ground: '#3A3328', bed: '#5A4A3A',
+  { sky: ['#3A6CB0', '#86A9D6', '#FFC870'], fog: '#E7B07A', ground: '#3A3328', bed: '#4A4034',
     hemi: ['#CFE2FF', '#6A4A2A', 1.6], key: ['#FFE2A8', 2.0], moon: ['#FFF1D0', 1.2], lamp: '#FFE0A0', stars: 0, sun: 1 },
 ];
-export const FINISH_AT = STATIONS[STATIONS.length - 1].at;
+export const STATIONS = ROUTE.map((r, i) => ({ ...r, ...PALETTES[i] }));
+export { FINISH_AT };
 
 function glowTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -37,9 +40,15 @@ export const GLOW = glowTexture();
 
 function gravelTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 128, 128);
+  const g = c.getContext('2d'); g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, 128, 128);
   let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 900; i++) { const v = 90 + rnd() * 120 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 3, 1 + rnd() * 2.5); }
+  // щебінь: камінці різного розміру, тепліші й холодніші, з темними щілинами між ними
+  for (let i = 0; i < 700; i++) {
+    const v = 95 + rnd() * 105 | 0, w = rnd() < 0.5 ? 8 : -5;
+    const x = rnd() * 128, y = rnd() * 128, r = 1.2 + rnd() * 2.8;
+    g.fillStyle = 'rgba(20,20,26,.55)'; g.beginPath(); g.ellipse(x + 0.8, y + 0.9, r, r * 0.75, 0, 0, 7); g.fill();
+    g.fillStyle = `rgb(${v + w},${v},${v - w})`; g.beginPath(); g.ellipse(x, y, r, r * 0.75, rnd() * 3, 0, 7); g.fill();
+  }
   const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
@@ -118,11 +127,17 @@ export class World {
 
   buildTrack() {
     const n = Math.ceil((VIEW + 60) / SLEEPER);
-    const sleeperMat = new MeshLambertMaterial({ color: 0x3b3029 });
+    const sleeperMat = new MeshLambertMaterial({ color: 0xffffff });
     this.sleepers = new InstancedMesh(new BoxGeometry(2.5, 0.14, 0.24), sleeperMat, n * 3);
-    const m = new Matrix4();
+    const m = new Matrix4(), col = new Color();
+    // шпали не однакові: дерево старе й нове, бетонні — сірі. Візерунок з періодом 20 шпал = крок «перескоку» колії, тож стрибка не видно
+    const TONE_SEQ = [0, 1, 0, 2, 4, 0, 1, 3, 0, 4, 1, 0, 2, 0, 4, 1, 0, 3, 2, 0];
+    const tones = [0x6b5646, 0x5a4a3e, 0x74655a, 0x6c6d73, 0x625244];
     let k = 0;
-    for (const x of LANES) for (let i = 0; i < n; i++) { m.makeTranslation(x, -0.17, -i * SLEEPER + 40); this.sleepers.setMatrixAt(k++, m); }
+    LANES.forEach((x, l) => { for (let i = 0; i < n; i++) {
+      m.makeTranslation(x, -0.17, -i * SLEEPER + 40); this.sleepers.setMatrixAt(k, m);
+      this.sleepers.setColorAt(k++, col.set(tones[TONE_SEQ[(i + l * 7) % 20]]));
+    } });
     this.sleepers.frustumCulled = false;
     const rails = [];
     for (const x of LANES) for (const dx of [-0.76, 0.76]) {
@@ -173,8 +188,9 @@ export class World {
     this.lampGroup.add(this.halos);
     // световые пятна под фонарями
     this.poolMat = new MeshBasicMaterial({ map: GLOW, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.28 });
-    const pool = new PlaneGeometry(9, 9); pool.rotateX(-Math.PI / 2);
-    for (let i = 0; i < pos.length; i += 3) { const p = new Mesh(pool, this.poolMat); p.position.set(pos[i] * 0.86, -0.2, pos[i + 2]); this.lampGroup.add(p); }
+    // пляма від ліхтаря заходить на крайню колію — колію видно, а не чорну смугу
+    const pool = new PlaneGeometry(15, 15); pool.rotateX(-Math.PI / 2);
+    for (let i = 0; i < pos.length; i += 3) { const p = new Mesh(pool, this.poolMat); p.position.set(pos[i] * 0.62, -0.2, pos[i + 2]); this.lampGroup.add(p); }
     this.root.add(this.lampGroup);
   }
 
@@ -214,13 +230,13 @@ export class World {
     this.skyMat.uniforms.top.value.copy(c.skyTop); this.skyMat.uniforms.mid.value.copy(c.skyMid); this.skyMat.uniforms.hor.value.copy(c.skyHor);
     this.skyMat.uniforms.sun.value = L(A.sun, B.sun, t);
     this.scene.fog.color.copy(c.fog);
-    this.groundMat.color.copy(c.ground); this.bedMat.color.copy(c.bed).multiplyScalar(2.2);
+    this.groundMat.color.copy(c.ground); this.bedMat.color.copy(c.bed).multiplyScalar(2.6);
     this.hemi.color.copy(c.hemiSky); this.hemi.groundColor.copy(c.hemiGround); this.hemi.intensity = L(A.hemi[2], B.hemi[2], t);
     this.key.color.copy(c.key); this.key.intensity = L(A.key[1], B.key[1], t);
     this.moon.color.copy(c.moon); this.moon.intensity = L(A.moon[1], B.moon[1], t);
     this.haloMat.color.copy(c.lamp); this.poolMat.color.copy(c.lamp);
     const night = 1 - L(A.sun, B.sun, t);
-    this.haloMat.opacity = 0.85 * night; this.poolMat.opacity = 0.28 * night; this.winMat.opacity = 0.9 * night;
+    this.haloMat.opacity = 0.85 * night; this.poolMat.opacity = 0.42 * night; this.winMat.opacity = 0.9 * night;
     this.starMat.opacity = L(A.stars, B.stars, t);
     this.townMat.color.copy(c.fog).multiplyScalar(0.8);
     PAINT_LIFT.value = L(0.2, 0.2, t) * night + 0.03;
@@ -237,7 +253,7 @@ export class World {
   update(dt, z, camera) {
     // всё периодическое — к ближайшему кратному периода позади игрока
     const snap = (p) => Math.ceil(z / p) * p;
-    this.track.position.z = snap(SLEEPER * 4);
+    this.track.position.z = snap(SLEEPER * 20);
     this.catenary.position.z = snap(this.mastPeriod);
     this.wires.position.z = snap(SLEEPER * 4);
     this.lampGroup.position.z = snap(this.lampPeriod);

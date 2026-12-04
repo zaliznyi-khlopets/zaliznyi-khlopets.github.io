@@ -3,11 +3,13 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
   AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, Color, DirectionalLight,
+  Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture,
 } from 'three';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import { layout, CONSISTS } from './consists.js';
 import { rng } from './rng.js';
 import { sfx, vibrate } from './audio.js';
+import { Fxaa } from './post.js';
 
 export const START_KG = 190;
 export const MIN_KG = 90;
@@ -60,6 +62,8 @@ export class Runner {
     const aaQ = new URLSearchParams(location.search).get('aa');
     const aa = aaQ ? aaQ === '1' : devicePixelRatio < 1.5 && (!weakGpu() || innerWidth * innerHeight < 1.1e6);
     const r = this.renderer = new WebGLRenderer({ canvas, antialias: aa, powerPreference: 'high-performance', stencil: false });
+    // без MSAA — FXAA-прохід (?fxaa=0 вимикає для замірів)
+    this.fxaa = !aa && new URLSearchParams(location.search).get('fxaa') !== '0' ? new Fxaa(r) : null;
     this.dpr = Math.min(devicePixelRatio, 1.5);
     r.setPixelRatio(this.dpr);
     r.outputColorSpace = SRGBColorSpace;
@@ -101,6 +105,14 @@ export class Runner {
     this.boostTrain.rotation.y = Math.PI; this.boostTrain.visible = false;
     this.scene.add(this.boostTrain);
 
+    // тренер наздоганяє: промінь його ліхтарика лягає на колію ззаду наперед, від Кирила тягнеться довга тінь
+    this.beam = new Mesh(new PlaneGeometry(7, 24).rotateX(-Math.PI / 2).translate(0, 0, -12),
+      new MeshBasicMaterial({ map: beamTexture(), color: 0xfff0c8, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0 }));
+    this.longShadow = new Mesh(new PlaneGeometry(1.6, 7).rotateX(-Math.PI / 2).translate(0, 0, -3.2),
+      new MeshBasicMaterial({ color: 0x000000, map: GLOW, transparent: true, depthWrite: false, opacity: 0 }));
+    this.beam.visible = this.longShadow.visible = false; this.beamK = 0;
+    this.scene.add(this.beam, this.longShadow);
+
     // мягкий свет в лицо для «портрета» на старте (в забеге гаснет)
     this.fill = new DirectionalLight(0xffe2b8, 0); this.scene.add(this.fill, this.fill.target);
     this.tmpV = new Vector3();
@@ -116,7 +128,7 @@ export class Runner {
     const w = this.renderer.domElement.clientWidth || innerWidth, h = this.renderer.domElement.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 0.8 ? 66 : 54;   // портрет: шире по вертикали, чтобы влезли три колеи
+    this.camera.fov = w / h < 0.8 ? 66 : 58;   // портрет: шире по вертикали, чтобы влезли три колеи
     this.camera.updateProjectionMatrix();
   }
 
@@ -493,7 +505,7 @@ export class Runner {
     if (!render) return;
     // на паузе и под экраном результата (через 2,5 с после конца) — один кадр и тишина: батарея и вентилятор
     const still = this.paused || (this.endSent && this.endT > 2.5);
-    if (!still || !this.pausedDrawn) this.renderer.render(this.scene, this.camera);
+    if (!still || !this.pausedDrawn) this.draw();
     this.pausedDrawn = still;
     this.adaptQuality(dt);
   }
@@ -744,6 +756,21 @@ export class Runner {
       c.shadow.position.set(this.coachX, 0.02, c.object.position.z);
       c.shadow.visible = c.object.visible;
     } else c.shadow.visible = false;
+    // ліхтарик тренера: з 15 м — ледь, з 5 м — яскраво; у бусті Кирило на даху, промінь лишається внизу
+    const near = this.state === 'run' || this.state === 'dead' ? MathUtils.clamp((15 - this.coachGap) / 10, 0, 1) : 0;
+    this.beamK += (near - this.beamK) * Math.min(1, dt * 3);
+    const bk = this.beamK, on = bk > 0.02;
+    this.beam.visible = this.longShadow.visible = on;
+    if (on) {
+      const t = performance.now() / 1000;
+      this.beam.position.set(this.coachX ?? p.x, 0.04, -this.d + Math.max(0.9, this.coachGap));
+      this.beam.rotation.y = this.reduced ? 0 : Math.sin(t * 2.3) * 0.09 + Math.sin(t * 5.1) * 0.02; // хитається в руці на бігу
+      this.beam.material.opacity = bk * 0.6;
+      const sy = this.shadowY(p);
+      this.longShadow.position.set(p.x + this.beam.rotation.y * -2, sy + 0.05, -this.d - 0.2);
+      this.longShadow.scale.set(1, 1, 0.6 + bk * 0.7);
+      this.longShadow.material.opacity = bk * 0.85 * MathUtils.clamp(1 - (p.y - sy) / 3, 0.2, 1);
+    }
   }
 
   shadowY(p) { return p.boostT > 0 ? ROOF : this.groundAt(p.lane, this.d, p.y); }
@@ -753,14 +780,15 @@ export class Runner {
     const boost = p.boostT > 0 ? 1 : 0;
     this.camBoost = MathUtils.lerp(this.camBoost || 0, boost, snap ? 1 : Math.min(1, dt * 2));
     const portrait = cam.aspect < 0.8;
-    const back = (portrait ? 8.4 : 7.4) + this.camBoost * 2.5;
-    const up = (portrait ? 4.6 : 3.9) + this.camBoost * 1.6;
+    // камера над рівнем дахів (3,57) і майже за спиною: сусідній состав читається дахом, вікнами й торцем, а не сірою стіною
+    const back = (portrait ? 8.8 : 8.6) + this.camBoost * 2.5;
+    const up = (portrait ? 5.0 : 4.9) + this.camBoost * 1.6;
     const ty = p.y * 0.75;
     this.camY = snap ? ty : MathUtils.lerp(this.camY ?? ty, ty, Math.min(1, dt * 5));
-    const tx = p.x * 0.55;
+    const tx = p.x * 0.8;
     this.camX = snap ? tx : MathUtils.lerp(this.camX ?? tx, tx, Math.min(1, dt * 7));
     cam.position.set(this.camX, this.camY + up, -this.d + back);
-    let lx = p.x * 0.35, ly = this.camY + (portrait ? 1.0 : 1.5), lz = -this.d - 12;
+    let lx = p.x * 0.6, ly = this.camY + (portrait ? 0.9 : 1.2), lz = -this.d - 12;
     // на старте — «портрет»: камера спереди, Кирилл над билетом; по «Біжимо» облетает за спину
     const k = this.state === 'idle' ? 0 : this.state === 'intro' && !this.reduced ? easeInOut(Math.min(1, this.introT / 1.05)) : 1;
     this.fill.intensity = (1 - k) * 1.8;
@@ -779,7 +807,7 @@ export class Runner {
       if (this.shake > 0) { this.shake -= dt; const s = this.shake * 0.5; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
     }
     cam.lookAt(lx, ly, lz);
-    const fov0 = portrait ? 66 : 54;
+    const fov0 = portrait ? 66 : 58;
     cam.fov = fov0 + this.camBoost * (this.reduced ? 0 : 8) + (this.state === 'run' && !this.reduced ? Math.min(4, (this.speed || 0) - 12) * 0.5 : 0);
     cam.updateProjectionMatrix();
   }
@@ -834,22 +862,56 @@ export class Runner {
     if (this.frameTimes.length < 90) return;
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.frameTimes.length = 0;
-    if (avg > 1 / 50 && this.dpr > 0.8) {
+    this.lowFor = avg > 1 / 50 ? this.lowFor + 1 : 0; // два повільні вікна поспіль (~3 с), а не одна станція чи спалах
+    if (this.lowFor >= 2 && this.dpr > 0.8) {
+      this.lowFor = 0;
       this.dpr = this.dpr > 1 ? 1 : 0.8;
       this.renderer.setPixelRatio(this.dpr); this.resize();
     }
   }
 
   // шейдеры всех вариантов (інстанси, точки, тренер, буст) і буфери — під завантаженням, інакше старт забігу замирає на 1–2 с
-  warm() {
+  // Прогрів під завантаженням: шейдери (compileAsync — паралельно, KHR_parallel_shader_compile) і буфери/текстури — шматками
+  // по об'єктах сцени з поступками потоку між ними: на слабкому телефоні це десятки коротких задач замість двох по секунді.
+  // Світло лишається увімкненим: від кількості джерел залежать самі шейдери.
+  async warm() {
+    const pause = () => new Promise((r) => setTimeout(r, 0));
     const hidden = [];
     this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    this.renderer.compile(this.scene, this.camera);
-    this.renderer.render(this.scene, this.camera);
+    const units = []; // кожен меш окремо: у Кирила на першому кадрі збирається текстура морфів — по частинах, а не все разом
+    this.scene.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) units.push(o); });
+    const waits = [];
+    for (const u of units) { waits.push(this.renderer.compileAsync(u, this.camera, this.scene).catch(() => {})); await pause(); }
+    await Promise.all(waits);
+    for (const u of units) {
+      units.forEach((x) => { x.visible = x === u; });
+      this.renderer.render(this.scene, this.camera);
+      await pause();
+    }
+    units.forEach((x) => { x.visible = true; });
     hidden.forEach((o) => { o.visible = false; });
+    this.draw(); // FXAA-прохід і контрольний кадр
   }
 
+  draw() { if (this.fxaa) this.fxaa.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
+
   dispose() { this.renderer.setAnimationLoop(null); this.renderer.dispose(); }
+}
+
+// промінь ліхтарика на землі: вузький біля руки, ширшає й гасне вперед (v = 1 — біля тренера)
+function beamTexture() {
+  const W = 64, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const f = y / (H - 1);                     // 1 — біля тренера (низ канви = ближній край площини), 0 — далеко
+    const w = 0.08 + (1 - f) * 0.42, a = Math.pow(f, 0.7) * Math.min(1, (1 - f) * 8);
+    for (let x = 0; x < W; x++) {
+      const u = (x / (W - 1) - 0.5) / w, v = Math.max(0, 1 - u * u) ** 2 * a;
+      const i = (y * W + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = v * 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
 }
 
 // вбудована графіка Intel (HD/UHD/Iris) або невідомий GPU — вважаємо слабкою

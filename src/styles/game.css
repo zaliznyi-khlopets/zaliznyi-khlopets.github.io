@@ -25,6 +25,8 @@
 /* маршрут: колея с четырьмя станциями */
 .route { display: grid; gap: 6px; padding: 0 var(--s1); }
 .route__rail { position: relative; height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, #2a3866 0 6px, #1b2a57 6px 9px); box-shadow: inset 0 1px 0 #0008; }
+/* рухаються щокадру — свій шар, щоб світіння не перемальовувалось */
+.route__done, .route__train { will-change: transform; }
 .route__done { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(0); border-radius: 3px; background: linear-gradient(90deg, #ffd23f99, var(--shirt)); box-shadow: 0 0 12px #ffd23f66; }
 .route__train { position: absolute; top: 50%; left: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #fff6d0 0 26%, var(--shirt) 28% 62%, #e0a800 64%); border: 2px solid var(--night-950); box-shadow: 0 0 14px 2px #ffd23f88; }
 .route__stops { position: relative; height: 14px; }
@@ -46,6 +48,10 @@
 .power__ring { width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(var(--shirt) calc(var(--p) * 360deg), #1b2a57 0); -webkit-mask: radial-gradient(circle, #0000 52%, #000 54%); mask: radial-gradient(circle, #0000 52%, #000 54%); }
 
 .vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(120% 90% at 50% 45%, #0000 55%, #ff554466 85%, #ff5544aa); transition: opacity var(--t-short) var(--ease-out); }
+.torch { position: fixed; inset: auto 0 0; height: 48vh; pointer-events: none; opacity: 0; visibility: hidden;
+  background: radial-gradient(55% 100% at 50% 100%, #ffe6b080, #ffd08a26 45%, #0000 72%); transition: opacity var(--t-mid) var(--ease-out);
+  animation: torch 1.1s var(--ease-in-out, ease-in-out) infinite alternate; }
+@keyframes torch { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
 .speedlines { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity var(--t-mid) var(--ease-out);
   background: repeating-conic-gradient(from 0deg at 50% 46%, #fff0 0 3deg, #fff3 3.4deg, #fff0 4deg 9deg);
   -webkit-mask: radial-gradient(circle at 50% 46%, #0000 30%, #000 75%); mask: radial-gradient(circle at 50% 46%, #0000 30%, #000 75%); }
@@ -60,7 +66,7 @@
 .pop--bad b { color: var(--signal-red); }
 .pop--power b { color: var(--shirt); font-size: 30px; }
 
-.bubble { position: fixed; left: 0; top: 0; padding: 8px 14px; border-radius: 16px; background: #fff; color: var(--night-950); font: 800 20px/1 var(--font-display); letter-spacing: -.01em; transform: translate(-50%, -100%); white-space: nowrap; box-shadow: 0 10px 24px -8px #000c; pointer-events: none; }
+.bubble { position: fixed; left: 0; top: 0; padding: 8px 14px; border-radius: 16px; background: #fff; color: var(--night-950); font: 800 20px/1 var(--font-display); letter-spacing: -.01em; transform: translate(-50%, -100%); white-space: nowrap; box-shadow: 0 10px 24px -8px #000c; pointer-events: none; will-change: transform; }
 .bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; border: 10px solid transparent; border-bottom: 0; border-top-color: #fff; transform: translateX(-50%); }
 .bubble[data-red] { background: var(--signal-red); color: #fff; }
 .bubble[data-red]::after { border-top-color: var(--signal-red); }
@@ -160,5 +166,6 @@
   @keyframes fade { from { opacity: 0; } }
   .arrive__train, .arrive__beam { transition: none; }
   .speedlines, .vignette { display: none; }
+  .torch { animation: none; }
   .coach[data-danger] { animation: none; border-color: var(--signal-red); }
 }

@@ -4,6 +4,7 @@
 import { Group, Mesh, InstancedMesh, MeshStandardMaterial, MeshBasicMaterial, Matrix4, Quaternion, Vector3, Euler, Box3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+MeshoptDecoder.useWorkers(2); // розпаковка геометрії у воркерах, не в головному потоці (і для kirill.glb — модуль спільний)
 
 /** Ночная «подсветка краски»: доля собственного цвета, которая видна без света (0 днём, ~0,2 ночью). Общая на все наборы. */
 export const PAINT_LIFT = { value: 0.2 };
