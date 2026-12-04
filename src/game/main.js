@@ -6,14 +6,13 @@ import { sfx } from './audio.js';
 import { daySeed, dayLeader, submitRecord, flushQueue, nick, bestToday, saveBest, NICK_ERRORS } from './net.js';
 import { localSeed } from './rng.js';
 import { hooks } from './hooks.js';
+import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touch = matchMedia('(pointer: coarse)').matches;
 const body = document.body;
-const STATIONS = [['Лозова', 0, 'Лозової'], ['Харків', 1000, 'Харкова'], ['Київ', 2200, 'Києва'], ['Нове життя', 3400, 'Нового життя']];
-const FINISH = 3400;
 const nf = new Intl.NumberFormat('uk-UA');
 
 document.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icons[el.dataset.icon] || ''; });
@@ -114,7 +113,8 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const runner = new Runner({ canvas, park, items, heroes, reduced });
   window.__zkGame = { runner, hooks }; // для S5 и автотестов
   runner.reset(seed);
-  runner.warm();
+  let warm = false; // до кінця прогріву сцена не малюється: вона під екраном завантаження, а малювання чекало б шейдери синхронно
+  const warmed = runner.warm().then(() => { warm = true; });
   sfx.prepare();
   let runSeed = seed, firstRun = true, lastResult = null;
 
@@ -122,7 +122,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const kgEl = $('kg'), lostEl = $('lost'), weightEl = kgEl.closest('.weight');
   setFlaps(kgEl, fmtKg(190), { animate: false });
   const stops = $('routeStops');
-  stops.innerHTML = STATIONS.map(([n, at]) => `<span style="left:${(at / FINISH) * 100}%">${n}</span>`).join('');
+  stops.innerHTML = STATIONS.map(({ name, at }) => `<span style="left:${(at / FINISH) * 100}%">${name}</span>`).join('');
   const stopEls = [...stops.children];
   let railW = 0;
   const measure = () => { railW = $('routeTrain').parentElement.clientWidth; };
@@ -142,9 +142,9 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const f = Math.min(1, d / FINISH);
     $('routeTrain').style.transform = `translateX(${f * railW}px)`;
     $('routeDone').style.transform = `scaleX(${f.toFixed(4)})`;
-    const nextI = STATIONS.findIndex(([, at]) => at > d);
-    stopEls.forEach((s, i) => s.toggleAttribute('data-on', STATIONS[i][1] <= d));
-    const txt = nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI][2]} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI][1] - d) / 10) * 10))} м`;
+    const nextI = STATIONS.findIndex(({ at }) => at > d);
+    stopEls.forEach((s, i) => s.toggleAttribute('data-on', STATIONS[i].at <= d));
+    const txt = nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI].gen} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI].at - d) / 10) * 10))} м`;
     if (txt !== lastNext) { $('routeNext').textContent = txt; lastNext = txt; }
   });
   const pips = [...document.querySelectorAll('.coach__pips i')];
@@ -153,12 +153,14 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     // пишем в DOM только когда что-то поменялось: событие летит каждый кадр
     const n = gap < 17 ? Math.ceil(((17 - gap) / 16) * 5) : 0;
     const v = (Math.round(Math.max(0, Math.min(1, (9 - gap) / 7)) * 20) / 20).toFixed(2);
-    const key = `${n}|${gap < 6}|${v}`;
+    const torch = (Math.round(Math.max(0, Math.min(1, (15 - gap) / 10)) * 20) / 20).toFixed(2); // ліхтарик тренера світить у спину
+    const key = `${n}|${gap < 6}|${v}|${torch}`;
     if (key === coachKey) return;
     coachKey = key;
     pips.forEach((p, i) => p.toggleAttribute('data-on', i < n));
     $('coach').toggleAttribute('data-danger', gap < 6);
     $('vignette').style.opacity = v;
+    $('torch').style.opacity = torch; $('torch').style.visibility = torch === '0.00' ? 'hidden' : 'visible'; // прихований шар не композитується
   });
   const powers = {};
   runner.on('power', ({ kind, left }) => {
@@ -220,7 +222,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const b = $('bubble');
     b.textContent = text; b.toggleAttribute('data-red', text === 'СПІЙМАВ!');
     b.hidden = false; bubbleT = 1.5;
-    if (!reduced) b.animate([{ transform: 'translate(-50%,-100%) scale(.4)', opacity: 0 }, { transform: 'translate(-50%,-100%) scale(1)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    if (!reduced) b.animate([{ scale: '.4', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' }); // scale окремо: transform тримає позицію
   }
   function followBubble(dt) {
     const b = $('bubble');
@@ -230,7 +232,8 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const coach = runner.coach.object;
     let s = coach.visible ? screenOf(coach, 2.25) : null;
     if (!s || s.behind || s.y > innerHeight - 40) s = { x: innerWidth / 2, y: innerHeight - 40 };
-    b.style.left = `${Math.min(innerWidth - 90, Math.max(90, s.x))}px`; b.style.top = `${Math.max(140, s.y)}px`;
+    // transform, а не left/top: без перерахунку розкладки щокадру
+    b.style.transform = `translate(${Math.min(innerWidth - 90, Math.max(90, s.x)).toFixed(1)}px, ${Math.max(140, s.y).toFixed(1)}px) translate(-50%, -100%)`;
   }
   async function station(name) {
     const el = $('station');
@@ -265,6 +268,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   let last = performance.now();
   runner.renderer.setAnimationLoop((t) => {
     const dt = Math.max(0, (t - last) / 1000); last = t;
+    if (!warm) return;
     runner.frame(dt);
     followBubble(Math.min(dt, 0.05));
   });
@@ -272,13 +276,14 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   // --- старт
   fillTicket(runSeed);
   // убираем загрузку: поезд доезжает, табло — на месте
-  setTimeout(() => {
+  Promise.all([warmed, new Promise((r) => setTimeout(r, reduced ? 100 : 650))]).then(() => {
     $('loader').setAttribute('data-out', ''); $('loader').setAttribute('aria-busy', 'false');
     show('start');
-  }, reduced ? 100 : 650);
+  });
 
   async function go(first) {
-    sfx.firstTouch(); paintSound();
+    // старт камери — лише коли звук уже запущений: інакше відкриття аудіопристрою смикає перший обліт
+    await Promise.race([sfx.firstTouch(), new Promise((r) => setTimeout(r, 700))]); paintSound();
     if (localSeed() !== runSeed && navigator.onLine) { // ночь прошла — новая трасса
       const s = await Promise.race([daySeed(), new Promise((r) => setTimeout(() => r({ seed: runSeed }), 2000))]);
       if (s.seed !== runSeed) { runSeed = s.seed; runner.reset(runSeed); }
@@ -295,6 +300,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     firstRun = false;
     logEvent('game_start');
   }
+  $('go').addEventListener('pointerdown', () => sfx.firstTouch(), { once: true }); // палець ще на кнопці — пристрій уже відкривається
   $('go').addEventListener('click', () => go(firstRun));
 
   function again() {
@@ -307,7 +313,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
 
   function resetHud() {
     Object.values(powers).forEach((p) => p.remove()); for (const k in powers) delete powers[k];
-    $('speedlines').removeAttribute('data-on'); $('vignette').style.opacity = 0; $('bubble').hidden = true;
+    $('speedlines').removeAttribute('data-on'); $('vignette').style.opacity = 0; $('torch').style.opacity = 0; $('torch').style.visibility = 'hidden'; coachKey = ''; $('bubble').hidden = true;
     setFlaps(kgEl, fmtKg(190), { animate: false }); lostEl.textContent = 'скинув 0,0 кг'; lostEl.removeAttribute('data-bad');
   }
 
@@ -333,7 +339,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     kgEl2.textContent = gained ? `+${fmtKg(result.weight - 190)} кг` : `−${fmtKg(result.kg)} кг`;
     kgEl2.toggleAttribute('data-bad', gained);
     const st = STATIONS[result.station];
-    $('endMeta').textContent = `190 → ${fmtKg(result.weight)} кг · ${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st[2]}`}`;
+    $('endMeta').textContent = `190 → ${fmtKg(result.weight)} кг · ${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}`;
     const fresh = saveBest(runSeed, result);
     // рекорд
     const form = $('record'), msg = $('recordMsg'), input = $('nick'), btn = $('recordBtn');

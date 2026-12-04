@@ -44,11 +44,18 @@ for (const [tag, vp, dsf] of [['390', { width: 390, height: 844 }, 2], ['1440', 
     await page.screenshot({ path: `${out}/${tag}-start.png` });
     await ctx.close();
   }
-  if (want('run') || want('boost') || want('station') || want('pause') || want('end')) {
+  if (want('run') || want('coach') || want('boost') || want('station') || want('pause') || want('end')) {
     const { ctx, page } = await open(vp, { dsf });
     await ready(page);
     await run(page, 9, 20261204);
     if (want('run')) await page.screenshot({ path: `${out}/${tag}-run.png` });
+    if (want('coach')) { // тренер на хвості: тримаємо відстань 5 м секунду, щоб промінь і тінь розгорілися
+      await page.evaluate(() => { const r = window.__zkGame.runner; window.__pin = setInterval(() => { r.coachGap = 5; }, 16); });
+      await sleep(1500);
+      await page.screenshot({ path: `${out}/${tag}-coach.png` });
+      await page.evaluate(() => { clearInterval(window.__pin); window.__zkGame.runner.coachGap = 16; });
+      await sleep(600);
+    }
     if (want('boost')) {
       await page.evaluate(() => { const r = window.__zkGame.runner; r.startBoost(); });
       await sleep(1600);
