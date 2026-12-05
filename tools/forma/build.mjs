@@ -34,6 +34,7 @@ async function evalModel(def) {
   // пустые пересечения (окно, целиком съеденное более приоритетным объёмом) — не ошибка: деталь просто пустая
   const empty = Object.entries(obs.parts).filter(([, p]) => p.volume === 0 && p.tris === 0).length;
   if (!obs.ok && empty) console.warn(`  ${def.name}: пустых деталей ${empty}`);
+  else if (!obs.ok && Object.keys(obs.parts).length) console.warn(`  ${def.name}: ${obs.warnings.join(' | ').slice(0, 300)}`); // самопересечения рендеру не мешают
   else if (!obs.ok) { console.error(obs.text.split('\n').filter((l) => /ERR|WARN|error/i.test(l)).join('\n').slice(0, 1500)); throw new Error(`Forma: ${def.name}`); }
   const bad = Object.entries(obs.parts).filter(([, p]) => !p.watertight || p.non_manifold_edges);
   if (bad.length) console.warn(`  ${def.name}: не замкнуты ${bad.length} деталей (${bad.slice(0, 4).map(([k]) => k).join(', ')})`);

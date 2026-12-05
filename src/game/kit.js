@@ -1,22 +1,29 @@
 // Загрузка наборов моделей (park.glb — поезда и реквизит, items.glb — бонусы) и сборка мешей/инстансов.
 // Модели: у каждой два материала — M_Paint (краска в вершинных цветах) и M_Glow (фары, окна, огни, без света).
 // Документация: docs/TRAINS.md.
-import { Group, Mesh, InstancedMesh, MeshStandardMaterial, MeshBasicMaterial, Matrix4, Quaternion, Vector3, Euler, Box3 } from 'three';
+import { Group, Mesh, InstancedMesh, MeshStandardMaterial, MeshBasicMaterial, Matrix4, Quaternion, Vector3, Euler, Box3, Color } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 MeshoptDecoder.useWorkers(2); // розпаковка геометрії у воркерах, не в головному потоці (і для kirill.glb — модуль спільний)
 
 /** Ночная «подсветка краски»: доля собственного цвета, которая видна без света (0 днём, ~0,2 ночью). Общая на все наборы. */
 export const PAINT_LIFT = { value: 0.2 };
+/** Контровой отблеск по краю форм (френель): цвет неба у горизонта, задаёт палитра мира. Общий на все наборы. */
+export const RIM = { color: new Color(0x6f8be0).multiplyScalar(0.35) };
+const RIM_U = { value: RIM.color };
 
 export function kitMaterials() {
   const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.06 });
-  // игрушечные цвета не тонут в ночи: добавляем часть альбедо в эмиссию (дешевле, чем ещё один источник света)
+  // игрушечные цвета не тонут в ночи: добавляем часть альбедо в эмиссию (дешевле, чем ещё один источник света);
+  // мягкий rim по краю силуэта отделяет вагоны и дома от тёмного фона — две строки в шейдере, без проходов
   paint.onBeforeCompile = (s) => {
-    s.uniforms.uLift = PAINT_LIFT;
+    s.uniforms.uLift = PAINT_LIFT; s.uniforms.uRim = RIM_U;
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', 'uniform float uLift;\nvoid main() {')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uLift;');
+      .replace('void main() {', 'uniform float uLift;\nuniform vec3 uRim;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+	totalEmissiveRadiance += diffuseColor.rgb * uLift;
+	float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+	totalEmissiveRadiance += uRim * (rimF * rimF * rimF) * (0.6 + 0.4 * diffuseColor.rgb);`);
   };
   return { paint, glow: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
 }
