@@ -20,7 +20,7 @@ export const LANES = [-LANE, 0, LANE];
 const SLEEPER = 0.625;              // шаг шпал; все периоды кратны ему
 const VIEW = 230;                   // длина «живого» участка трассы впереди
 const CHUNK = SLEEPER * 64;         // 40 м — чанк коридора (= шаг опор)
-const BEHIND = 1;                   // сколько чанков держим позади игрока
+const BEHIND = 3;                   // сколько чанков держим позади игрока (на старте камера смотрит назад)
 
 // Свет каждого города маршрута (порядок — как у ROUTE): ночь Лозової → бірюзова ніч Харкова → фіалковий передсвітанок
 // Полтави → золотий світанок Києва → ранок «Нового життя». rim — контровий відблиск на формах (колір неба біля горизонту).
@@ -109,14 +109,14 @@ const PROPS = {
 const LANDMARKS = [
   // символ стоит «по курсу» за станцией (|x| / расстояние ≤ 0,3 — влезает и в портретный кадр телефона) и растёт на подходе
   { file: 'lozova', name: 'st_lozova', d: 0, x: -21, rot: 0 },
-  { file: 'kharkiv', name: 'derzhprom', d: 750 + 250, x: -40, rot: 0.3 },
+  { file: 'kharkiv', name: 'derzhprom', d: 750 + 280, x: -34, rot: 0.2 },
   { file: 'kharkiv', name: 'st_kharkiv', d: 750, x: 22, rot: Math.PI },
-  { file: 'poltava', name: 'altanka', d: 1500 + 190, x: -36, rot: 0.25 },
+  { file: 'poltava', name: 'altanka', d: 1500 + 250, x: -22, rot: 0.1 },
   { file: 'poltava', name: 'column_glory', d: 1500 + 25, x: 26, rot: Math.PI },
-  { file: 'kyiv', name: 'motherland', d: 2200 + 190, x: -42, rot: 0.6 },
-  { file: 'kyiv', name: 'arch', d: 2200 + 70, x: 36, rot: Math.PI - 0.2 },
+  { file: 'kyiv', name: 'motherland', d: 2200 + 280, x: -24, rot: 0.15 },
+  { file: 'kyiv', name: 'arch', d: 2200 + 130, x: 30, rot: Math.PI - 0.2 },
   { file: 'kyiv', name: 'st_kyiv', d: 2200, x: -22, rot: 0 },
-  { file: 'kyiv', name: 'belltower', d: 2200 + 260, x: 38, rot: Math.PI - 0.2 },
+  { file: 'kyiv', name: 'belltower', d: 2200 + 420, x: 30, rot: Math.PI - 0.2 },
   { file: 'kyiv', name: 'finish_arch', d: FINISH_AT + 6, x: 0, rot: 0 },
 ];
 const LOAD_AHEAD = 700; // за сколько метров до символа начинаем грузить его файл
@@ -288,6 +288,7 @@ export class World {
     this.propGroup = new Group(); this.root.add(this.propGroup);
     for (const [name, n] of Object.entries(PROPS)) { this.props[name] = kit.instanced(name, n); this.propGroup.add(this.props[name].object); }
     this.lastZ = 1e9; // перестроить коридор
+    if (this.stationIdx >= 0) this.station(this.stationIdx, this.park); // перон из моделей вместо запасного
   }
 
   /** Поставить экземпляр в чанк: x — сбоку (знак = сторона), фасад к колее. */
@@ -300,7 +301,8 @@ export class World {
   spawnChunk(k) {
     const ch = this.chunkFree.pop() || { slots: [] };
     ch.k = k; this.chunks.set(k, ch);
-    const d0 = k * CHUNK, rnd = prng(k * 7919 + 13), u = urbanAt(d0 + CHUNK / 2), st = nearStation(d0 + CHUNK / 2);
+    // k бывает < 0 (позади старта): сдвиг держит зерно ГПСЧ положительным
+    const d0 = k * CHUNK, rnd = prng((k + 1000) * 7919 + 13), u = urbanAt(d0 + CHUNK / 2), st = nearStation(d0 + CHUNK / 2);
     const z = (d) => -(d0 + d);
     for (const s of [-1, 1]) {
       // дрібниці біля колії: релейна шафа, кущі
@@ -325,7 +327,7 @@ export class World {
       }
       // середня смуга: що за парканом — село, гаражі/склади чи місто. Перед символом міста — лише низьке, щоб його було видно
       const r2 = rnd();
-      const open = LANDMARKS.some((lm) => Math.sign(lm.x) === s && Math.abs(lm.x) > 30 && d0 + CHUNK > lm.d - 240 && d0 < lm.d + 30);
+      const open = LANDMARKS.some((lm) => Math.sign(lm.x) === s && Math.abs(lm.x) > 15 && d0 + CHUNK > lm.d - 240 && d0 < lm.d + 30);
       if (open) {
         this.put(ch, 'tree_round', s * (19 + rnd() * 6), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.3 });
         continue;
@@ -363,7 +365,7 @@ export class World {
     const k0 = Math.floor(d / CHUNK) - BEHIND, k1 = Math.floor((d + VIEW - 20) / CHUNK);
     for (const ch of this.chunks.values()) if (ch.k < k0 || ch.k > k1) this.freeChunk(ch);
     let spawned = 0; // не больше двух чанков за кадр: без пиков
-    for (let k = k0; k <= k1 && spawned < 2; k++) if (k >= 0 && !this.chunks.has(k)) { this.spawnChunk(k); spawned++; }
+    for (let k = k0; k <= k1 && spawned < 2; k++) if (!this.chunks.has(k)) { this.spawnChunk(k); spawned++; }
   }
 
   // ---------------------------------------------------------------- символы городов
