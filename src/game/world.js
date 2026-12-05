@@ -1,34 +1,45 @@
-// Мир раннера: небо, туман, свет, колеи, опоры контактной сети, фонари, станции и перекраска сцены по станциям.
-// Всё повторяющееся — инстансы, которые «перескакивают» за игроком (период кратен шагу шпал), без создания объектов в цикле.
+// Мир раннера: небо, туман, свет, колеи, контактная сеть, фонари, «живой коридор» вдоль колеи и символы городов.
+// Устройство и бюджеты — docs/WORLD.md. Контракт с раннером — docs/GAME.md, «Контракт мира».
+//  • Повторяющееся у колеи (шпалы, рельсы, опоры, фонари) — инстансы, которые «перескакивают» за игроком.
+//  • Коридор (заборы, гаражи, хаты, дома, деревья…) — чанки по 40 м: пулы InstancedModel из common.glb,
+//    раскладка детерминирована номером чанка, позади — выгрузка в пул. В кадре нет аллокаций.
+//  • Символы городов (Держпром, Біла альтанка, Батьківщина-мати…) — отдельные GLB, грузятся лениво за ~700 м.
 import {
   Group, Mesh, InstancedMesh, BoxGeometry, PlaneGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute,
   MeshStandardMaterial, MeshLambertMaterial, MeshBasicMaterial, ShaderMaterial, PointsMaterial, Points, Color, Fog,
-  HemisphereLight, DirectionalLight, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, BackSide, Matrix4, MathUtils, Sprite, SpriteMaterial,
+  HemisphereLight, DirectionalLight, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, BackSide, Matrix4, MathUtils,
+  LineSegments, LineBasicMaterial,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PAINT_LIFT } from './kit.js';
+import { PAINT_LIFT, RIM, loadKit } from './kit.js';
 import { ROUTE, FINISH_AT } from './route.js';
+import { GRADE } from './post.js';
 
 export const LANE = 3.3;            // шаг колей, м
 export const LANES = [-LANE, 0, LANE];
 const SLEEPER = 0.625;              // шаг шпал; все периоды кратны ему
 const VIEW = 230;                   // длина «живого» участка трассы впереди
+const CHUNK = SLEEPER * 64;         // 40 м — чанк коридора (= шаг опор)
+const BEHIND = 1;                   // сколько чанков держим позади игрока
 
-// Станции: дорога сквозь ночь к утру. at — дистанция (м), где станция стоит; цвета — для её перегона.
-// світло кожної станції маршруту (порядок — як у ROUTE)
+// Свет каждого города маршрута (порядок — как у ROUTE): ночь Лозової → бірюзова ніч Харкова → фіалковий передсвітанок
+// Полтави → золотий світанок Києва → ранок «Нового життя». rim — контровий відблиск на формах (колір неба біля горизонту).
 const PALETTES = [
-  { sky: ['#03060F', '#0A1430', '#22356A'], fog: '#111C3D', ground: '#1C2540', bed: '#4A4440',
-    hemi: ['#8EA4E6', '#3A2A1E', 1.55], key: ['#FFB46A', 1.7], moon: ['#BFD0FF', 1.1], lamp: '#FFB861', stars: 1, sun: 0 },
-  { sky: ['#020B12', '#06222C', '#14505C'], fog: '#0E2F3A', ground: '#182A30', bed: '#43494A',
-    hemi: ['#86D0E2', '#1E2C28', 1.55], key: ['#BFE6FF', 1.5], moon: ['#CFF3FF', 1.15], lamp: '#D6EEFF', stars: 0.8, sun: 0 },
-  { sky: ['#0C1434', '#33305A', '#C56B3E'], fog: '#3E2E3A', ground: '#1E1A24', bed: '#433A34',
-    hemi: ['#B3A6DE', '#4A3020', 1.6], key: ['#FFB27A', 1.7], moon: ['#FFD0A8', 0.8], lamp: '#FFC27A', stars: 0.35, sun: 0.35 },
-  { sky: ['#3A6CB0', '#86A9D6', '#FFC870'], fog: '#E7B07A', ground: '#3A3328', bed: '#4A4034',
-    hemi: ['#CFE2FF', '#6A4A2A', 1.6], key: ['#FFE2A8', 2.0], moon: ['#FFF1D0', 1.2], lamp: '#FFE0A0', stars: 0, sun: 1 },
+  { sky: ['#03060F', '#0A1430', '#2A3C78'], fog: '#141F45', ground: '#1A2238', grass: '#1E3A2C', bed: '#4A4440',
+    hemi: ['#8EA4E6', '#3A2A1E', 1.55], key: ['#FFB46A', 1.8], moon: ['#BFD0FF', 1.1], lamp: '#FFB861', stars: 1, sun: 0, rim: ['#6F8BE0', 0.35], fogNear: 40, fogFar: 240 },
+  { sky: ['#020B12', '#06222C', '#17606A'], fog: '#0F3540', ground: '#162A2C', grass: '#183A30', bed: '#43494A',
+    hemi: ['#86D0E2', '#1E2C28', 1.55], key: ['#BFE6FF', 1.5], moon: ['#CFF3FF', 1.15], lamp: '#D6EEFF', stars: 0.8, sun: 0, rim: ['#4FD0D8', 0.35], fogNear: 40, fogFar: 240 },
+  { sky: ['#0E1238', '#3A2E66', '#D0708A'], fog: '#3E2C4E', ground: '#221C2C', grass: '#2A2E34', bed: '#463A3A',
+    hemi: ['#B8A6E6', '#4A3024', 1.6], key: ['#FFA8A0', 1.6], moon: ['#FFD0E0', 0.85], lamp: '#FFC08A', stars: 0.45, sun: 0.25, rim: ['#E890B0', 0.4], fogNear: 40, fogFar: 240 },
+  { sky: ['#2C4C8E', '#7D8FC8', '#FFB45C'], fog: '#C08A6A', ground: '#3A3228', grass: '#3E4A2A', bed: '#4A4034',
+    hemi: ['#CFE2FF', '#6A4A2A', 1.6], key: ['#FFD39A', 2.1], moon: ['#FFE6C0', 1.1], lamp: '#FFE0A0', stars: 0.05, sun: 0.85, rim: ['#FFC27A', 0.45], fogNear: 46, fogFar: 260 },
+  { sky: ['#3E7ACC', '#9CC2EC', '#FFE2A0'], fog: '#E9C8A0', ground: '#4A4630', grass: '#56702E', bed: '#5A5044',
+    hemi: ['#E2EEFF', '#7A5A34', 1.7], key: ['#FFF0C8', 2.3], moon: ['#FFF6E0', 1.2], lamp: '#FFF0C0', stars: 0, sun: 1, rim: ['#FFE8B0', 0.4], fogNear: 52, fogFar: 280 },
 ];
 export const STATIONS = ROUTE.map((r, i) => ({ ...r, ...PALETTES[i] }));
 export { FINISH_AT };
 
+// ---------------------------------------------------------------- текстуры
 function glowTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'); const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -38,11 +49,12 @@ function glowTexture() {
 }
 export const GLOW = glowTexture();
 
+const prng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+
 function gravelTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'); g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, 128, 128);
-  let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  // щебінь: камінці різного розміру, тепліші й холодніші, з темними щілинами між ними
+  const rnd = prng(7);
   for (let i = 0; i < 700; i++) {
     const v = 95 + rnd() * 105 | 0, w = rnd() < 0.5 ? 8 : -5;
     const x = rnd() * 128, y = rnd() * 128, r = 1.2 + rnd() * 2.8;
@@ -50,6 +62,28 @@ function gravelTexture() {
     g.fillStyle = `rgb(${v + w},${v},${v - w})`; g.beginPath(); g.ellipse(x, y, r, r * 0.75, rnd() * 3, 0, 7); g.fill();
   }
   const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+/** Земля у колеи: трава пятнами, утоптанные тропинки и тёмная полоса у насыпи (тень-подложка). Светлая: цвет задаёт палитра. */
+function groundTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, 256, 256);
+  const rnd = prng(19);
+  for (let i = 0; i < 260; i++) {
+    const v = 150 + rnd() * 90 | 0, x = rnd() * 256, y = rnd() * 256, r = 6 + rnd() * 26;
+    g.fillStyle = `rgba(${v},${v + 8},${v - 6},.35)`; g.beginPath(); g.ellipse(x, y, r, r * 0.5, rnd() * 3, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 900; i++) { const v = 120 + rnd() * 110 | 0; g.fillStyle = `rgba(${v},${v + 14},${v - 10},.5)`; g.fillRect(rnd() * 256, rnd() * 256, 1.5, 3); }
+  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+/** Поперечный градиент: тёмная середина, прозрачные края (тень-подложка вдоль насыпи). */
+function stripTexture() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 4;
+  const g = c.getContext('2d'); const r = g.createLinearGradient(0, 0, 64, 0);
+  r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(0.5, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 4);
+  return new CanvasTexture(c);
 }
 
 export function signTexture(text, sub = '') {
@@ -64,17 +98,54 @@ export function signTexture(text, sub = '') {
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+// ---------------------------------------------------------------- набор окружения
+// Модели коридора (tools/forma/world.mjs → public/models/world/common.glb) и сколько копий может стоять одновременно.
+const PROPS = {
+  fence_a: 30, fence_b: 30, fence_c: 30, garages: 8, house_a: 12, house_b: 12, house_c: 12, khrush: 18, block9: 26,
+  poplar: 40, tree_round: 40, spruce: 40, bushes: 34, relay: 12, warehouse: 6, depot: 2, water_tower: 2,
+  footbridge: 2, kiosk: 6, platform: 20, canopy: 12,
+};
+// символы городов: где стоят (d — метры маршрута, x — сбоку, rot — поворот), из какого файла
+const LANDMARKS = [
+  // символ стоит «по курсу» за станцией (|x| / расстояние ≤ 0,3 — влезает и в портретный кадр телефона) и растёт на подходе
+  { file: 'lozova', name: 'st_lozova', d: 0, x: -21, rot: 0 },
+  { file: 'kharkiv', name: 'derzhprom', d: 750 + 250, x: -40, rot: 0.3 },
+  { file: 'kharkiv', name: 'st_kharkiv', d: 750, x: 22, rot: Math.PI },
+  { file: 'poltava', name: 'altanka', d: 1500 + 190, x: -36, rot: 0.25 },
+  { file: 'poltava', name: 'column_glory', d: 1500 + 25, x: 26, rot: Math.PI },
+  { file: 'kyiv', name: 'motherland', d: 2200 + 190, x: -42, rot: 0.6 },
+  { file: 'kyiv', name: 'arch', d: 2200 + 70, x: 36, rot: Math.PI - 0.2 },
+  { file: 'kyiv', name: 'st_kyiv', d: 2200, x: -22, rot: 0 },
+  { file: 'kyiv', name: 'belltower', d: 2200 + 260, x: 38, rot: Math.PI - 0.2 },
+  { file: 'kyiv', name: 'finish_arch', d: FINISH_AT + 6, x: 0, rot: 0 },
+];
+const LOAD_AHEAD = 700; // за сколько метров до символа начинаем грузить его файл
+const PAL_LEAD = 220;   // за сколько метров до станции начинается переход к палитре её города
+
+// ---------------------------------------------------------------- коридор: что ставить
+const urbanAt = (d) => { // 0 — поле, 1 — город: близость к ближайшей станции
+  let best = 1e9; for (const s of ROUTE) best = Math.min(best, Math.abs(d - s.at));
+  return MathUtils.clamp(1 - (best - 120) / 300, 0, 1);
+};
+const nearStation = (d) => ROUTE.some((s) => d > s.at - 110 && d < s.at + 70);
+
 export class World {
   constructor(scene, park, { reduced = false } = {}) {
     this.scene = scene; this.park = park; this.reduced = reduced;
     this.root = new Group(); scene.add(this.root);
     this.pal = 0; this.palFrom = 0; this.palTo = 0; this.palT = 1;
     this.colors = {
-      skyTop: new Color(), skyMid: new Color(), skyHor: new Color(), fog: new Color(), ground: new Color(), bed: new Color(),
-      hemiSky: new Color(), hemiGround: new Color(), key: new Color(), moon: new Color(), lamp: new Color(),
+      skyTop: new Color(), skyMid: new Color(), skyHor: new Color(), fog: new Color(), ground: new Color(), grass: new Color(), bed: new Color(),
+      hemiSky: new Color(), hemiGround: new Color(), key: new Color(), moon: new Color(), lamp: new Color(), rim: new Color(),
     };
-    this.buildLights(); this.buildSky(); this.buildGround(); this.buildTrack(); this.buildCatenary(); this.buildLamps(); this.buildTown();
+    this.tmpA = new Color(); this.tmpB = new Color();
+    this.buildLights(); this.buildSky(); this.buildGround(); this.buildTrack(); this.buildCatenary(); this.buildLamps();
     this.stationObj = null; this.stationIdx = -1;
+    this.chunks = new Map(); this.chunkFree = []; this.lastZ = 1e9;
+    this.props = null; this.landmarks = new Map(); this.cityKits = {};
+    // набор коридора — тем же материалом, что поезда (одни шейдеры), грузится параллельно с остальным
+    this.propsReady = loadKit(new URL('/models/world/common.glb', location.href).href, { materials: park.materials })
+      .then((kit) => this.buildProps(kit)).catch((e) => console.warn('world: common.glb', e));
     this.applyPalette(0, 0, 1);
   }
 
@@ -86,43 +157,54 @@ export class World {
   }
 
   buildSky() {
+    // небо: три цвета по высоте, свечение у горизонта со стороны солнца/города, луна, лёгкие полосы облаков
     this.skyMat = new ShaderMaterial({
       side: BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new Color() }, mid: { value: new Color() }, hor: { value: new Color() }, sun: { value: 0 } },
+      uniforms: { top: { value: new Color() }, mid: { value: new Color() }, hor: { value: new Color() }, sun: { value: 0 }, moonK: { value: 1 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 hor; uniform float sun; varying vec3 vP;
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 hor; uniform float sun; uniform float moonK; varying vec3 vP;
         void main(){ float h = vP.y; vec3 c = h < 0.12 ? mix(hor, mid, smoothstep(-0.05, 0.12, h)) : mix(mid, top, smoothstep(0.12, 0.6, h));
-          float glow = pow(max(0.0, 1.0 - length(vec2(vP.x * 0.9, (vP.y - 0.02) * 2.2) - vec2(0.0, 0.0)) ), 6.0) * sun;
-          c += vec3(1.0, 0.78, 0.45) * glow * step(vP.z, 0.0);
+          float ahead = smoothstep(0.2, -0.9, vP.z);
+          float glow = pow(max(0.0, 1.0 - length(vec2(vP.x * 0.9, (vP.y - 0.02) * 2.2))), 6.0) * sun * ahead;
+          c += vec3(1.0, 0.78, 0.45) * glow;
+          float band = smoothstep(0.35, 0.0, abs(h - 0.05)) * 0.12 * (1.0 - sun * 0.5);
+          c += hor * band * ahead;
+          float cl = sin(vP.x * 9.0 + sin(vP.z * 5.0) * 1.7) * sin(vP.z * 7.0 - vP.x * 3.0);
+          c = mix(c, mix(c, hor, 0.35), smoothstep(0.55, 0.95, cl) * smoothstep(0.08, 0.2, h) * smoothstep(0.55, 0.25, h));
+          vec3 md = normalize(vec3(0.45, 0.42, -0.79));
+          float m = dot(vP, md);
+          c += vec3(0.92, 0.95, 1.0) * (smoothstep(0.9993, 0.99955, m) + pow(max(m, 0.0), 300.0) * 0.35) * moonK;
           gl_FragColor = vec4(c, 1.0); }`,
     });
     this.sky = new Mesh(new SphereGeometry(420, 24, 12), this.skyMat); this.sky.renderOrder = -2; this.sky.frustumCulled = false;
     this.scene.add(this.sky);
-    // звёзды: только верхняя полусфера, гаснут к утру
-    const pts = []; let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 420; i++) {
-      const th = rnd() * Math.PI * 2, ph = Math.acos(0.08 + rnd() * 0.92);
+    const pts = []; const rnd = prng(11);
+    for (let i = 0; i < 520; i++) {
+      const th = rnd() * Math.PI * 2, ph = Math.acos(0.1 + rnd() * 0.9);
       pts.push(Math.sin(ph) * Math.cos(th) * 400, Math.cos(ph) * 400, Math.sin(ph) * Math.sin(th) * 400);
     }
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pts, 3));
-    this.starMat = new PointsMaterial({ color: 0xdfe6ff, size: 2.2, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false });
+    this.starMat = new PointsMaterial({ color: 0xdfe6ff, size: 2.0, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false });
     this.stars = new Points(g, this.starMat); this.stars.frustumCulled = false; this.scene.add(this.stars);
   }
 
   buildGround() {
-    this.groundMat = new MeshLambertMaterial({ color: 0x111111 });
-    this.ground = new Mesh(new PlaneGeometry(400, VIEW + 120), this.groundMat);
-    this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.32; this.root.add(this.ground);
+    const gtex = groundTexture(); gtex.repeat.set(26, (VIEW + 120) / 16);
+    this.groundMat = new MeshLambertMaterial({ map: gtex, color: 0x111111 });
+    this.ground = new Mesh(new PlaneGeometry(420, VIEW + 120), this.groundMat);
+    this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.34; this.root.add(this.ground);
     const tex = gravelTexture(); tex.repeat.set(6, (VIEW + 60) / 2.5);
     this.bedMat = new MeshLambertMaterial({ map: tex, color: 0x777777 });
     this.bed = new Mesh(new PlaneGeometry(LANE * 3 + 3.2, VIEW + 60), this.bedMat);
     this.bed.rotation.x = -Math.PI / 2; this.bed.position.y = -0.24; this.root.add(this.bed);
-    // насыпь: скосы по краям
     const slope = new Mesh(new PlaneGeometry(2.4, VIEW + 60), this.bedMat);
     for (const sx of [-1, 1]) {
-      // дочерний к ложу: локальная z — вверх, поворот вокруг оси вдоль колеи
       const m = slope.clone(); m.position.set(sx * ((LANE * 3 + 3.2) / 2 + 1.15), 0, -0.38); m.rotation.set(0, sx * 0.32, 0); this.bed.add(m);
     }
+    // тень-подложка у подножия насыпи: тёмная мягкая полоса, «сажает» насыпь на землю
+    this.aoMat = new MeshBasicMaterial({ color: 0x000000, map: stripTexture(), transparent: true, opacity: 0.5, depthWrite: false });
+    const ao = new PlaneGeometry(7, VIEW + 60); // в локальных осях насыпи: XY — горизонталь, z — вверх
+    for (const sx of [-1, 1]) { const m = new Mesh(ao, this.aoMat); m.position.set(sx * 8.4, 0, -0.085); this.bed.add(m); }
   }
 
   buildTrack() {
@@ -130,7 +212,7 @@ export class World {
     const sleeperMat = new MeshLambertMaterial({ color: 0xffffff });
     this.sleepers = new InstancedMesh(new BoxGeometry(2.5, 0.14, 0.24), sleeperMat, n * 3);
     const m = new Matrix4(), col = new Color();
-    // шпали не однакові: дерево старе й нове, бетонні — сірі. Візерунок з періодом 20 шпал = крок «перескоку» колії, тож стрибка не видно
+    // шпали не однакові: дерево старе й нове, бетонні — сірі. Візерунок з періодом 20 шпал = крок «перескоку» колії
     const TONE_SEQ = [0, 1, 0, 2, 4, 0, 1, 3, 0, 4, 1, 0, 2, 0, 4, 1, 0, 3, 2, 0];
     const tones = [0x6b5646, 0x5a4a3e, 0x74655a, 0x6c6d73, 0x625244];
     let k = 0;
@@ -150,7 +232,7 @@ export class World {
   }
 
   buildCatenary() {
-    this.mastPeriod = SLEEPER * 64; // 40 м
+    this.mastPeriod = CHUNK; // 40 м
     const per = Math.ceil((VIEW + 80) / this.mastPeriod) + 1;
     this.masts = this.park.instanced('catenary_mast', per * 2);
     this.catenary = new Group(); this.catenary.add(this.masts.object);
@@ -158,14 +240,18 @@ export class World {
       const id = this.masts.take();
       this.masts.set(id, sx * (LANE * 1.5 + 2.4), 0, 40 - i * this.mastPeriod, sx > 0 ? Math.PI : 0, 1);
     }
-    // провода: контактный и несущий над каждой колеёй (длинные тонкие брусья)
-    const wires = [];
-    for (const x of LANES) {
-      const a = new BoxGeometry(0.03, 0.03, VIEW + 80); a.translate(x, 6.0, -(VIEW + 80) / 2 + 40); wires.push(a);
-      const b = new BoxGeometry(0.025, 0.025, VIEW + 80); b.translate(x, 6.85, -(VIEW + 80) / 2 + 40); wires.push(b);
+    // провода — тонкими линиями (1 px на любом расстоянии): раньше брусья над камерой рисовались жирными полосами через небо.
+    // Контактный провод зигзагом между опорами (как в жизни), несущий трос провисает цепной линией
+    const pts = [], L = VIEW + 80, seg = this.mastPeriod / 4;
+    for (const x of LANES) for (let z = 40; z > 40 - L; z -= seg) {
+      const z2 = z - seg, t1 = ((40 - z) % this.mastPeriod) / this.mastPeriod, t2 = ((40 - z2) % this.mastPeriod || this.mastPeriod) / this.mastPeriod;
+      pts.push(x, 6.0, z, x, 6.0, z2);
+      pts.push(x, 6.95 - Math.sin(t1 * Math.PI) * 0.55, z, x, 6.95 - Math.sin(t2 * Math.PI) * 0.55, z2);
+      pts.push(x, 6.95 - Math.sin(t1 * Math.PI) * 0.55, z, x, 6.02, z); // струны
     }
-    this.wires = new Mesh(mergeGeometries(wires), new MeshBasicMaterial({ color: 0x1b2a57 }));
-    this.wires.frustumCulled = false;
+    const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pts, 3));
+    this.wireMat = new LineBasicMaterial({ color: 0x0b1230, transparent: true, opacity: 0.85 });
+    this.wires = new LineSegments(g, this.wireMat); this.wires.frustumCulled = false;
     this.root.add(this.catenary, this.wires);
   }
 
@@ -186,61 +272,147 @@ export class World {
     this.haloMat = new PointsMaterial({ map: GLOW, size: 7.5, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.85 });
     this.halos = new Points(g, this.haloMat); this.halos.frustumCulled = false;
     this.lampGroup.add(this.halos);
-    // световые пятна под фонарями
     this.poolMat = new MeshBasicMaterial({ map: GLOW, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.28 });
-    // пляма від ліхтаря заходить на крайню колію — колію видно, а не чорну смугу
     const pool = new PlaneGeometry(15, 15); pool.rotateX(-Math.PI / 2);
-    for (let i = 0; i < pos.length; i += 3) { const p = new Mesh(pool, this.poolMat); p.position.set(pos[i] * 0.62, -0.2, pos[i + 2]); this.lampGroup.add(p); }
+    const pools = [];
+    for (let i = 0; i < pos.length; i += 3) { const p = pool.clone(); p.translate(pos[i] * 0.62, -0.2, pos[i + 2]); pools.push(p); }
+    this.lampGroup.add(new Mesh(mergeGeometries(pools), this.poolMat)); // одним вызовом вместо десятка
+    this.lampGroup.children.at(-1).frustumCulled = false;
     this.root.add(this.lampGroup);
   }
 
-  buildTown() {
-    // дальний план: склады, депо, дома с окнами; период 120 м
-    this.townPeriod = SLEEPER * 192;
-    const boxes = [], wins = [];
-    let s = 5; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (let rep = 0; rep < 3; rep++) for (let i = 0; i < 14; i++) {
-      const sx = i % 2 ? 1 : -1;
-      const w = 8 + rnd() * 16, h = 5 + rnd() * (rnd() > 0.8 ? 20 : 8), d = 6 + rnd() * 12;
-      const x = sx * (34 + rnd() * 50), z = 40 - rep * this.townPeriod - rnd() * this.townPeriod;
-      const b = new BoxGeometry(w, h, d); b.translate(x, h / 2 - 0.3, z); boxes.push(b);
-      const rows = Math.floor(h / 3), cols = Math.floor(w / 2.5);
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-        if (rnd() > 0.32) continue;
-        wins.push(x - sx * (w / 2 + 0.05) * 0 + (c - cols / 2 + 0.5) * 2.5, 1.6 + r * 3, z + d / 2 + 0.05);
+  // ---------------------------------------------------------------- коридор
+  buildProps(kit) {
+    this.propKit = kit;
+    this.props = {};
+    this.propGroup = new Group(); this.root.add(this.propGroup);
+    for (const [name, n] of Object.entries(PROPS)) { this.props[name] = kit.instanced(name, n); this.propGroup.add(this.props[name].object); }
+    this.lastZ = 1e9; // перестроить коридор
+  }
+
+  /** Поставить экземпляр в чанк: x — сбоку (знак = сторона), фасад к колее. */
+  put(ch, name, x, z, { rot = 0, scale = 1, y = 0 } = {}) {
+    const pool = this.props[name]; const i = pool.take(); if (i === null) return;
+    pool.set(i, x, y, z, (x > 0 ? Math.PI : 0) + rot, scale);
+    ch.slots.push(pool, i);
+  }
+
+  spawnChunk(k) {
+    const ch = this.chunkFree.pop() || { slots: [] };
+    ch.k = k; this.chunks.set(k, ch);
+    const d0 = k * CHUNK, rnd = prng(k * 7919 + 13), u = urbanAt(d0 + CHUNK / 2), st = nearStation(d0 + CHUNK / 2);
+    const z = (d) => -(d0 + d);
+    for (const s of [-1, 1]) {
+      // дрібниці біля колії: релейна шафа, кущі
+      if (rnd() < 0.35) this.put(ch, 'relay', s * 9.4, z(4 + rnd() * 30));
+      if (st) {
+        // перон з навісом — у station(); за пероном: привокзальна площа — дерева, хрущовки, далі місто
+        for (let i = 0; i < 3; i++) this.put(ch, i % 2 ? 'poplar' : 'tree_round', s * (16 + rnd() * 5), z(4 + i * 13 + rnd() * 4), { rot: rnd() * 6, scale: 0.9 + rnd() * 0.3 });
+        if (rnd() < 0.6) this.put(ch, rnd() < 0.5 ? 'khrush' : 'block9', s * (34 + rnd() * 10), z(20), { rot: (rnd() - 0.5) * 0.2 });
+        this.put(ch, 'block9', s * (60 + rnd() * 40), z(rnd() * CHUNK), { rot: (rnd() - 0.5) * 0.6, scale: 1 + rnd() * 0.5 });
+        continue;
       }
+      // ближня смуга: паркан із графіті (суцільно на 2–5 сегментів) або кущі з деревами — порожньо не буває
+      const r1 = rnd();
+      if (r1 < 0.3 + u * 0.4) {
+        const n = 2 + (rnd() * 4 | 0), start = rnd() * (CHUNK - n * 8);
+        const kinds = ['fence_a', 'fence_b', 'fence_c'];
+        for (let i = 0; i < n; i++) this.put(ch, kinds[(k + i + (s > 0 ? 1 : 0)) % 3], s * 12.6, z(start + 4 + i * 8));
+      } else {
+        this.put(ch, 'bushes', s * (11.8 + rnd() * 2), z(rnd() * 18), { rot: rnd() * 0.4 });
+        this.put(ch, 'bushes', s * (12.2 + rnd() * 2), z(20 + rnd() * 18), { rot: rnd() * 0.4, scale: 0.8 + rnd() * 0.4 });
+        this.put(ch, rnd() < 0.5 ? 'poplar' : 'spruce', s * (13.5 + rnd() * 4), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.85 + rnd() * 0.35 });
+      }
+      // середня смуга: що за парканом — село, гаражі/склади чи місто. Перед символом міста — лише низьке, щоб його було видно
+      const r2 = rnd();
+      const open = LANDMARKS.some((lm) => Math.sign(lm.x) === s && Math.abs(lm.x) > 30 && d0 + CHUNK > lm.d - 240 && d0 < lm.d + 30);
+      if (open) {
+        this.put(ch, 'tree_round', s * (19 + rnd() * 6), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.3 });
+        continue;
+      }
+      if (r2 < 0.45 - u * 0.25) { // приватний сектор
+        const kinds = ['house_a', 'house_b', 'house_c'];
+        for (let i = 0; i < 3; i++) if (rnd() < 0.8) this.put(ch, kinds[(rnd() * 3) | 0], s * (19 + rnd() * 4), z(6 + i * 13), { rot: (rnd() - 0.5) * 0.25 });
+        this.put(ch, 'tree_round', s * (27 + rnd() * 5), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.4 });
+      } else if (r2 < 0.7) { // промзона
+        if (rnd() < 0.55) this.put(ch, 'garages', s * 17, z(10 + rnd() * 20));
+        else this.put(ch, 'warehouse', s * 22, z(14 + rnd() * 12));
+        if (rnd() < 0.5) this.put(ch, 'poplar', s * (30 + rnd() * 4), z(rnd() * CHUNK), { scale: 1.1 });
+      } else if (r2 < 0.7 + u * 0.3 + 0.08) { // місто: хрущовки ближче, дев'ятиповерхівки далі
+        this.put(ch, 'khrush', s * (24 + rnd() * 6), z(20), { rot: (rnd() - 0.5) * 0.1 });
+      } else { // лісосмуга
+        for (let i = 0; i < 4; i++) this.put(ch, ['spruce', 'tree_round', 'poplar'][(rnd() * 3) | 0], s * (17 + rnd() * 12), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.5 });
+      }
+      // дальній план: силует міста (у тумані), щільніший біля станцій
+      if (rnd() < 0.25 + u * 0.6) this.put(ch, rnd() < 0.55 ? 'block9' : 'khrush', s * (52 + rnd() * 50), z(rnd() * CHUNK), { rot: (rnd() - 0.5) * 0.6, scale: 1 + rnd() * 0.5 });
     }
-    this.townMat = new MeshLambertMaterial({ color: 0x0b1020 });
-    this.town = new Mesh(mergeGeometries(boxes), this.townMat); this.town.frustumCulled = false;
-    const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(wins, 3));
-    this.winMat = new PointsMaterial({ color: 0xffc77a, size: 1.1, transparent: true, depthWrite: false, opacity: 0.9 });
-    const w = new Points(g, this.winMat); w.frustumCulled = false;
-    this.townGroup = new Group(); this.townGroup.add(this.town, w); this.root.add(this.townGroup);
+    // пішохідний міст — подія раз на ~600 м поза станціями
+    if (!st && k % 15 === 7) this.put(ch, 'footbridge', 0, z(20));
+  }
+
+  freeChunk(ch) {
+    for (let i = 0; i < ch.slots.length; i += 2) ch.slots[i].release(ch.slots[i + 1]);
+    ch.slots.length = 0; this.chunks.delete(ch.k); this.chunkFree.push(ch);
+  }
+
+  updateCorridor(z) {
+    if (!this.props) return;
+    const d = -z;
+    if (Math.abs(z - this.lastZ) > 60) for (const ch of [...this.chunks.values()]) this.freeChunk(ch); // телепорт / новый забег
+    this.lastZ = z;
+    const k0 = Math.floor(d / CHUNK) - BEHIND, k1 = Math.floor((d + VIEW - 20) / CHUNK);
+    for (const ch of this.chunks.values()) if (ch.k < k0 || ch.k > k1) this.freeChunk(ch);
+    let spawned = 0; // не больше двух чанков за кадр: без пиков
+    for (let k = k0; k <= k1 && spawned < 2; k++) if (k >= 0 && !this.chunks.has(k)) { this.spawnChunk(k); spawned++; }
+  }
+
+  // ---------------------------------------------------------------- символы городов
+  updateLandmarks(d) {
+    for (const lm of LANDMARKS) {
+      const near = d > lm.d - LOAD_AHEAD && d < lm.d + 260;
+      if (near && !this.cityKits[lm.file]) {
+        this.cityKits[lm.file] = loadKit(new URL(`/models/world/${lm.file}.glb`, location.href).href, { materials: this.park.materials })
+          .then((kit) => (this.cityKits[lm.file] = kit)).catch(() => (this.cityKits[lm.file] = null));
+      }
+      const kit = this.cityKits[lm.file];
+      let obj = this.landmarks.get(lm);
+      if (near && kit && !kit.then && !obj) {
+        obj = kit.mesh(lm.name); obj.position.set(lm.x, 0, -lm.d); obj.rotation.y = lm.rot; // фасад моделей — в +X
+        for (const c of obj.children) c.frustumCulled = true;
+        this.landmarks.set(lm, obj);
+      }
+      if (obj) { const want = near; if (want && !obj.parent) this.root.add(obj); else if (!want && obj.parent) this.root.remove(obj); }
+    }
   }
 
   /** Перекраска: из палитры a в b, t — 0..1 */
   applyPalette(a, b, t) {
     const A = STATIONS[a], B = STATIONS[b], c = this.colors;
-    const mix = (out, x, y) => out.set(x).lerp(new Color(y), t);
+    const mix = (out, x, y) => out.set(x).lerp(this.tmpB.set(y), t);
     mix(c.skyTop, A.sky[0], B.sky[0]); mix(c.skyMid, A.sky[1], B.sky[1]); mix(c.skyHor, A.sky[2], B.sky[2]);
-    mix(c.fog, A.fog, B.fog); mix(c.ground, A.ground, B.ground); mix(c.bed, A.bed, B.bed);
+    mix(c.fog, A.fog, B.fog); mix(c.ground, A.ground, B.ground); mix(c.grass, A.grass, B.grass); mix(c.bed, A.bed, B.bed);
     mix(c.hemiSky, A.hemi[0], B.hemi[0]); mix(c.hemiGround, A.hemi[1], B.hemi[1]); mix(c.key, A.key[0], B.key[0]);
-    mix(c.moon, A.moon[0], B.moon[0]); mix(c.lamp, A.lamp, B.lamp);
+    mix(c.moon, A.moon[0], B.moon[0]); mix(c.lamp, A.lamp, B.lamp); mix(c.rim, A.rim[0], B.rim[0]);
     const L = MathUtils.lerp;
     this.skyMat.uniforms.top.value.copy(c.skyTop); this.skyMat.uniforms.mid.value.copy(c.skyMid); this.skyMat.uniforms.hor.value.copy(c.skyHor);
-    this.skyMat.uniforms.sun.value = L(A.sun, B.sun, t);
+    const sun = L(A.sun, B.sun, t);
+    this.skyMat.uniforms.sun.value = sun; this.skyMat.uniforms.moonK.value = 1 - sun;
     this.scene.fog.color.copy(c.fog);
-    this.groundMat.color.copy(c.ground); this.bedMat.color.copy(c.bed).multiplyScalar(2.6);
+    this.groundMat.color.copy(c.grass).lerp(c.ground, 0.35).multiplyScalar(2.8); this.bedMat.color.copy(c.bed).multiplyScalar(2.6);
     this.hemi.color.copy(c.hemiSky); this.hemi.groundColor.copy(c.hemiGround); this.hemi.intensity = L(A.hemi[2], B.hemi[2], t);
     this.key.color.copy(c.key); this.key.intensity = L(A.key[1], B.key[1], t);
     this.moon.color.copy(c.moon); this.moon.intensity = L(A.moon[1], B.moon[1], t);
     this.haloMat.color.copy(c.lamp); this.poolMat.color.copy(c.lamp);
-    const night = 1 - L(A.sun, B.sun, t);
-    this.haloMat.opacity = 0.85 * night; this.poolMat.opacity = 0.42 * night; this.winMat.opacity = 0.9 * night;
+    const night = 1 - sun;
+    this.haloMat.opacity = 0.85 * night; this.poolMat.opacity = 0.42 * night;
     this.starMat.opacity = L(A.stars, B.stars, t);
-    this.townMat.color.copy(c.fog).multiplyScalar(0.8);
-    PAINT_LIFT.value = L(0.2, 0.2, t) * night + 0.03;
-    this.scene.fog.near = L(28, 40, t * (b === 3 ? 1 : 0)); this.scene.fog.far = 150;
+    this.wireMat.color.copy(c.skyTop).multiplyScalar(0.5);
+    RIM.color.copy(c.rim).multiplyScalar(L(A.rim[1], B.rim[1], t));
+    PAINT_LIFT.value = 0.2 * night + 0.03;
+    // корекція кадру: уночі тіні йдуть у колір туману міста і сильніша віньєтка, вранці — чистіше
+    GRADE.lift.value.copy(c.fog).multiplyScalar(0.16 * night + 0.03);
+    GRADE.vig.value = 0.16 + 0.14 * night; GRADE.sat.value = 1.08 + 0.06 * night; GRADE.con.value = 0.18 + 0.08 * sun;
+    this.scene.fog.near = L(A.fogNear, B.fogNear, t); this.scene.fog.far = L(A.fogFar, B.fogFar, t);
   }
 
   /** Плавный переход к палитре станции idx (по прибытии). */
@@ -251,18 +423,22 @@ export class World {
   }
 
   update(dt, z, camera) {
-    // всё периодическое — к ближайшему кратному периода позади игрока
     const snap = (p) => Math.ceil(z / p) * p;
     this.track.position.z = snap(SLEEPER * 20);
     this.catenary.position.z = snap(this.mastPeriod);
-    this.wires.position.z = snap(SLEEPER * 4);
+    this.wires.position.z = snap(this.mastPeriod);
     this.lampGroup.position.z = snap(this.lampPeriod);
-    this.townGroup.position.z = snap(this.townPeriod);
-    this.ground.position.z = z - VIEW / 2 + 30;
+    this.ground.position.z = snap(16) - VIEW / 2 + 30;
     this.bed.position.z = snap(2.5) - (VIEW + 60) / 2 + 40;
     this.sky.position.copy(camera.position); this.stars.position.copy(camera.position);
     this.key.position.set(9, 7, z - 6); this.key.target.position.set(0, 0, z - 20);
     this.moon.position.set(-8, 14, z + 8); this.moon.target.position.set(0, 0, z - 10);
+    // свет города включается заранее (PAL_LEAD до перрона), чтобы город встречал в своей палитре; телепорт — сразу
+    const jump = Math.abs(z - this.lastZ) > 60;
+    let want = 0; for (let i = 0; i < ROUTE.length; i++) if (-z >= ROUTE[i].at - PAL_LEAD) want = i;
+    if (want !== this.palTo) this.goTo(want, jump);
+    this.updateCorridor(z);
+    this.updateLandmarks(-z);
     if (this.palT < 1) {
       this.palT = Math.min(1, this.palT + dt / 4);
       const e = this.palT < 0.5 ? 4 * this.palT ** 3 : 1 - (-2 * this.palT + 2) ** 3 / 2;
@@ -270,32 +446,42 @@ export class World {
     }
   }
 
-  /** Станционная платформа с табличками: строится при подходе, убирается после проезда. */
+  /** Станция: перроны с навесами, кіоски, таблички, семафор. Строится при подходе, убирается после проезда. */
   station(idx, kit) {
-    if (this.stationObj) { this.root.remove(this.stationObj); this.stationObj.traverse((o) => { if (o.material?.map?.isCanvasTexture && o.material.map !== GLOW) o.material.map.dispose(); }); }
-    this.stationObj = null; this.stationIdx = idx;
+    if (this.stationObj) {
+      this.root.remove(this.stationObj);
+      this.stationObj.traverse((o) => { if (o.material?.map?.isCanvasTexture && o.material.map !== GLOW) o.material.map.dispose(); });
+      for (let i = 0; i < this.stationSlots.length; i += 2) this.stationSlots[i].release(this.stationSlots[i + 1]);
+    }
+    this.stationObj = null; this.stationIdx = idx; this.stationSlots = [];
     if (idx < 0) return;
     const S = STATIONS[idx];
     const g = new Group(); g.position.z = -S.at;
-    const platMat = new MeshLambertMaterial({ color: 0x3a3f4c });
-    const edgeMat = new MeshBasicMaterial({ color: 0xffd23f });
-    const len = 90;
+    const len = 100;
+    if (this.props) {
+      const ch = { slots: this.stationSlots };
+      for (const sx of [-1, 1]) {
+        for (let z = -40; z <= 40; z += 20) this.put(ch, 'platform', sx * 6.65, -S.at + z);
+        for (let z = -20; z <= 20; z += 20) this.put(ch, 'canopy', sx * 6.65, -S.at + z);
+        this.put(ch, 'kiosk', sx * 10.2, -S.at + (sx > 0 ? 12 : -16), { y: 0.7 });
+      }
+      if (idx === 0) { this.put(ch, 'water_tower', 26, -S.at - 70); this.put(ch, 'depot', 40, -S.at - 150); }
+      else this.put(ch, 'footbridge', 0, -S.at - 52);
+    } else {
+      // запасной вариант, пока common.glb не догрузился
+      const platMat = new MeshLambertMaterial({ color: 0x3a3f4c });
+      for (const sx of [-1, 1]) { const p = new Mesh(new BoxGeometry(5.2, 1.0, len), platMat); p.position.set(sx * 9.25, 0.2, 0); g.add(p); }
+    }
     for (const sx of [-1, 1]) {
       const x = sx * (LANE * 1.5 + 4.3);
-      const p = new Mesh(new BoxGeometry(5.2, 1.0, len), platMat); p.position.set(x, 0.2, 0); g.add(p);
-      const e = new Mesh(new BoxGeometry(0.25, 0.02, len), edgeMat); e.position.set(x - sx * 2.35, 0.71, 0); g.add(e);
       const tex = signTexture(S.name, idx === 0 ? 'Харківська обл.' : idx === STATIONS.length - 1 ? 'кінцева' : '');
       const signMat = new MeshBasicMaterial({ map: tex, toneMapped: false, fog: true });
-      for (const z of [-28, 0, 28]) {
+      for (const z of [-30, 30]) {
         const sign = new Mesh(new PlaneGeometry(5.2, 1.3), signMat);
         sign.position.set(x - sx * 0.4, 4.0, z); sign.rotation.y = sx > 0 ? -Math.PI / 2 + 0.25 : Math.PI / 2 - 0.25; g.add(sign);
-        for (const d of [-2.2, 2.2]) { const post = new Mesh(new BoxGeometry(0.1, 3.4, 0.1), platMat); post.position.set(x - sx * 0.4, 2.3, z + d * 0.96); g.add(post); }
       }
-      // навес
-      const roof = new Mesh(new BoxGeometry(5.6, 0.25, len * 0.6), new MeshLambertMaterial({ color: 0x1b2340 })); roof.position.set(x, 5.6, 0); g.add(roof);
     }
-    // большой семафор у въезда: зелёный
-    const mast = kit.mesh('signal_mast'); mast.position.set(LANE * 1.5 + 1.3, 0, 52); mast.rotation.y = 0; g.add(mast);
+    const mast = kit.mesh('signal_mast'); mast.position.set(LANE * 1.5 + 1.3, 0, 58); g.add(mast);
     this.root.add(g);
     this.stationObj = g;
   }

@@ -4,6 +4,7 @@
 // Цвет — в имени материала: p_RRGGBB — краска (M_Paint), g_RRGGBB — свечение (M_Glow). build.mjs переводит их в вершинные цвета.
 
 let uid = 0;
+const BALL = 'def ball(r) = revolve([(0, 0 - r), (0.7071 * r, 0 - 0.7071 * r), (r, 0), (0.7071 * r, 0.7071 * r), (0, r)], segs=8)';
 const n = (v) => (Math.abs(v) < 1e-6 ? 0 : +v.toFixed(4));
 const pt = ([a, b]) => `(${n(a)},${n(b)})`;
 export const poly = (pts) => `[${pts.map(pt).join(',')}]`;
@@ -87,7 +88,8 @@ export class Model {
     this.part(`${t}${taken.map((o) => ` | cut(${o})`).join('')}`, base);
     return t;
   }
-  code() { return this.lines.join('\n'); }
+  // sphere() у Forma — густая UV-сфера; для low-poly подменяем её восьмигранным «шаром» из revolve
+  code() { return `${BALL}\n${this.lines.join('\n').replaceAll('sphere(', 'ball(')}`; }
 }
 
 // ---------------------------------------------------------------- общие узлы подвижного состава

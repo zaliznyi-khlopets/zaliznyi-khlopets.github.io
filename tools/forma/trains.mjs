@@ -410,5 +410,11 @@ export const MODELS = [
   { name: 'gondola', build: gondola, kind: 'freight', extras: { series: 'піввагон', length: 11, height: 3.3, runnable: false } },
 ];
 
+// park.glb — вся гра; tarpan.glb — лише «Тарпан» для головної (кілька десятків КБ замість усього парку)
+export const GROUPS = {
+  'public/models/trains/park.glb': MODELS,
+  'public/models/trains/tarpan.glb': MODELS.filter((m) => m.name.startsWith('tarpan_')),
+};
+
 // реквизит и платформа со шпалами — из прежнего Blender-парка (tools/blender/build_trains.py)
-export const KEEP = ['flatcar', 'signal_dwarf', 'signal_mast', 'catenary_mast', 'catenary_low', 'ramp', 'lamp_post'];
+export const KEEP =['flatcar', 'signal_dwarf', 'signal_mast', 'catenary_mast', 'catenary_low', 'ramp', 'lamp_post'];
