@@ -591,8 +591,7 @@ export function buildTrack(seed, { lens = CAR_LEN } = {}) {
     try {
       const adv = fn();
       if (commit(d, b.ext)) return adv;
-      if (globalThis.__dbg) globalThis.__dbg.push('dead');
-    } catch (e) { if (!(e instanceof Conflict)) throw e; if (globalThis.__dbg) globalThis.__dbg.push('conflict'); }
+    } catch (e) { if (!(e instanceof Conflict)) throw e; }
     grid.rollback(); T.obstacles.length = nO; T.items.length = nI; T.events.length = nE;
     return null;
   };

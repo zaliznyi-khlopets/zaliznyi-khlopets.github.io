@@ -8,7 +8,7 @@ import { localSeed } from './rng.js';
 import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
-import { captureFrame, renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
+import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -126,7 +126,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const runner = new Runner({ canvas, park, items, heroes, reduced });
   window.__zkGame = { runner, hooks }; // для автотестів і консолі
   const daySeedV = seed;
-  let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastFrame = null, lastAch = [];
+  let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [];
   const rival = readChallenge();
   runner.reset(runSeed);
   let warm = false;
@@ -250,9 +250,16 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     el.innerHTML = `<b></b>${label ? '<span></span>' : ''}`;
     el.firstChild.textContent = text; if (label) el.lastChild.textContent = label;
     if (kg != null) { el.dataset.kg = kg; el.dataset.n = 1; el.dataset.label = label; }
-    const stack = [...box.children].filter((c) => c.getAnimations().some((a) => a.currentTime < 300)).length;
-    const x = s.x + (stack % 2 ? 46 : -46) * Math.min(stack, 1);
-    el.style.left = `${Math.min(innerWidth - 80, Math.max(80, x))}px`; el.style.top = `${s.y - stack * 34}px`;
+    // сили й комбо — окремий ярус над сценою, щоб не налізати на «−0,3 кг» біля Кирила
+    const big = kind === 'power';
+    const stack = [...box.children].filter((c) => (c.dataset.big === '1') === big && c.getAnimations().some((a) => a.currentTime < (big ? 900 : 300))).length;
+    if (big) {
+      el.dataset.big = '1';
+      el.style.left = `${innerWidth / 2}px`; el.style.top = `${innerHeight * 0.47 - stack * 56}px`;
+    } else {
+      const x = s.x + (stack % 2 ? 46 : -46) * Math.min(stack, 1);
+      el.style.left = `${Math.min(innerWidth - 80, Math.max(80, x))}px`; el.style.top = `${s.y - stack * 34}px`;
+    }
     box.append(el);
     el.animate(reduced
       ? [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }]
@@ -401,7 +408,6 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   // --- кінець забігу
   async function onEnd(result) {
     lastResult = result;
-    lastFrame = captureFrame(runner); // Кирило й тренер — для карточки
     logEvent('game_finish');
     if (result.reason === 'finish' && hooks.finale) {
       $('hud').hidden = true;
@@ -410,7 +416,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const finish = result.reason === 'finish', gained = result.weight > 190;
     const end = $('end');
     end.dataset.reason = result.reason;
-    $('endStamp').textContent = finish ? 'НОВЕ ЖИТТЯ!' : result.reason === 'coach' ? 'СПІЙМАВ!' : 'БАХ!';
+    $('endStamp').textContent = finish ? 'ФІНІШ!' : result.reason === 'coach' ? 'СПІЙМАВ!' : 'БАХ!';
     $('end-title').textContent = finish ? 'Нове життя!' : result.reason === 'coach' ? 'Спіймав!' : 'Врізався';
     $('endLabel').textContent = finish ? 'Кінцева · Нове життя' : mode === 'day' ? `Рейс дня · ${dayLabel(runSeed)}` : 'Вільний забіг';
     $('endText').textContent = finish ? 'Добіг до кінцевої! Фінал у кабіні «Тарпана» — вже скоро.'
@@ -420,7 +426,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     kgEl2.toggleAttribute('data-bad', gained);
     document.querySelector('.result__pre').textContent = gained ? 'Кирило набрав' : 'Я скинув за Кирила';
     const st = STATIONS[result.station];
-    $('endMeta').textContent = `${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`} · комбо ${result.stats.maxCombo}`;
+    $('endMeta').textContent = `${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}${result.stats.maxCombo >= 3 ? ` · комбо ${result.stats.maxCombo}` : ''}`;
     // друг
     const er = $('endRival');
     if (rival) {
@@ -454,7 +460,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   $('shareCard').addEventListener('click', async () => {
     if (!lastResult) return;
     const msg = $('shareMsg'); msg.removeAttribute('data-tone'); msg.textContent = 'Друкуємо квиток…';
-    const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { frame: lastFrame, achievements: lastAch, daily: mode === 'day' });
+    const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { achievements: lastAch, daily: mode === 'day' });
     const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
     const r = await shareCard(blob, { text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Твоя черга!`, url });
     if (r === 'downloaded' && touch) showCard(blob);

@@ -1,126 +1,162 @@
-// Кадры игры для критики (QUALITY.md): все состояния на 390×844 и 1440×900 + кадры для gif геймплея.
-//   node tools/game-shots.mjs <url игры> <папка> [--only=start,run] [--gif]
+// Кадры игры для критики (QUALITY.md): все состояния на 390×844 и 1440×900 + ролики трёх разных забегов.
+//   node tools/game-shots.mjs <url игры> <папка> [--only=start,run,...] [--video]
 // Chromium на аппаратном GPU (ANGLE/D3D11), как tools/character-fps.mjs. Забег ведёт автопилот tools/game-bot.js.
+// Телепорт по трассе: r.d = …; r.clearAhead(…) — трасса построена целиком при reset(seed), спавн догоняет сам.
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, renameSync, readdirSync } from 'node:fs';
 
-const [url = 'http://localhost:5173/game/', out = 'docs/review/s4/shots'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const [url = 'http://localhost:5176/game/', out = 'docs/review/s5g/1'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
-const gif = process.argv.includes('--gif');
+const video = process.argv.includes('--video');
 mkdirSync(out, { recursive: true });
 const bot = fileURLToPath(new URL('./game-bot.js', import.meta.url));
-const browser = await chromium.launch({ headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const want = (k) => !only.length || only.includes(k);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(vp, { query = '', reduced = false, dsf = 1 } = {}) {
-  const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: dsf, reducedMotion: reduced ? 'reduce' : 'no-preference', hasTouch: vp.width < 800, isMobile: vp.width < 800 });
+async function open(vp, { query = '', reduced = false, dsf = 1, record = null } = {}) {
+  const ctx = await browser.newContext({
+    viewport: vp, deviceScaleFactor: dsf, reducedMotion: reduced ? 'reduce' : 'no-preference', hasTouch: vp.width < 800, isMobile: vp.width < 800,
+    ...(record ? { recordVideo: { dir: record, size: vp } } : {}),
+  });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('CONSOLE', m.type(), m.text().slice(0, 200)); });
+  page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text().slice(0, 200)); });
   await page.goto(url + query);
   return { ctx, page };
 }
-const ready = (page) => page.waitForFunction(() => window.__zkGame?.runner && document.body.dataset.state === 'start', null, { timeout: 60000 });
-async function run(page, sec, seed) {
+const ready = (page) => page.waitForFunction(() => window.__zkGame?.runner && document.body.dataset.state === 'start', null, { timeout: 90000 });
+const shot = (page, tag, name) => page.screenshot({ path: `${out}/${tag}-${name}.png` });
+async function run(page, sec, seed, at = 0) {
   await page.addScriptTag({ path: bot });
-  await page.evaluate((s) => { if (s) window.__zkGame.runner.reset(s); document.getElementById('go').click(); window.zkBot.start(); }, seed);
+  await page.evaluate(({ s, at }) => {
+    const r = window.__zkGame.runner;
+    if (s) r.reset(s);
+    document.getElementById('go').click();
+    if (at) setTimeout(() => window.zkTeleport(at), 900);
+    window.zkBot.start();
+  }, { s: seed, at });
   await sleep(sec * 1000);
 }
+// телепорт: станции до точки считаются пройденными, впереди чисто 40 м
+const teleport = `window.zkTeleport = (at) => {
+  const r = window.__zkGame.runner;
+  r.d = at; r.clearAhead(40, false);
+  const idx = r.stationReached(); r.stationNext = idx + 1; r.world.goTo(idx, true); r.world.station(idx, r.park);
+};`;
 
 for (const [tag, vp, dsf] of [['390', { width: 390, height: 844 }, 2], ['1440', { width: 1440, height: 900 }, 1]]) {
   if (want('loader')) {
     const { ctx, page } = await open(vp, { dsf });
-    await page.route('**/models/kirill.glb', async (r) => { await sleep(2500); r.continue(); }); // задержка: ловим поезд на полпути
-    await page.reload();
-    await sleep(1300);
-    await page.screenshot({ path: `${out}/${tag}-loader.png` });
+    await page.route('**/models/kirill*.glb', async (r) => { await sleep(3000); r.continue(); });
+    await page.reload(); await sleep(1300);
+    await shot(page, tag, 'loader');
     await ctx.close();
   }
   if (want('start')) {
     const { ctx, page } = await open(vp, { dsf });
     await ready(page); await sleep(1200);
-    await page.screenshot({ path: `${out}/${tag}-start.png` });
+    await shot(page, tag, 'start-day');
+    await page.click('#modeFree'); await sleep(500);
+    await shot(page, tag, 'start-free');
     await ctx.close();
   }
-  if (want('run') || want('coach') || want('boost') || want('station') || want('pause') || want('end')) {
+  if (want('rival')) { // пришёл по ссылке друга
+    const { ctx, page } = await open(vp, { dsf, query: '?vs=23.4&n=Мар%27яна' });
+    await ready(page); await sleep(1200);
+    await shot(page, tag, 'start-rival');
+    await page.addScriptTag({ content: teleport });
+    await run(page, 8, 0);
+    await shot(page, tag, 'run-rival');
+    await ctx.close();
+  }
+  if (want('run')) {
     const { ctx, page } = await open(vp, { dsf });
     await ready(page);
-    await run(page, 9, 20261204);
-    if (want('run')) await page.screenshot({ path: `${out}/${tag}-run.png` });
-    if (want('coach')) { // тренер на хвості: тримаємо відстань 5 м секунду, щоб промінь і тінь розгорілися
-      await page.evaluate(() => { const r = window.__zkGame.runner; window.__pin = setInterval(() => { r.coachGap = 5; }, 16); });
-      await sleep(1500);
-      await page.screenshot({ path: `${out}/${tag}-coach.png` });
-      await page.evaluate(() => { clearInterval(window.__pin); window.__zkGame.runner.coachGap = 16; });
-      await sleep(600);
-    }
-    if (want('boost')) {
-      await page.evaluate(() => { const r = window.__zkGame.runner; r.startBoost(); });
-      await sleep(1600);
-      await page.screenshot({ path: `${out}/${tag}-boost.png` });
-      await sleep(5500);
-    }
-    if (want('station')) {
-      await page.evaluate(() => { const r = window.__zkGame.runner; r.d = 985; r.obstacles.forEach((o) => r.freeObstacle(o)); r.obstacles = []; r.pickups.forEach((p) => r.freePickup(p)); r.pickups = []; r.gen.nextD = 1000; r.gen.spans = []; });
-      await sleep(1800);
-      await page.screenshot({ path: `${out}/${tag}-station.png` });
-    }
-    if (want('pause')) {
-      await page.evaluate(() => window.__zkGame.runner.pause(true));
-      await sleep(700);
-      await page.screenshot({ path: `${out}/${tag}-pause.png` });
-      await page.evaluate(() => window.__zkGame.runner.pause(false));
-    }
-    if (want('end')) {
-      await page.evaluate(() => { window.zkBot.stop(); const r = window.__zkGame.runner; r.coachGap = 4; for (let i = 0; i < 3; i++) r.bump(1); });
-      await sleep(3200);
-      await page.screenshot({ path: `${out}/${tag}-caught.png` });
-    }
+    await page.addScriptTag({ content: teleport });
+    await run(page, 10, 20261204);
+    await shot(page, tag, 'run');
+    await page.evaluate(() => window.__zkGame.runner.emit('combo', { n: 18, mult: 1.5, up: true }));
+    await sleep(250); await shot(page, tag, 'combo');
+    await page.evaluate(() => { const r = window.__zkGame.runner; window.__pin = setInterval(() => { r.coachGap = 4.5; }, 16); });
+    await sleep(1500); await shot(page, tag, 'coach');
+    await page.evaluate(() => { clearInterval(window.__pin); window.__zkGame.runner.coachGap = 16; });
+    await page.evaluate(() => window.__zkGame.runner.startBoost());
+    await sleep(1600); await shot(page, tag, 'boost');
+    await sleep(6000);
+    await page.evaluate(() => { const r = window.__zkGame.runner; r.p.magnetT = 8; r.p.shieldT = 9; });
+    await sleep(600); await shot(page, tag, 'powers');
+    // событие трассы: ближайшее впереди
+    await page.evaluate(() => { const r = window.__zkGame.runner; const e = r.track.events.find((x) => x.d > r.d + 60); if (e) { r.ei = r.track.events.indexOf(e); window.zkTeleport(e.d - 2); } });
+    await sleep(900); await shot(page, tag, 'event');
+    await page.evaluate(() => { window.zkTeleport(965); window.__zkGame.runner.clearAhead(80, false); }); // перед Харковом
+    await sleep(2600); await shot(page, tag, 'station');
+    await page.evaluate(() => window.__zkGame.runner.pause(true));
+    await sleep(600); await shot(page, tag, 'pause');
+    await page.evaluate(() => window.__zkGame.runner.pause(false));
+    await page.evaluate(() => { window.zkBot.stop(); window.__zkGame.runner.coachGap = 1; });
+    await sleep(600); await shot(page, tag, 'caught-moment');
+    await sleep(2800); await shot(page, tag, 'end-caught');
+    await page.evaluate(() => document.querySelector('#endAch, #endTasks')?.scrollIntoView());
+    await sleep(300); await shot(page, tag, 'end-caught-scroll');
+    await ctx.close();
+  }
+  if (want('gained')) { // набрал вес — красный результат
+    const { ctx, page } = await open(vp, { dsf });
+    await ready(page);
+    await run(page, 6, 20261209);
+    await page.evaluate(() => { window.zkBot.stop(); const r = window.__zkGame.runner; r.kg = 197.4; r.emitWeight(0); r.coachGap = 1; });
+    await sleep(3400); await shot(page, tag, 'end-gained');
     await ctx.close();
   }
   if (want('finish')) {
     const { ctx, page } = await open(vp, { dsf });
     await ready(page);
+    await page.addScriptTag({ content: teleport });
     await run(page, 2, 20261205);
-    await page.evaluate(() => { const r = window.__zkGame.runner; r.d = 3330; r.kg = 128.4; r.time = 245; r.stationNext = 3; r.world.goTo(3, true); r.world.station(3, r.park); r.obstacles.forEach((o) => r.freeObstacle(o)); r.obstacles = []; r.gen.nextD = 3341; r.gen.spans = []; });
-    await sleep(2000);
-    await page.screenshot({ path: `${out}/${tag}-approach.png` });
-    await sleep(6500);
-    await page.screenshot({ path: `${out}/${tag}-finish.png` });
+    await page.evaluate(() => { const r = window.__zkGame.runner; r.kg = 128.4; r.time = 245; window.zkTeleport(3400 - 120); r.clearAhead(200, false); });
+    await sleep(2000); await shot(page, tag, 'approach');
+    await sleep(7000); await shot(page, tag, 'end-finish');
     await ctx.close();
   }
   if (want('nogl')) {
     const { ctx, page } = await open(vp, { dsf, query: '?nogl=1' });
-    await sleep(1500);
-    await page.screenshot({ path: `${out}/${tag}-nogl.png` });
+    await sleep(1500); await shot(page, tag, 'nogl');
     await ctx.close();
   }
   if (want('offline')) {
     const { ctx, page } = await open(vp, { dsf });
     await ready(page);
-    await ctx.setOffline(true);
-    await sleep(600);
-    await page.screenshot({ path: `${out}/${tag}-offline.png` });
+    await ctx.setOffline(true); await page.evaluate(() => dispatchEvent(new Event('offline')));
+    await sleep(600); await shot(page, tag, 'offline');
     await ctx.close();
   }
   if (want('reduced')) {
     const { ctx, page } = await open(vp, { dsf, reduced: true });
     await ready(page);
-    await run(page, 5, 20261206);
-    await page.screenshot({ path: `${out}/${tag}-reduced.png` });
+    await run(page, 6, 20261206);
+    await shot(page, tag, 'reduced');
     await ctx.close();
   }
 }
-if (gif) {
-  // ~7 с геймплея: кадры каждые 80 мс → ffmpeg собирает gif (см. docs/review/s4/README.md)
-  mkdirSync(`${out}/gif`, { recursive: true });
-  const { ctx, page } = await open({ width: 390, height: 844 }, { dsf: 1 });
-  await ready(page);
-  await run(page, 14, 20261207);
-  for (let i = 0; i < 90; i++) { await page.screenshot({ path: `${out}/gif/f${String(i).padStart(3, '0')}.png` }); await sleep(40); }
-  await ctx.close();
+
+if (video) {
+  // три разных забега: разные сиды и разные участки маршрута (депо, Харків, Київ і міст)
+  const runs = [['run1-depot', 77, 0], ['run2-kharkiv', 4242, 1010], ['run3-kyiv-bridge', 990011, 2190]];
+  const dir = `${out}/video`; mkdirSync(dir, { recursive: true });
+  for (const [name, seed, at] of runs) {
+    const tmp = `${dir}/_${name}`; mkdirSync(tmp, { recursive: true });
+    const { ctx, page } = await open({ width: 390, height: 844 }, { record: tmp });
+    await ready(page);
+    await page.addScriptTag({ content: teleport });
+    const t0 = Date.now();
+    await run(page, 16, seed, at);
+    console.log(name, 'start offset', ((Date.now() - t0) / 1000 - 16).toFixed(1), 's of', (Date.now() - t0) / 1000);
+    await ctx.close();
+    const f = readdirSync(tmp).find((x) => x.endsWith('.webm'));
+    renameSync(`${tmp}/${f}`, `${dir}/${name}.raw.webm`);
+  }
 }
 await browser.close();
 console.log('OK', out);

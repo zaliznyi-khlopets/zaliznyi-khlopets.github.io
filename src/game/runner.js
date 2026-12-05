@@ -59,6 +59,9 @@ export class Runner {
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(60, 1, 0.1, 500);
     this.world = new World(this.scene, park, { reduced });
+    // контактний дріт над колією: коли камера над ним (Кирило на даху), він ріже кадр навпіл крізь героя — гасимо
+    this.wireMat = this.world.wires?.material || null;
+    if (this.wireMat) this.wireMat.transparent = true;
     this.props = makeProps(park);
     this.lens = Object.fromEntries(Object.keys(CAR_LEN).map((k) => [k, park.models[k]?.extras.length ?? CAR_LEN[k]]));
 
@@ -783,6 +786,7 @@ export class Runner {
       if (this.shake > 0) { this.shake -= dt; const s = this.shake * 0.5; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
     }
     cam.lookAt(lx, ly, lz);
+    if (this.wireMat) { const a = MathUtils.clamp((6.3 - cam.position.y) / 0.9, 0, 1); this.wireMat.opacity = a; this.world.wires.visible = a > 0.02; }
     const fov0 = portrait ? 66 : 58;
     cam.fov = fov0 + this.camBoost * (this.reduced ? 0 : 8) + (this.state === 'run' && !this.reduced ? Math.min(4, (this.speed || 0) - 12) * 0.5 : 0) - this.camEnd * 6;
     cam.updateProjectionMatrix();
