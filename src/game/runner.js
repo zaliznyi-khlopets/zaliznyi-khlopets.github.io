@@ -23,16 +23,16 @@ const BOOST_T = 6.5, BOOST_K = 1.6;
 const SHIELD_T = 12, MAGNET_T = 10;
 const JUMP_BUF = 0.15, COYOTE = 0.12;
 // комбо «чистий біг»: корисне підряд без шкідливого й без спотикань → множник скидання ваги
-export const COMBO = [[0, 1], [8, 1.25], [18, 1.5], [32, 1.75], [50, 2]];
+export const COMBO = [[0, 1], [8, 1.25], [18, 1.5], [32, 1.75]];
 
 export const ITEMS = {
-  water: { model: 'item_water', kg: -0.2, good: true, label: 'Вода' },
-  broccoli: { model: 'item_broccoli', kg: -0.3, good: true, label: 'Броколі' },
-  dumbbell: { model: 'item_dumbbell', kg: -0.7, good: true, label: 'Гантель' },
-  soda: { model: 'item_soda', kg: 1.0, good: false, label: 'Газування', coach: 3 },
-  hotdog: { model: 'item_hotdog', kg: 1.5, good: false, label: 'Хот-дог', coach: 4 },
-  burger: { model: 'item_burger', kg: 2.0, good: false, label: 'Бургер', coach: 4.5 },
-  shawarma: { model: 'item_shawarma', kg: 2.5, good: false, label: 'Шаурма', coach: 5 },
+  water: { model: 'item_water', kg: -0.25, good: true, label: 'Вода' },
+  broccoli: { model: 'item_broccoli', kg: -0.35, good: true, label: 'Броколі' },
+  dumbbell: { model: 'item_dumbbell', kg: -0.8, good: true, label: 'Гантель' },
+  soda: { model: 'item_soda', kg: 0.8, good: false, label: 'Газування', coach: 3 },
+  hotdog: { model: 'item_hotdog', kg: 1.2, good: false, label: 'Хот-дог', coach: 4 },
+  burger: { model: 'item_burger', kg: 1.6, good: false, label: 'Бургер', coach: 4.5 },
+  shawarma: { model: 'item_shawarma', kg: 2.0, good: false, label: 'Шаурма', coach: 5 },
   sneakers: { model: 'item_sneakers', power: 'shield', label: 'Кросівки' },
   tarpan: { power: 'boost', label: '«Тарпан»' },
   whistle: { model: 'item_whistle', power: 'whistle', label: 'Свисток машиніста', prop: true },

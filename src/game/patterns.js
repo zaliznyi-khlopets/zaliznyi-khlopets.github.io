@@ -550,12 +550,16 @@ export const BLOCKS = {
 };
 
 // перегони маршруту й їхній характер
+// Характер перегону — за станцією, з якої він починається (маршрут може мінятися: S5-W додає станції).
+// Індекс = позиція в масивах seg блоків: [депо, час пік, ремонт, степ].
 export const SEGMENTS = [
   { id: 'depot', title: 'Нічне депо', text: 'Вантажні, дахи, маневрові' },
   { id: 'rush', title: 'Час пік', text: 'Зустрічні йдуть частіше' },
   { id: 'repair', title: 'Ремонт колії', text: 'Шлагбауми, дрезини, стрілки' },
+  { id: 'steppe', title: 'Нічний степ', text: 'Довгі перегони, мости, попутні' },
 ];
-export const segmentAt = (d) => (d < ROUTE[1].at ? 0 : d < ROUTE[2].at ? 1 : 2);
+const THEME_FROM = { 'Лозова': 0, 'Харків': 1, 'Полтава': 3, 'Київ': 2 };
+export const segmentAt = (d) => { let k = 0; for (const s of ROUTE) if (s.at <= d) k = THEME_FROM[s.name] ?? 1; return k; };
 
 // ---------------------------------------------------------------- траса
 export class Track {
@@ -599,7 +603,7 @@ export function buildTrack(seed, { lens = CAR_LEN } = {}) {
     const st = ROUTE.find((s) => s.at > 0 && s.at < FINISH_AT && d > s.at - 100 && d < s.at + 40);
     if (st) {
       tryPlace(() => { b.line('broccoli', 1, st.at - 70, 6); b.line('water', r.int(2) ? 0 : 2, st.at - 40, 4); return 0; });
-      if (st === ROUTE[2]) tryPlace(() => { // Київ позаду — міст через Дніпро (на ньому теж перешкоди)
+      if (st.name === 'Київ') tryPlace(() => { // Київ позаду — міст через Дніпро (на ньому теж перешкоди)
         b.bridge(st.at + 60, 130); b.event(st.at + 30, 'dnipro', 'Міст через Дніпро', 'Київ позаду, попереду світанок'); return 0;
       });
       const sg = SEGMENTS[segmentAt(st.at)];
@@ -611,9 +615,9 @@ export function buildTrack(seed, { lens = CAR_LEN } = {}) {
       && !(hardRun >= 2 && B.hard >= 3));
     let placed = null, name = '';
     for (let attempt = 0; attempt < 6 && placed === null; attempt++) {
-      let sum = 0; for (const [, B] of cands) sum += weightOf(B, seg, t);
+      let sum = 0; for (const [k, B] of cands) sum += weightOf(B, seg, t, k);
       let x = r() * sum; name = cands[cands.length - 1][0];
-      for (const [k, B] of cands) { if ((x -= weightOf(B, seg, t)) < 0) { name = k; break; } }
+      for (const [k, B] of cands) { if ((x -= weightOf(B, seg, t, k)) < 0) { name = k; break; } }
       const B = BLOCKS[name];
       if (attempt >= 3) d += 10; // попередній довгий состав ще стоїть — відступаємо
       placed = tryPlace(() => B.fn(b, d, r, t));
@@ -649,7 +653,8 @@ export function buildTrack(seed, { lens = CAR_LEN } = {}) {
   return T;
 }
 
-const weightOf = (B, seg, t) => B.w * (B.seg ? B.seg[seg] : 1) * (B.hard >= 3 ? 0.6 + 0.8 * t : 1);
+const STEPPE = { bridge: 2, oncoming: 1.4, slowTrain: 1.6, flat: 1.4, cart: 1.2, freightYard: 1.2 };
+const weightOf = (B, seg, t, name) => B.w * (seg === 3 ? STEPPE[name] ?? 1 : B.seg ? B.seg[seg] : 1) * (B.hard >= 3 ? 0.6 + 0.8 * t : 1);
 
 function pickPower(r, d, T) {
   const hasHeart = T.items.some((i) => i.kind === 'heart');

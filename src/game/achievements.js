@@ -1,5 +1,10 @@
 // Досягнення і щоденні завдання. Усе локально (localStorage), без мережі й персональних даних.
 import { rng } from './rng.js';
+import { ROUTE } from './route.js';
+
+// станції — за назвою: маршрут може отримати нові зупинки
+const at = (name) => Math.max(0, ROUTE.findIndex((s) => s.name === name));
+const KH = at('Харків'), KY = at('Київ');
 
 const store = {
   get(k, def) { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } },
@@ -8,16 +13,16 @@ const store = {
 
 // test(r, ctx): r — RunResult з reason і stats; ctx — { beatFriend }
 export const ACHIEVEMENTS = [
-  { id: 'noburger', title: 'Без жодного бургера', text: 'До Харкова — жодної шкідливої їжі', test: (r) => r.distance >= 1000 && r.stats.junk === 0 },
-  { id: 'nonstop', title: 'До Харкова без зупинок', text: 'Жодного спотикання до Харкова', test: (r) => r.stats.cleanTo >= 1 },
+  { id: 'noburger', title: 'Без жодного бургера', text: 'До Харкова — жодної шкідливої їжі', test: (r) => r.station >= KH && r.stats.junk === 0 },
+  { id: 'nonstop', title: 'До Харкова без зупинок', text: 'Жодного спотикання до Харкова', test: (r) => r.stats.cleanTo >= KH },
   { id: 'driver', title: 'Машиніст', text: 'Три «Тарпани» за один забіг', test: (r) => r.stats.tarpans >= 3 },
   { id: 'newlife', title: 'Нове життя', text: 'Добігти до кінцевої', test: (r) => r.reason === 'finish' },
   { id: 'minus50', title: 'Мінус пів центнера', text: 'Скинути 50 кг за забіг', test: (r) => r.kg >= 50 },
-  { id: 'iron', title: 'Залізний режим', text: 'Комбо ×2: 50 корисних підряд', test: (r) => r.stats.maxCombo >= 50 },
+  { id: 'iron', title: 'Залізний режим', text: 'Комбо ×1,75: 32 корисних підряд', test: (r) => r.stats.maxCombo >= 32 },
   { id: 'roofer', title: 'Дахолаз', text: '300 м по дахах вагонів', test: (r) => r.stats.roofM >= 300 },
   { id: 'limbo', title: 'Під дротами', text: '12 підкатів під балками за забіг', test: (r) => r.stats.slides >= 12 },
   { id: 'second', title: 'Друге дихання', text: 'Вирватися з рук тренера', test: (r) => r.stats.hearts >= 1 },
-  { id: 'kyiv', title: 'Київ мій', text: 'Добігти до Києва', test: (r) => r.station >= 2 },
+  { id: 'kyiv', title: 'Київ мій', text: 'Добігти до Києва', test: (r) => r.station >= KY },
   { id: 'friend', title: 'Твоя черга була', text: 'Побити рекорд друга за посиланням', test: (r, c) => !!c.beatFriend },
 ];
 
@@ -40,7 +45,7 @@ const POOL = [
   { id: 'kg', text: (n) => `Скинь ${n} кг за один забіг`, n: [30, 45, 60], stat: (r) => r.kg, sum: false },
   { id: 'slides', text: (n) => `${n} підкатів під балками`, n: [8, 15, 25], stat: (r) => r.stats.slides, sum: true },
   { id: 'clean', text: (n) => `Комбо з ${n} корисних підряд`, n: [15, 25, 40], stat: (r) => r.stats.maxCombo, sum: false },
-  { id: 'station', text: (n) => `Добіжи до ${['', 'Харкова', 'Києва', 'Нового життя'][n]}`, n: [1, 2, 2], stat: (r) => r.station, sum: false },
+  { id: 'station', text: (n) => `Добіжи до ${ROUTE[n].gen}`, n: [KH, KY, KY], stat: (r) => r.station, sum: false },
   { id: 'roof', text: (n) => `${n} м по дахах`, n: [150, 250, 400], stat: (r) => Math.round(r.stats.roofM), sum: true },
   { id: 'hops', text: (n) => `Перестрибни ${n} перешкод`, n: [15, 25, 40], stat: (r) => r.stats.hops, sum: true },
 ];

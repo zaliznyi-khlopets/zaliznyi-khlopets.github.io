@@ -72,3 +72,20 @@ test('сила (бонус) трапляється кожні ~0,5 км, сер�
 });
 
 test('довжини составів', () => { assert.ok(Math.abs(rakeLength('coaches') - (48 + 1.1)) < 1e-9); assert.ok(RAKES.flats.deck); });
+
+test('маршрут з Полтавою (контракт S5-W): траси прохідні, міст через Дніпро — після Києва', async () => {
+  const { ROUTE } = await import('../src/game/route.js');
+  const saved = ROUTE.map((s) => ({ ...s }));
+  ROUTE.splice(0, ROUTE.length,
+    { name: 'Лозова', at: 0, gen: 'Лозової' }, { name: 'Харків', at: 850, gen: 'Харкова' }, { name: 'Полтава', at: 1700, gen: 'Полтави' },
+    { name: 'Київ', at: 2550, gen: 'Києва' }, { name: 'Нове життя', at: 3400, gen: 'Нового життя' });
+  try {
+    for (const s of SEEDS.slice(0, 30)) {
+      const T = buildTrack(s);
+      assert.equal(deadCell(T), -1, `seed ${s}`);
+      const dn = T.events.find((e) => e.id === 'dnipro');
+      assert.ok(dn && dn.d > 2550, 'міст через Дніпро після Києва');
+      assert.ok(T.events.some((e) => e.id === 'steppe'), 'перегін «Нічний степ» після Полтави');
+    }
+  } finally { ROUTE.splice(0, ROUTE.length, ...saved); }
+});

@@ -144,12 +144,12 @@ function switchMat() {
   const W = 128, H = 290, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   // рейки, що відгалужуються: з лівого краю (колія) вправо-вгору (сусідня колія)
-  g.lineCap = 'round'; g.strokeStyle = '#C9CED6'; g.lineWidth = 5;
+  g.lineCap = 'round'; g.strokeStyle = '#E4E8EE'; g.lineWidth = 7;
   for (const off of [-18, 18]) { // колія 1,52 м
     g.beginPath(); g.moveTo(24 + off, H); g.bezierCurveTo(24 + off, H * 0.55, 104 + off, H * 0.45, 104 + off, 0); g.stroke();
   }
   // шеврони-напрямок
-  g.strokeStyle = '#FFD23F'; g.lineWidth = 8;
+  g.strokeStyle = '#FFD23F'; g.lineWidth = 13; g.shadowColor = '#FFD23F'; g.shadowBlur = 10;
   for (let i = 0; i < 3; i++) {
     const y = H * (0.75 - i * 0.22), x = 40 + i * 20;
     g.beginPath(); g.moveTo(x - 16, y + 14); g.lineTo(x + 6, y - 6); g.lineTo(x + 26, y + 6); g.stroke();

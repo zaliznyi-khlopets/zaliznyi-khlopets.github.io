@@ -18,7 +18,7 @@ export function bindInput(target, onAction) {
     onAction(a);
   };
   const onKeyUp = (e) => { if (KEYS[e.code] === 'jump') onAction('jumpUp'); };
-  let sx = 0, sy = 0, id = null, fired = null, firedAt = 0, holdT = 0;
+  let sx = 0, sy = 0, id = null, fired = null, holdT = 0;
   const down = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     id = e.pointerId; sx = e.clientX; sy = e.clientY; fired = null;
@@ -30,7 +30,7 @@ export function bindInput(target, onAction) {
     // кілька свайпів одним пальцем: після спрацювання точка відліку переїжджає — «ліво-ліво» без відпускання
     const a = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy < 0 ? 'jump' : 'slide');
     if (fired === a && a !== 'left' && a !== 'right') return;
-    fired = a; firedAt = performance.now(); sx = e.clientX; sy = e.clientY;
+    fired = a; sx = e.clientX; sy = e.clientY;
     onAction(a);
     if (a === 'jump') { clearTimeout(holdT); holdT = setTimeout(() => { holdT = 0; }, HOLD); }
   };
