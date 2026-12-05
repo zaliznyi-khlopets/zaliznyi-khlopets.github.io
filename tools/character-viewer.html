@@ -56,6 +56,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { addThinFace } from '../src/scene/thinFace.js';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -136,6 +137,7 @@ loader.load('../public/models/kirill.glb', (gltf) => {
     if (o.isBone) rig[o.name] = o;
   });
   scene.add(root);
+  new THREE.TextureLoader().load('../public/models/kirill-thin.webp', (t) => addThinFace(root, t));
   mixer = new THREE.AnimationMixer(root);
   for (const clip of gltf.animations) {
     const a = mixer.clipAction(clip);

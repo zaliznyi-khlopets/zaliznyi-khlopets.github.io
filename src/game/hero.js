@@ -2,17 +2,20 @@
 // худой (heavy = 0), красный костюм, кепка, свисток. Скелет и клипы у обоих одинаковые.
 import {
   AnimationMixer, LoopOnce, Mesh, Group, CylinderGeometry, SphereGeometry, BoxGeometry, MeshStandardMaterial, PlaneGeometry,
-  MeshBasicMaterial, MathUtils, Color, Vector3,
+  MeshBasicMaterial, MathUtils, Color, Vector3, TextureLoader,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLOW } from './world.js';
+import { addThinFace } from '../scene/thinFace.js';
 
 const ONCE = ['Jump', 'Slide', 'StrafeL', 'StrafeR', 'Fall', 'GetUp', 'Caught', 'Eat'];
 
 export async function loadHeroes(url, onProgress) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [gltf, coach] = await Promise.all([loader.loadAsync(url, onProgress), loader.loadAsync(url.replace('kirill', 'coach'))]);
+  // худое лицо догружается следом: не успело или не загрузилось — остаётся основная текстура
+  new TextureLoader().loadAsync(url.replace(/\.glb$/, '-thin.webp')).then((t) => addThinFace(gltf.scene, t)).catch(() => {});
   return { kirill: new Actor(gltf.scene, gltf.animations), coach: makeCoach(coach) };
 }
 
