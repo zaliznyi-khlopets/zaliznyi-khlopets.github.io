@@ -149,7 +149,9 @@ if ('WebGLRenderingContext' in window && !navigator.connection?.saveData && !new
   const EVENTS = ['pointerdown', 'pointermove', 'scroll', 'keydown', 'touchstart'];
   const start = () => {
     EVENTS.forEach((e) => removeEventListener(e, start));
-    import('./scene/platform.js').then((m) => m.mountPlatform(sceneEl)).catch(() => { /* остаётся 2D-постер */ });
+    import('./scene/platform.js').then((m) => m.mountPlatform(sceneEl))
+      .then((p) => boardReady.then((s) => s && p.setWeight(s.last.kg))) // полнота 3D-Кирилла = вес на табло
+      .catch(() => { /* остаётся 2D-постер */ });
   };
   EVENTS.forEach((e) => addEventListener(e, start, { passive: true }));
 }

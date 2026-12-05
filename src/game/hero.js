@@ -1,18 +1,19 @@
-// Кирилл (kirill.glb от S3) и вымышленный тренер — клон той же модели: худой (heavy = 0), красный костюм, кепка, свисток.
+// Кирилл (kirill.glb — по скану, S3b) и вымышленный тренер (coach.glb — прежняя мультяшная модель S3 с обычным лицом):
+// худой (heavy = 0), красный костюм, кепка, свисток. Скелет и клипы у обоих одинаковые.
 import {
   AnimationMixer, LoopOnce, Mesh, Group, CylinderGeometry, SphereGeometry, BoxGeometry, MeshStandardMaterial, PlaneGeometry,
   MeshBasicMaterial, MathUtils, Color, Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLOW } from './world.js';
 
 const ONCE = ['Jump', 'Slide', 'StrafeL', 'StrafeR', 'Fall', 'GetUp', 'Caught', 'Eat'];
 
 export async function loadHeroes(url, onProgress) {
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, onProgress);
-  return { kirill: new Actor(gltf.scene, gltf.animations), coach: makeCoach(gltf) };
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [gltf, coach] = await Promise.all([loader.loadAsync(url, onProgress), loader.loadAsync(url.replace('kirill', 'coach'))]);
+  return { kirill: new Actor(gltf.scene, gltf.animations), coach: makeCoach(coach) };
 }
 
 class Actor {
@@ -57,7 +58,7 @@ class Actor {
 }
 
 function makeCoach(gltf) {
-  const root = skClone(gltf.scene);
+  const root = gltf.scene;
   const recolor = { M_Shirt: '#E2412F', M_Shorts: '#1B2A57', M_Hair: '#3A2A1E', M_Brow: '#2A1E16', M_Sock: '#EEF1FA', M_Shoe: '#EEF1FA', M_Sole: '#1B2A57' };
   root.traverse((o) => {
     if (!o.isMesh) return;

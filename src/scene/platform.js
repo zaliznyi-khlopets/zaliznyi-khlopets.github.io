@@ -322,6 +322,7 @@ export async function mountPlatform(host) {
       camera.lookAt(look.x + px * 0.6, look.y - py * 0.3, look.z);
       camera.rotateZ(sway * MathUtils.degToRad(0.6) * 0.5);
       hero.userData.breathe && (hero.userData.breathe.scale.y = 1 + Math.sin(t * 1.6) * 0.012);
+      hero.userData.mixer?.update(dt);
       dust.position.y = (t * 0.05) % 0.6; dust.rotation.y = Math.sin(t * 0.05) * 0.02;
       mists.forEach((m, i) => { m.position.x += Math.sin(t * 0.1 + i) * 0.004; });
       halos.forEach((h, i) => { h.material.opacity = 0.85 + Math.sin(t * 7 + i * 3) * 0.03 * (i === 2 ? 4 : 1); });
@@ -342,11 +343,19 @@ export async function mountPlatform(host) {
   play();
   requestAnimationFrame(() => host.setAttribute('data-ready', ''));
 
+  let kg = null;
   const api = {
-    setHero(obj) { scene.remove(hero); obj.position.copy(hero.position); obj.rotation.copy(hero.rotation); hero = obj; scene.add(obj); },
+    setHero(obj) {
+      scene.remove(hero); obj.position.copy(hero.position); obj.rotation.copy(hero.rotation); hero = obj; scene.add(obj);
+      if (kg !== null) obj.userData.setWeight?.(kg);
+    },
+    /** Последний вес с табло -> полнота 3D-Кирилла (до загрузки GLB запоминается). */
+    setWeight(v) { kg = v; hero.userData.setWeight?.(v); },
     scene, camera, renderer,
   };
-  window.__zkPlatform = api; // для S3: подставить GLB Кирилла из консоли/модуля
+  window.__zkPlatform = api;
+  // 3D-Кирилл вместо силуэта: после первого кадра сцены, отдельным чанком; не загрузился — остаётся силуэт
+  import('./kirill.js').then((m) => m.loadKirill('/models/kirill.glb', kg ?? 190)).then((k) => api.setHero(k)).catch(() => {});
   return api;
 }
 
