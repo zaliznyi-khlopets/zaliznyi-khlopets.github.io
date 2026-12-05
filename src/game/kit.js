@@ -64,7 +64,7 @@ export class InstancedModel {
     this.meshes = model.parts.map((p) => {
       const im = new InstancedMesh(p.geometry, p.glow ? materials.glow : materials.paint, count);
       im.frustumCulled = false; // инстансы разбросаны по трассе: сфера пересчитывалась бы каждый кадр
-      im.count = 0;
+      im.count = 0; im.visible = false; // пустой пул не рисуется: в парке ~20 серий × 2 материала, занята малая часть
       this.object.add(im);
       return im;
     });
@@ -81,7 +81,7 @@ export class InstancedModel {
     const i = this.free.pop();
     if (i === undefined) return null;
     this.used++;
-    if (i + 1 > this.max) { this.max = i + 1; for (const im of this.meshes) im.count = this.max; }
+    if (i + 1 > this.max) { this.max = i + 1; for (const im of this.meshes) { im.count = this.max; im.visible = true; } }
     return i;
   }
 
@@ -90,6 +90,7 @@ export class InstancedModel {
     _m.makeScale(0, 0, 0);
     for (const im of this.meshes) { im.setMatrixAt(i, _m); im.instanceMatrix.needsUpdate = true; }
     this.free.push(i); this.used--;
+    if (!this.used) { this.max = 0; for (const im of this.meshes) { im.count = 0; im.visible = false; } }
   }
 
   set(i, x, y, z, rotY = 0, scale = 1, rotX = 0, rotZ = 0) {

@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>S5-W · три направления мира</title>
+<style>
+  body { margin: 0; background: #050914; color: #EEF1FA; font: 15px/1.45 system-ui, sans-serif; }
+  .row { display: grid; grid-template-columns: 300px repeat(4, 280px); gap: 16px; padding: 20px; }
+  .legend { background: #111C3D; border-radius: 16px; padding: 16px; }
+  .legend h2 { margin: 0 0 8px; font-size: 18px; } .legend p { margin: 0 0 10px; color: #AEB7D6; }
+  .legend b { color: #FFD23F; }
+  figure { margin: 0; } figcaption { margin-top: 8px; font-weight: 600; } figcaption small { display: block; font-weight: 400; color: #AEB7D6; }
+  img, svg { width: 280px; height: 606px; border-radius: 12px; display: block; background: #000; object-fit: cover; }
+</style>
+<div class="row">
+  <div class="legend">
+    <h2>Мир раннера: 3 направления</h2>
+    <p><b>Рекомендую A «Живий коридор».</b> Главная беда сейчас — пустота: за колеёй тёмная плоскость. A заполняет ближний план (6–25 м) тем, что видит машинист на перегоне, и даёт каждому городу свой свет и силуэт. Это приём Awards Racing (этапы с перекраской) и плотность топовых раннеров, но в нашей «ночной станции».</p>
+    <p><b>A</b> — плотный коридор у колеи + дальний силуэт города. Хорошо: богато, читаемо, ночь из DESIGN.md. Цена: больше объектов у колеи (инстансы, ~+20 вызовов).</p>
+    <p><b>B</b> — «Діорама»: открытый пейзаж, золотой час, крупные памятники вдали, мало мелочи. Хорошо: светло и дёшево. Цена: уходит от ночи, скучнее на скорости.</p>
+    <p><b>C</b> — смелый «Світло замість форм»: город — тёмные силуэты, мир рисуют окна, фонари, огни семафоров, светящееся граффити. Хорошо: мало геометрии, атмосферно. Цена: ореолы — заполнение пикселей на HD 520; риск снова «темно и сыро».</p>
+    <p>Общее для всех: новые поезда УЗ, провода без «синих полос», мягкие тени-подложки, rim на формах.</p>
+  </div>
+  <figure><img src="../0-before/390-run.png"><figcaption>Сейчас<small>тёмная плоскость, коробки, провода полосами</small></figcaption></figure>
+  <figure>
+    <svg viewBox="0 0 390 844">
+      <defs>
+        <linearGradient id="skyA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03060F"/><stop offset=".5" stop-color="#0A1430"/><stop offset="1" stop-color="#2B3E78"/></linearGradient>
+        <radialGradient id="lamp"><stop offset="0" stop-color="#FFB861" stop-opacity=".9"/><stop offset="1" stop-color="#FFB861" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="390" height="844" fill="url(#skyA)"/>
+      <circle cx="300" cy="120" r="16" fill="#E9EEFF"/>
+      <!-- дальний силуэт: Держпром -->
+      <path d="M90 360v-60h20v-25h18v-30h22v30h18v25h20v60z M150 245v-30h6v30z" fill="#16224A"/>
+      <path d="M0 370h390v20H0z" fill="#121C3E"/>
+      <!-- ближний план: заборы с граффити, гаражи, хаты, деревья -->
+      <path d="M0 420l120-50v40L0 500z" fill="#3A2A44"/><path d="M10 470l40-18M60 440l40-16" stroke="#35E08B" stroke-width="6"/><path d="M30 455l30-12" stroke="#FF5544" stroke-width="5"/>
+      <path d="M390 420l-120-50v40l120 90z" fill="#2E3A55"/>
+      <path d="M280 365l20-14 20 14v22h-40z" fill="#5B4A6E"/><rect x="292" y="370" width="8" height="8" fill="#FFC77A"/>
+      <circle cx="40" cy="380" r="26" fill="#13301F"/><circle cx="350" cy="372" r="22" fill="#13301F"/>
+      <circle cx="130" cy="330" r="60" fill="url(#lamp)"/><circle cx="260" cy="330" r="60" fill="url(#lamp)"/>
+      <path d="M130 330v80M260 330v80" stroke="#AEB7D6" stroke-width="3"/>
+      <!-- колея -->
+      <path d="M195 380L-60 844h510z" fill="#4A4440"/>
+      <path d="M180 380L60 844M210 380l120 464M188 380L150 844M202 380l38 464" stroke="#AAB0BB" stroke-width="3"/>
+      <!-- вагон справа -->
+      <path d="M215 385l160-30v160l-160-60z" fill="#1E5FA8"/><path d="M215 410l160-14v14l-160 14z" fill="#FFD23F"/>
+      <rect x="182" y="690" width="26" height="60" rx="8" fill="#FFD23F"/><circle cx="195" cy="676" r="12" fill="#F2C9A0"/>
+    </svg>
+    <figcaption>A · Живий коридор (рекомендую)<small>ближний план плотный, город силуэтом, свой свет у каждого города</small></figcaption>
+  </figure>
+  <figure>
+    <svg viewBox="0 0 390 844">
+      <defs><linearGradient id="skyB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A6CB0"/><stop offset=".55" stop-color="#86A9D6"/><stop offset="1" stop-color="#FFC870"/></linearGradient></defs>
+      <rect width="390" height="844" fill="url(#skyB)"/>
+      <circle cx="80" cy="330" r="34" fill="#FFE2A8"/>
+      <path d="M0 380q100-40 200-10t190-10v60H0z" fill="#7A9A5A"/>
+      <path d="M240 370v-80l14-30 14 30v80z" fill="#C9D6E8"/><path d="M234 296h40" stroke="#C9D6E8" stroke-width="6"/>
+      <path d="M0 420h390v424H0z" fill="#9AB46A"/>
+      <path d="M195 380L-60 844h510z" fill="#A08A70"/>
+      <path d="M180 380L60 844M210 380l120 464M188 380L150 844M202 380l38 464" stroke="#E6E8EE" stroke-width="3"/>
+      <circle cx="40" cy="430" r="20" fill="#4E7A3A"/><circle cx="360" cy="440" r="24" fill="#4E7A3A"/>
+      <path d="M215 385l160-30v160l-160-60z" fill="#2F7A4A"/><path d="M215 410l160-14v14l-160 14z" fill="#FFD23F"/>
+      <rect x="182" y="690" width="26" height="60" rx="8" fill="#FFD23F"/><circle cx="195" cy="676" r="12" fill="#F2C9A0"/>
+    </svg>
+    <figcaption>B · Діорама<small>открыто, золотой час, крупный памятник вдали</small></figcaption>
+  </figure>
+  <figure>
+    <svg viewBox="0 0 390 844">
+      <defs><radialGradient id="g"><stop offset="0" stop-color="#FF9F43" stop-opacity=".9"/><stop offset="1" stop-color="#FF9F43" stop-opacity="0"/></radialGradient></defs>
+      <rect width="390" height="844" fill="#04060D"/>
+      <path d="M0 380V250h50v-40h40v170zM300 380V230h40v-30h50v180z" fill="#0B1022"/>
+      <g fill="#FFC77A"><rect x="12" y="270" width="6" height="6"/><rect x="30" y="300" width="6" height="6"/><rect x="60" y="230" width="6" height="6"/><rect x="320" y="250" width="6" height="6"/><rect x="350" y="220" width="6" height="6"/><rect x="340" y="300" width="6" height="6"/></g>
+      <circle cx="120" cy="340" r="70" fill="url(#g)"/><circle cx="270" cy="340" r="70" fill="url(#g)"/><circle cx="195" cy="300" r="40" fill="url(#g)"/>
+      <path d="M10 470l40-18M60 440l40-16" stroke="#35E08B" stroke-width="6" opacity=".9"/><path d="M330 450l40 16" stroke="#FF5544" stroke-width="6"/>
+      <path d="M195 380L-60 844h510z" fill="#1A1616"/>
+      <path d="M180 380L60 844M210 380l120 464" stroke="#FFB861" stroke-width="2" opacity=".6"/>
+      <circle cx="168" cy="392" r="5" fill="#35E08B"/><circle cx="224" cy="392" r="5" fill="#FF5544"/>
+      <path d="M215 385l160-30v160l-160-60z" fill="#0E1426"/><path d="M230 405l130-20v20l-130 20z" fill="#FFC77A" opacity=".8"/>
+      <rect x="182" y="690" width="26" height="60" rx="8" fill="#FFD23F"/><circle cx="195" cy="676" r="12" fill="#F2C9A0"/>
+    </svg>
+    <figcaption>C · Світло замість форм<small>смелое: мир рисуют огни и окна</small></figcaption>
+  </figure>
+</div>

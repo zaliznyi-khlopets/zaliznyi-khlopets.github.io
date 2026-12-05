@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Парк поїздів — перегляд</title>
 <!-- Інструмент розробки. Запуск: `npm run dev` → http://localhost:5173/tools/train-viewer.html
-     Параметри: ?model=tarpan_head | consist:tarpan | consist:er | consist:freight | consist:passenger | all | props | items
+     Параметри: ?model=<вузол з TRAIN_MODELS> | consist:<ключ CONSISTS> | all | props | items
                 &cam=three|front|side|runner|top  &kirill=1 (масштаб поруч)  &ui=0 (без панелі, для кадрів) -->
 <style>
   @font-face { font-family: Fixel; src: url(/fonts/FixelText-SemiBold.woff2) format('woff2'); font-weight: 600; font-display: swap; }
@@ -41,7 +41,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { loadKit } from '/src/game/kit.js';
-import { CONSISTS, buildConsist } from '/src/game/consists.js';
+import { CONSISTS, buildConsist, TRAIN_MODELS } from '/src/game/consists.js';
 
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -83,7 +83,7 @@ if (q.get('kirill') === '1') {
   scene.add(kirill);
 }
 
-const TRAINS = ['tarpan_head', 'tarpan_car', 'elektrychka_head', 'elektrychka_car', 'loco_electric', 'loco_diesel', 'coach', 'boxcar', 'tank', 'flatcar'];
+const TRAINS = TRAIN_MODELS;
 const PROPS = ['signal_dwarf', 'signal_mast', 'catenary_mast', 'catenary_low', 'ramp', 'lamp_post'];
 let shown = null;
 function show(id) {
@@ -94,8 +94,8 @@ function show(id) {
     const c = buildConsist(park, CONSISTS[id.slice(8)]); shown.add(c.object); len = c.length;
     c.object.position.z = c.length / 2;
   } else if (id === 'all') {
-    let x = -TRAINS.length * 2.2;
-    for (const n of TRAINS) { const m = park.mesh(n); m.position.x = x; x += 4.4; shown.add(m); }
+    let x = -TRAINS.length * 2.1;
+    for (const n of TRAINS) { const m = park.mesh(n); m.position.x = x; x += 4.2; shown.add(m); }
     len = 16;
   } else if (id === 'props') {
     PROPS.forEach((n, i) => { const m = park.mesh(n); m.position.x = (i - 2.5) * 4; shown.add(m); });
@@ -124,12 +124,12 @@ function setCam(cam, len = curLen, id = curId) {
   }[cam];
   if (small) { camera.position.set(P[0] * 0.45, P[1] * 0.5 + 0.6, P[2] * 0.45); controls.target.set(0, 0.5, -0.5); }
   else { camera.position.set(...P); controls.target.set(0, cam === 'runner' ? 2.0 : 1.8, cam === 'runner' ? 0 : 0); }
-  if (id === 'all') { camera.position.set(0, 9, 34); controls.target.set(0, 1.8, 0); }
+  if (id === 'all') { camera.position.set(0, 14, 58); controls.target.set(0, 1.8, 0); }
   controls.update();
   document.querySelectorAll('#cams button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cam === cam));
 }
 
-for (const id of [...TRAINS, 'consist:tarpan', 'consist:er', 'consist:passenger', 'consist:freight', 'all', 'props', 'items']) {
+for (const id of [...TRAINS, ...Object.keys(CONSISTS).map((k) => 'consist:' + k), 'all', 'props', 'items']) {
   const b = document.createElement('button'); b.textContent = id.replace('consist:', '⟶ '); b.dataset.id = id; b.onclick = () => show(id); $('models').append(b);
 }
 for (const cam of ['three', 'front', 'side', 'runner', 'top']) {
