@@ -4,7 +4,7 @@
 // Телепорт по трассе: r.d = …; r.clearAhead(…) — трасса построена целиком при reset(seed), спавн догоняет сам.
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, renameSync, readdirSync } from 'node:fs';
+import { mkdirSync, renameSync } from 'node:fs';
 
 const [url = 'http://localhost:5176/game/', out = 'docs/review/s5g/1'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
@@ -90,7 +90,7 @@ for (const [tag, vp, dsf] of [['390', { width: 390, height: 844 }, 2], ['1440', 
     // событие трассы: ближайшее впереди
     await page.evaluate(() => { const r = window.__zkGame.runner; const e = r.track.events.find((x) => x.d > r.d + 60); if (e) { r.ei = r.track.events.indexOf(e); window.zkTeleport(e.d - 2); } });
     await sleep(900); await shot(page, tag, 'event');
-    await page.evaluate(() => { window.zkTeleport(965); window.__zkGame.runner.clearAhead(80, false); }); // перед Харковом
+    await page.evaluate(async () => { const { ROUTE } = await import('/src/game/route.js'); window.zkTeleport(ROUTE[1].at - 35); window.__zkGame.runner.clearAhead(80, false); }); // перед першою станцією
     await sleep(2600); await shot(page, tag, 'station');
     await page.evaluate(() => window.__zkGame.runner.pause(true));
     await sleep(600); await shot(page, tag, 'pause');
@@ -143,7 +143,7 @@ for (const [tag, vp, dsf] of [['390', { width: 390, height: 844 }, 2], ['1440', 
 
 if (video) {
   // три разных забега: разные сиды и разные участки маршрута (депо, Харків, Київ і міст)
-  const runs = [['run1-depot', 77, 0], ['run2-kharkiv', 4242, 1010], ['run3-kyiv-bridge', 990011, 2190]];
+  const runs = [['run1-depot', 77, null], ['run2-kharkiv', 4242, 'Харків'], ['run3-kyiv-bridge', 990011, 'Київ']];
   const dir = `${out}/video`; mkdirSync(dir, { recursive: true });
   for (const [name, seed, at] of runs) {
     const tmp = `${dir}/_${name}`; mkdirSync(tmp, { recursive: true });
@@ -151,11 +151,12 @@ if (video) {
     await ready(page);
     await page.addScriptTag({ content: teleport });
     const t0 = Date.now();
-    await run(page, 16, seed, at);
+    const d = at && await page.evaluate(async (n) => (await import('/src/game/route.js')).ROUTE.find((s) => s.name === n).at - 10, at);
+    await run(page, 16, seed, d || 0);
     console.log(name, 'start offset', ((Date.now() - t0) / 1000 - 16).toFixed(1), 's of', (Date.now() - t0) / 1000);
-    await ctx.close();
-    const f = readdirSync(tmp).find((x) => x.endsWith('.webm'));
-    renameSync(`${tmp}/${f}`, `${dir}/${name}.raw.webm`);
+    const vpath = await page.video().path();
+    await ctx.close(); // файл дописується лише після закриття контексту
+    renameSync(vpath, `${dir}/${name}.raw.webm`);
   }
 }
 await browser.close();

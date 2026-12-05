@@ -60,7 +60,7 @@
 
 .popups { position: fixed; inset: 0; pointer-events: none; }
 .pop { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 2px; transform: translate(-50%, -100%); will-change: transform, opacity; }
-.pop b { font: 800 26px/1 var(--font-display); letter-spacing: -.02em; text-shadow: 0 2px 10px #000c; }
+.pop b { font: 800 26px/1 var(--font-display); letter-spacing: -.02em; white-space: nowrap; text-shadow: 0 2px 10px #000c; }
 .pop span { font: 600 12px/1 var(--font-text); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-100); text-shadow: 0 1px 6px #000; }
 .pop--good b { color: var(--signal-green); }
 .pop--bad b { color: var(--signal-red); }
@@ -150,7 +150,7 @@
 .combo b { font: 800 22px/1 var(--font-display); color: var(--shirt); letter-spacing: -.01em; }
 .combo span { font: 600 12px/1 var(--font-text); color: var(--ink-300); }
 .rival { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: #050914b3; border: 1px solid #222a45; }
-.rival .label { font-size: 10px; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rival .label { font-size: 10px; line-height: 1.2; max-width: 20ch; overflow-wrap: anywhere; } /* нік до 20 символів — переноситься, а не обрізається */
 .rival b { font: 800 16px/1 var(--font-display); color: var(--ink-100); }
 .rival[data-done] { border-color: #35e08b88; }
 .rival[data-done] b { color: var(--signal-green); }

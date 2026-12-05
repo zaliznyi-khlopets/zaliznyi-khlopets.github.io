@@ -89,3 +89,29 @@ test('маршрут з Полтавою (контракт S5-W): траси п�
     }
   } finally { ROUTE.splice(0, ROUTE.length, ...saved); }
 });
+
+test('контракт S5-W: составы з consists.RAKES, траси прохідні', async () => {
+  const { adoptRakes } = await import('../src/game/patterns.js');
+  const F = (name) => ({ name, flip: true });
+  // форма як у consists.js S5-W (docs/GAME.md, «Контракт мира»)
+  const W = {
+    coaches: { list: ['kupe', 'kupe', 'plats'], roof: true }, plats: { list: ['plats', 'plats', 'kupe'], roof: true },
+    boxes: { list: ['boxcar', 'boxcar', 'hopper'], roof: true }, hoppers: { list: ['hopper', 'hopper', 'hopper'], roof: true },
+    mixedRoof: { list: ['kupe', 'boxcar', 'hopper'], roof: true }, tarpan: { list: ['tarpan_head', 'tarpan_car', F('tarpan_head')], roof: false },
+    er: { list: ['er9_head', 'er9_car', 'er9_car', F('er9_head')], roof: false }, erShort: { list: ['er9_head', F('er9_head')], roof: false },
+    intercity: { list: ['hrcs2_head', 'hrcs2_car', F('hrcs2_head')], roof: false }, passenger: { list: ['chs4', 'kupe', 'kupe', 'plats'], roof: false },
+    freight: { list: ['te116', F('te116'), 'tank', 'hopper', 'boxcar'], roof: false }, shunter: { list: ['chme3', 'tank', 'tank'], roof: false },
+    coal: { list: ['gondola', 'gondola', 'gondola'], roof: false }, locoPair: { list: ['vl80', F('vl80')], roof: false },
+    flats: { list: ['flatcar', 'flatcar'], roof: false, deck: 1.62 },
+  };
+  const rakes = adoptRakes(W);
+  const lens = { kupe: 24, plats: 24, boxcar: 14, hopper: 13, tarpan_head: 16, tarpan_car: 15, er9_head: 14.5, er9_car: 14, hrcs2_head: 18, hrcs2_car: 17, chs4: 17, te116: 18, tank: 11, chme3: 13, gondola: 13, vl80: 16, flatcar: 12 };
+  const names = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    const T = buildTrack(seed * 101, { lens, rakes });
+    assert.equal(deadCell(T), -1, `сид ${seed * 101}`);
+    for (const o of T.obstacles) if (o.kind === 'train') for (const c of o.cars) names.add(typeof c === 'string' ? c : c.name);
+  }
+  for (const n of ['kupe', 'er9_head', 'hrcs2_head', 'te116', 'chme3', 'gondola']) assert.ok(names.has(n), n);
+  assert.ok(!names.has('coach') && !names.has('elektrychka_head'), 'старі вагони не лізуть, коли є контракт');
+});

@@ -57,7 +57,25 @@ export const RAKES = {
   flats: { cars: ['flatcar', 'flatcar'], deck: true },
 };
 const carName = (c) => (typeof c === 'string' ? c : c.name);
-export const rakeLength = (rake, lens = CAR_LEN) => RAKES[rake].cars.reduce((s, c) => s + lens[carName(c)], 0) + CAR_GAP * (RAKES[rake].cars.length - 1);
+export const carsLength = (cars, lens = CAR_LEN) => cars.reduce((s, c) => s + (lens[carName(c)] ?? 14), 0) + CAR_GAP * (cars.length - 1);
+export const rakeLength = (rake, lens = CAR_LEN) => carsLength(RAKES[rake].cars, lens);
+
+/**
+ * Контракт S5-W (docs/GAME.md, «Контракт мира»): consists.RAKES { list, roof, deck } → наші ключі блоків.
+ * Кожен ключ отримує варіанти тієї ж ролі (різні серії УЗ); генератор бере один із них.
+ */
+export function adoptRakes(W) {
+  if (!W) return null;
+  const v = (...ks) => ks.filter((k) => W[k]).map((k) => ({ cars: W[k].list, roof: !!W[k].roof, deck: !!W[k].deck }));
+  const t = {
+    coaches: v('coaches'), coaches2: v('plats'), boxes: v('boxes'), boxes2: v('hoppers'), mixedRoof: v('mixedRoof'),
+    tarpan: v('tarpan'), er: v('er', 'intercity', 'ej675'), erShort: v('erShort'), passenger: v('passenger', 'passengerChs2', 'passengerChs8'),
+    freight: v('freight', 'freightVl80'), shunter: v('shunter'), tanks: v('coal'), locoPair: v('locoPair'), flats: v('flats'),
+    loco: [{ cars: ['chme3'] }],
+  };
+  for (const k of Object.keys(RAKES)) if (!t[k]?.length) t[k] = [RAKES[k]]; // чого нема в контракті — старий состав
+  return t;
+}
 
 export const GOOD = ['water', 'broccoli', 'dumbbell'];
 export const JUNK = ['soda', 'hotdog', 'burger', 'shawarma'];
@@ -184,7 +202,9 @@ class Grid {
 class Conflict extends Error {}
 
 class Builder {
-  constructor(track, r, lens) { this.T = track; this.r = r; this.lens = lens; this.grid = track.grid; this.ext = 0; }
+  constructor(track, r, lens, rakes) { this.T = track; this.r = r; this.lens = lens; this.rakes = rakes; this.grid = track.grid; this.ext = 0; }
+  /** Варіант состава: без контракту S5-W — один (і жодного зайвого виклику ГПВЧ, траси «Рейсу дня» не зсуваються). */
+  rake(key) { const vs = this.rakes?.[key]; return !vs ? RAKES[key] : vs.length > 1 ? this.r.pick(vs) : vs[0]; }
   touch(b) { this.ext = Math.max(this.ext, b); }
   /** Колія вільна на землі й не зарезервована рухомим составом. */
   free(l, a, b) {
@@ -203,19 +223,19 @@ class Builder {
 
   /** Стоїть состав. → довжина. */
   train(rake, lane, d) {
-    const R = RAKES[rake], len = rakeLength(rake, this.lens);
+    const R = this.rake(rake), len = carsLength(R.cars, this.lens);
     this.need(lane, d - 1.5, d + len + 1.5);
     const top = R.deck ? PHYS.DECK : PHYS.ROOF;
     this.grid.paint(lane, d, d + len, R.deck ? DECK : WALL);
     if (R.roof) this.grid.fill(OFF.roof, lane, d + 0.5, d + len - 0.5, 1);
-    this.push({ kind: 'train', rake, lane, d, len, top, runnable: !!(R.roof || R.deck), s: 0 });
+    this.push({ kind: 'train', rake, cars: R.cars, lane, d, len, top, runnable: !!(R.roof || R.deck), s: 0 });
     this.touch(d + len);
     return len;
   }
 
   /** Рухомий состав: s < 0 — назустріч, 0 < s < 1 — попутний повільніший; m — де зустрінеться з гравцем. */
   mover(rake, lane, m, s) {
-    const len = rakeLength(rake, this.lens);
+    const R = this.rake(rake), len = carsLength(R.cars, this.lens);
     const pass = len / (1 - s);
     // скільки колії він «замітає» за видимий час: туди нічого не ставимо
     const dSpawn = m - 200 / (1 - s), fSpawn = m + (dSpawn - m) * s;
@@ -223,7 +243,7 @@ class Builder {
     this.need(lane, a, b);
     this.grid.fill(OFF.res, lane, a, b, 1);
     this.grid.paint(lane, m, m + pass, WALL);
-    this.push({ kind: 'train', rake, lane, d: m, len, top: PHYS.ROOF, runnable: false, s });
+    this.push({ kind: 'train', rake, cars: R.cars, lane, d: m, len, top: PHYS.ROOF, runnable: false, s });
     this.touch(Math.max(b, m + pass));
     return pass;
   }
@@ -570,11 +590,11 @@ export class Track {
  * Будує трасу на весь маршрут. lens — довжини вагонів з park.glb (за замовчуванням — таблиця вище).
  * → { obstacles[], items[], events[], log[], grid } — усе відсортоване за d.
  */
-export function buildTrack(seed, { lens = CAR_LEN } = {}) {
+export function buildTrack(seed, { lens = CAR_LEN, rakes = null } = {}) {
   const r = rng(seed);
   const T = new Track();
   const grid = T.grid;
-  const b = new Builder(T, r, lens);
+  const b = new Builder(T, r, lens, rakes);
   grid.solve(0, 80);
   const used = {}; let last = '', last2 = '', lastPower = -400, hardRun = 0;
   let d = 70;

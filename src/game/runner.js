@@ -7,10 +7,10 @@ import {
   Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture,
 } from 'three';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
-import { layout } from './consists.js';
+import * as consists from './consists.js';
 import { sfx, vibrate } from './audio.js';
 import { Fxaa } from './post.js';
-import { PHYS, speedAt, heavyK, buildTrack, RAKES, CAR_LEN } from './patterns.js';
+import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes } from './patterns.js';
 import { makeProps } from './props.js';
 
 export { speedAt };
@@ -40,7 +40,7 @@ export const ITEMS = {
   heart: { model: 'item_heart', power: 'heart', label: 'Друге дихання', prop: true },
 };
 
-const TRAIN_MODELS = ['tarpan_head', 'tarpan_car', 'elektrychka_head', 'elektrychka_car', 'loco_electric', 'loco_diesel', 'coach', 'boxcar', 'tank', 'flatcar'];
+const OLD_MODELS = ['tarpan_head', 'tarpan_car', 'elektrychka_head', 'elektrychka_car', 'loco_electric', 'loco_diesel', 'coach', 'boxcar', 'tank', 'flatcar'];
 const SMALL = { signal: 'signal_dwarf', beam: 'catenary_low', buffer: 'buffer_stop', cart: 'cart' };
 
 export class Runner {
@@ -63,12 +63,17 @@ export class Runner {
     this.wireMat = this.world.wires?.material || null;
     if (this.wireMat) this.wireMat.transparent = true;
     this.props = makeProps(park);
-    this.lens = Object.fromEntries(Object.keys(CAR_LEN).map((k) => [k, park.models[k]?.extras.length ?? CAR_LEN[k]]));
+    // составы: з контракту S5-W (consists.RAKES/TRAIN_MODELS/POOL_CAP), а до нього — старий парк S4
+    this.rakes = adoptRakes(consists.RAKES);
+    const models = consists.TRAIN_MODELS || OLD_MODELS;
+    const cap = consists.POOL_CAP
+      ? Object.fromEntries(models.map((n) => [n, Math.ceil(consists.POOL_CAP[n] * 1.5)])) // наш обрій 200 м, а не 170
+      : { coach: 24, boxcar: 22, tank: 18, flatcar: 14, loco_diesel: 12, loco_electric: 10, elektrychka_head: 12, elektrychka_car: 12, tarpan_head: 8, tarpan_car: 8 };
+    this.lens = Object.fromEntries([...new Set([...models, ...Object.keys(CAR_LEN)])].map((k) => [k, park.models[k]?.extras?.length ?? CAR_LEN[k] ?? 14]));
 
     // пули
     this.pools = {};
-    const cap = { coach: 24, boxcar: 22, tank: 18, flatcar: 14, loco_diesel: 12, loco_electric: 10, elektrychka_head: 12, elektrychka_car: 12, tarpan_head: 8, tarpan_car: 8 };
-    for (const n of TRAIN_MODELS) this.addPool(n, park.instanced(n, cap[n]));
+    for (const n of models) if (park.models[n] || !consists.TRAIN_MODELS) this.addPool(n, park.instanced(n, cap[n]));
     for (const [n, c] of [['ramp', 6], ['signal_dwarf', 14], ['catenary_low', 10]]) this.addPool(n, park.instanced(n, c));
     for (const [n, c] of [['barrier_post', 12], ['barrier_arm', 12], ['cart', 6], ['buffer_stop', 8], ['tunnel_portal', 2], ['tunnel_tube', 24], ['bridge_truss', 30]]) this.addPool(n, this.props.instanced(n, c));
     this.itemPools = {};
@@ -95,7 +100,7 @@ export class Runner {
     this.scene.add(this.kirill.object, this.kirill.shadow, this.coach.object, this.coach.shadow);
 
     this.boostTrain = new Group();
-    const bl = layout(park, ['tarpan_head', 'tarpan_car']);
+    const bl = consists.layout(park, ['tarpan_head', 'tarpan_car']);
     for (const c of bl.cars) { const m = park.mesh(c.name); m.position.z = c.z; this.boostTrain.add(m); }
     this.boostTrain.rotation.y = Math.PI; this.boostTrain.visible = false;
     this.scene.add(this.boostTrain);
@@ -135,7 +140,7 @@ export class Runner {
     for (const o of this.obstacles) this.freeObstacle(o);
     for (const p of this.pickups) this.freePickup(p);
     this.obstacles.length = 0; this.pickups.length = 0;
-    this.track = buildTrack(seed, { lens: this.lens });
+    this.track = buildTrack(seed, { lens: this.lens, rakes: this.rakes });
     // коли кожна перешкода з'являється на сцені: рухомі — раніше (їдуть назустріч з-за обрію)
     for (const o of this.track.obstacles) o.appear = o.s ? o.d - (AHEAD - 10) / (1 - o.s) : o.d - AHEAD;
     this.spawnOrder = [...this.track.obstacles].sort((a, b) => a.appear - b.appear);
@@ -306,9 +311,9 @@ export class Runner {
     const a = { o, kind: o.kind, lane: o.lane, m: o.d, s: o.s, len: o.len, top: o.top, runnable: o.runnable, dNear: o.d, dFar: o.d + o.len,
       slots: [], hit: false, flee: false, fleeT: 0, solid: true, decal: null, to: o.to, crossed: false };
     if (o.kind === 'train') {
-      const L = layout(this.park, RAKES[o.rake].cars);
+      const L = consists.layout(this.park, o.cars);
       for (const c of L.cars) {
-        const idx = this.pools[c.name].take();
+        const idx = this.pools[c.name]?.take() ?? null;
         if (idx === null) { console.warn('пул вичерпано', c.name); continue; } // колізія лишається: краще без кількох вагонів, ніж невидима стіна
         a.slots.push({ name: c.name, idx, dz: -c.z, flip: c.flip });
       }
