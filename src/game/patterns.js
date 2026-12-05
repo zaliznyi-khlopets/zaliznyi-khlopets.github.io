@@ -142,6 +142,7 @@ class Grid {
   jump(l, i, v, short, from, to) {
     const V = PHYS.JUMP_V * K_MIN;
     const base = this.g(l, i) === DECK ? PHYS.DECK : 0;
+    if (base && this.ceil(i)) return; // з платформи в тунелі не стрибаємо — стеля
     for (let k = 1; k < 40; k++) {
       const h = base + arcH(k / v, V, short);
       const c = this.g(l, i + k);

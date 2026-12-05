@@ -7,9 +7,9 @@
   function danger(r, lane, from, horizon) {
     let best = null;
     for (const o of r.obstacles) {
-      if (o.lane !== lane || o.hit) continue;
+      if (o.lane !== lane || o.hit || o.flee || o.solid === false) continue;
       if (o.dFar < from - 0.5) continue;
-      const closing = r.speed + (o.speed || 0);
+      const closing = r.speed * (1 - (o.s || 0));
       const t = (o.dNear - from) / closing;
       if (t > horizon) continue;
       if (!best || o.dNear < best.o.dNear) best = { o, t };
@@ -29,17 +29,22 @@
     if (r.state !== 'run' || r.paused) return;
     cooldown -= 1 / 60;
     const p = r.p, d = r.d;
+    // на даху, а попереду тунель — злазимо вбік
+    if (p.y > 3 && cooldown <= 0 && r.obstacles.some((o) => o.kind === 'tunnel' && o.dNear > d && o.dNear - d < r.speed * 1.6)) {
+      const l = [p.lane - 1, p.lane + 1].find((x) => x >= 0 && x <= 2 && !r.blocked(x));
+      if (l !== undefined) { r.action(l < p.lane ? 'left' : 'right'); cooldown = 0.25; return; }
+    }
     const here = danger(r, p.lane, d, 1.6);
     if (here && !passable(r, here.o)) {
       const o = here.o, dist = o.dNear - d;
-      if (o.kind === 'signal') { if (dist < r.speed * 0.32 + 1.2 && p.ground) r.action('jump'); return; }
-      if (o.kind === 'catenary') { if (dist < r.speed * 0.2 + 1.5 && p.slideT <= 0) r.action('slide'); return; }
+      if (o.kind === 'signal' || o.kind === 'barrier' || o.kind === 'cart') { if (here.t < 0.3 && p.ground) { r.action('jump'); r.action('jumpUp'); } return; }
+      if (o.kind === 'beam' || o.kind === 'catenary') { if (here.t < 0.22 && p.slideT <= 0.1) r.action('slide'); return; }
       if (o.kind === 'train' && o.runnable && o.top < 2) { if (dist < r.speed * 0.3 + 1 && p.ground) r.action('jump'); return; } // платформы
       if (cooldown > 0) return;
       // куда уйти: соседняя колея, где опасность дальше всего и нет препятствия сбоку прямо сейчас
       const opts = [p.lane - 1, p.lane + 1].filter((l) => l >= 0 && l <= 2 && !r.blocked(l))
         .map((l) => ({ l, dd: danger(r, l, d, 2.2) }))
-        .map(({ l, dd }) => ({ l, score: !dd || passable(r, dd.o) || dd.o.kind === 'signal' || dd.o.kind === 'catenary' ? 99 : dd.t }));
+        .map(({ l, dd }) => ({ l, score: !dd || passable(r, dd.o) || ['signal', 'barrier', 'cart', 'beam'].includes(dd.o.kind) ? 99 : dd.t }));
       opts.sort((a, b) => b.score - a.score);
       if (opts[0] && opts[0].score > here.t) { r.action(opts[0].l < p.lane ? 'left' : 'right'); cooldown = 0.18; }
       else if (opts.length === 0 && p.lane !== 1) { /* зажат — ждём */ }
