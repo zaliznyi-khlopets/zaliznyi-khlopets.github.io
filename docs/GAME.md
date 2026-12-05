@@ -34,8 +34,8 @@
 
 ## Трасса и генератор
 - Колеи `x = −3,3 / 0 / 3,3` (`LANE`), Кирилл бежит в −Z, `runner.d` — пройденные метры.
-- Станции — `ROUTE` в `src/game/route.js` (единственное место): Лозова 0 м, Харків 1000, Київ 2200, Нове життя 3400.
-  На каждой — перрон, таблички, свой свет: ночь → бирюза → предрассвет → рассвет (`applyPalette`).
+- Станции — `ROUTE` в `src/game/route.js` (единственное место): Лозова 0 м, Харків 750, Полтава 1500, Київ 2200, Нове життя 3400.
+  На каждой — перрон, таблички, свой свет: ночь → бирюзовая ночь → фиолетовый предрассвет → золотой рассвет → утро. Устройство мира — `docs/WORLD.md`.
 - Скорость `speedAt(d) = 10,5 + 10,5·(1 − e^(−d/1500))` м/с: плавно от 10,5 до ~19 к финишу.
 - «Рейс дня»: сид `ГГГГММДД` (Киев) из `get_state` или локально. Один сид — одна трасса у всех.
 - Паттерны: одиночный поезд, двойной, крыши с рампой, карликовый светофор (прыжок), «мережа на ремонті» (подкат),
@@ -83,6 +83,32 @@ hooks.result.push((result) => { /* result.reason: 'crash' | 'coach' | 'finish' *
   их шейдеры лучше прогреть заранее (`renderer.compileAsync(obj, camera, scene)`), иначе первый кадр подвиснет.
 - Луч и тень тренера (`runner.beam`, `runner.longShadow`) видны только в забеге — в катсцене их не будет.
 - Для автотестов и консоли — `window.__zkGame.runner`, `window.__zkGame.hooks`.
+
+## Контракт мира (S5-W ↔ S5-G)
+Мир (`world.js`, `kit.js`, `consists.js`, `post.js`, `route.js`, `public/models/**`) ведёт S5-W, раннер — S5-G. Что можно читать и вызывать:
+
+| Что | Где | Гарантия |
+|---|---|---|
+| `ROUTE` `{ name, at, gen }`, `FINISH_AT` | `route.js` | поля и `FINISH_AT = 3400` не меняются; станций 5 |
+| `World(scene, park, { reduced })` | `world.js` | конструктор сам подгружает `models/world/common.glb` тем же материалом, что парк (шейдеры не добавляются) |
+| `world.update(dt, z, camera)` | `world.js` | `z = −d`; внутри: стриминг коридора чанками по 40 м, ленивые GLB городов, свет города за 220 м до перрона. Телепорт `d` (≥ 60 м) — коридор и свет перестраиваются сами |
+| `world.goTo(idx, instant)`, `world.station(idx, park)`, `world.stationIdx` | `world.js` | как в S4; `goTo` без `instant` после авто-света — пустой вызов |
+| `LANE`, `LANES`, `STATIONS`, `GLOW`, `signTexture` | `world.js` | без изменений |
+| `loadKit(url, { materials })`, `kit.mesh(name)`, `kit.instanced(name, n)` | `kit.js` | пустой пул (`used = 0`) скрыт и не рисуется |
+| `CONSISTS`, `layout`, `buildConsist`, `GAP` | `consists.js` | старые ключи `tarpan / er / passenger / freight` на старых именах узлов |
+| `TRAIN_MODELS`, `POOL_CAP` | `consists.js` | узлы, которым раннер держит пулы, и их размер |
+| `RAKES` `{ list, roof, deck }`, `RAKE_ROLES` | `consists.js` | составы-препятствия в формате `RAKES` из `runner.js` S4; `roof: true` — все вагоны с ровной крышей 3,57 |
+
+**Узлы `park.glb`.** Старые имена (`tarpan_head/car`, `elektrychka_head/car`, `loco_electric`, `loco_diesel`, `coach`, `boxcar`, `tank`,
+`flatcar`, `signal_dwarf`, `signal_mast`, `catenary_mast`, `catenary_low`, `ramp`, `lamp_post`) остаются — часть как алиасы новых моделей
+(`elektrychka_*` = ЕР9, `loco_electric` = ЧС4, `loco_diesel` = ЧМЕ3, `coach` = купе). Габариты и `extras.height` крыш прежние.
+Новые: `chs2`, `chs4`, `chs8`, `vl80`, `te116` (секции: `chs8`, `vl80`, `te116` — состав = секция + `{ name, flip: true }`), `chme3`,
+`er9_head/car`, `hrcs2_head/car`, `ej675_head/car` (двухэтажный, крыша 4,25), `kupe`, `plats`, `hopper`, `gondola` (верх 3,3 — не запрыгнуть).
+У каждого узла в `extras`: `kind` (`loco | emu | coach | freight`), `series`, `length`, `width`, `height`, `runnable`.
+
+**Переезд раннера на новый парк (S5-G).** Заменить в `runner.js` локальные `TRAIN_MODELS`, `cap` и `RAKES` на импорт из `consists.js`
+(`for (const n of TRAIN_MODELS) this.pools[n] = park.instanced(n, POOL_CAP[n])`), выбор составов в узорах — из `RAKE_ROLES`. Пока этого нет,
+S4-раннер ездит на старых именах, которые уже рисуются новыми моделями.
 
 ## Состояния
 Загрузка (поезд въезжает, реальный прогресс, при ошибке — «Ще раз»), старт, забег, пауза (сама при скрытии вкладки),
