@@ -28,6 +28,22 @@ export function kitMaterials() {
   return { paint, glow: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
 }
 
+/** Материалы символов городов: туман для них вдвое дальше и не глушит силуэт целиком — Держпром виден за 400 м, как в дымке. */
+export function distantMaterials() {
+  const m = kitMaterials();
+  for (const mat of [m.paint, m.glow]) {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (s, r) => {
+      prev.call(mat, s, r);
+      s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+	gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.72 * smoothstep(fogNear * 2.0, fogFar * 1.8, vFogDepth));
+#endif`);
+    };
+    mat.customProgramCacheKey = () => 'distant';
+  }
+  return m;
+}
+
 /** → { models: { [name]: { parts: [{ geometry, glow }], extras, box } }, mesh(name), instanced(name, n) } */
 export async function loadKit(url, { onProgress, materials = kitMaterials() } = {}) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, onProgress);

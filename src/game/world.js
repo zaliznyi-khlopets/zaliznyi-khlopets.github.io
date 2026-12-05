@@ -11,7 +11,7 @@ import {
   LineSegments, LineBasicMaterial,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PAINT_LIFT, RIM, loadKit } from './kit.js';
+import { PAINT_LIFT, RIM, loadKit, distantMaterials } from './kit.js';
 import { ROUTE, FINISH_AT } from './route.js';
 import { GRADE } from './post.js';
 
@@ -373,7 +373,7 @@ export class World {
     for (const lm of LANDMARKS) {
       const near = d > lm.d - LOAD_AHEAD && d < lm.d + 260;
       if (near && !this.cityKits[lm.file]) {
-        this.cityKits[lm.file] = loadKit(new URL(`/models/world/${lm.file}.glb`, location.href).href, { materials: this.park.materials })
+        this.cityKits[lm.file] = loadKit(new URL(`/models/world/${lm.file}.glb`, location.href).href, { materials: (this.lmMats ??= distantMaterials()) })
           .then((kit) => (this.cityKits[lm.file] = kit)).catch(() => (this.cityKits[lm.file] = null));
       }
       const kit = this.cityKits[lm.file];
