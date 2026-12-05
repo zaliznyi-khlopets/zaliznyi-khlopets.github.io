@@ -1,0 +1,5 @@
+before (preload без приоритета) #1 perf 53 a11y 94 bp 96 | FCP 2.9 s LCP 2.9 s TBT 13,160 ms CLS 0
+game #1 perf 57 a11y 94 bp 96 | FCP 2.1 s LCP 2.1 s TBT 10,930 ms CLS 0
+game #2 perf 54 a11y 93 bp 96 | FCP 3.2 s LCP 3.2 s TBT 3,000 ms CLS 0.013
+nopreload #1 perf 37 a11y 94 bp 96 | FCP 4.3 s LCP 4.3 s TBT 23,010 ms CLS 0
+nopreload #2 perf 61 a11y 94 bp 96 | FCP 1.4 s LCP 1.4 s TBT 9,250 ms CLS 0
