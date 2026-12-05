@@ -5,7 +5,8 @@
 
 | Ассет | Что взяли | Источник | Лицензия | Где в проекте |
 |---|---|---|---|---|
-| Quaternius — Universal Base Characters [Standard] | `Superhero_Male_FullBody.gltf` (тело, глаза, брови, скелет), `Hair_SimpleParted.gltf`, `T_Eye_Brown.png` | https://quaternius.itch.io/universal-base-characters (страница пака: https://quaternius.com/packs/universalbasecharacters.html) | CC0 1.0 | `public/models/kirill.glb` (переделано: форма, одежда, морф) |
+| Скан Кирилла (S3b) | меш и текстура из image-to-3D по T-позе, которую Олег сделал в Tripo Studio (картинка, не экспорт модели); лицо и волосы спереди — та же картинка, спроецированная в Blender | модель TRELLIS-image-large (Microsoft), запуск на бесплатном HF Space `trellis-community/TRELLIS` (ZeroGPU, аккаунт Олега), 05.12.2026: https://huggingface.co/microsoft/TRELLIS-image-large | MIT (код и веса) | `public/models/kirill.glb` |
+| Quaternius — Universal Base Characters [Standard] | `Superhero_Male_FullBody.gltf` (тело, глаза, брови, скелет), `Hair_SimpleParted.gltf`, `T_Eye_Brown.png` | https://quaternius.itch.io/universal-base-characters (страница пака: https://quaternius.com/packs/universalbasecharacters.html) | CC0 1.0 | скелет в `kirill.glb`; тренер `public/models/coach.glb` (прежний мультяшный Кирилл S3: форма, одежда, морф) |
 | Quaternius — Universal Animation Library [Standard] | клипы `Idle_Loop`, `Jog_Fwd_Loop`, `Sprint_Loop`, `Jump_Start`, `Jump_Land`, `Slide_*`, `Hit_Knockback`, `LayToIdle`, `Crouch_Fwd_Loop`, `Consume`, `Sitting_Idle_Loop`, `Hit_Chest` (версия без root motion) | https://quaternius.itch.io/universal-animation-library | CC0 1.0 | анимации в `kirill.glb` |
 | Quaternius — Universal Animation Library 2 [Standard] | импортируется вместе с UAL1 (общий скелет); часть клипов выше — из него | https://quaternius.itch.io/universal-animation-library-2 | CC0 1.0 | анимации в `kirill.glb` |
 | Fixel Display ExtraBold (MacPaw) | надпись «ЗАЛІЗНИЙ ХЛОПЕЦЬ» на футболке, растр в текстуре | `public/fonts/` (добавила S1), https://fixel.macpaw.com | SIL OFL 1.1 | `tools/blender/shirt_print.png` → текстура в `kirill.glb` |
@@ -13,10 +14,12 @@
 | Парк поездов и реквизит (S4) | «Тарпан», электричка, электровоз, тепловоз, вагоны, цистерна, платформа, светофоры, опоры, рампа, фонарь | свои, собраны скриптом `tools/blender/build_trains.py` из примитивов | наш | `public/models/trains/park.glb` |
 | Бонусы (S4) | вода, брокколи, гантеля, кроссовки, бургер, хот-дог, газировка, шаурма | свои, тот же скрипт | наш | `public/models/items.glb` |
 | Звуки игры (S4) | все звуки | синтез WebAudio в `src/game/audio.js`, файлов нет | наш | — |
-| Тренер в игре (S4) | клон скелета Кирилла с другой формой, кепкой и свистком | вымышленный персонаж, не реальный тренер шоу | наш (на основе CC0 выше) | `src/game/hero.js` |
+| Тренер в игре (S4, S3b) | прежняя модель S3 (Quaternius, обычное лицо), перекраска, кепка и свисток | вымышленный персонаж, не реальный тренер шоу | наш (на основе CC0 выше) | `public/models/coach.glb`, `src/game/hero.js` |
 
 Скачаны бесплатные версии [Standard] 03.12.2026 (zip из itch.io, «name your own price», цена 0).
 Файлы `License*.txt` внутри архивов подтверждают CC0. Логотипов СТБ, шоу и Укрзалізниці в ассетах нет.
 Поезда — по мотивам украинских силуэтов и ливрей (ЕКр1, ЕР9, ЧС, ЧМЕ3), без логотипов, номеров и бортовых надписей.
 Kenney Train Kit / Food Kit в итоге не понадобились — не используются.
 Референс внешности (`kirill-start-stb-card.webp`, фото СТБ) — только смотреть, в репо и в модель не попадает.
+T-поза из Tripo (`kirill-tripo-tpose.jpg`) лежит вне репо; она отправлялась во внешний сервис — HF Space TRELLIS
+(Hugging Face, Microsoft/сообщество) — для генерации меша. TRELLIS.2 без PRO-подписки не запускается (лимит GPU), взят TRELLIS v1.

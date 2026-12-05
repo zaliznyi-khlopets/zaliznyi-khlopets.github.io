@@ -895,4 +895,5 @@ def main():
     print("OK", OUT)
 
 
-main()
+if __name__ == "__main__":  # build_kirill_scan.py импортирует функции отсюда
+    main()
