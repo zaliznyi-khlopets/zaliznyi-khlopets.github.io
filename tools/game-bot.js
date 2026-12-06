@@ -7,21 +7,33 @@
   function danger(r, lane, from, horizon) {
     let best = null;
     for (const o of r.obstacles) {
-      if (o.lane !== lane || o.hit) continue;
+      if (o.lane !== lane || o.hit || o.flee || o.solid === false) continue;
       if (o.dFar < from - 0.5) continue;
-      const closing = r.speed + (o.speed || 0);
+      const closing = r.speed * (1 - (o.s || 0));
       const t = (o.dNear - from) / closing;
       if (t > horizon) continue;
       if (!best || o.dNear < best.o.dNear) best = { o, t };
     }
     return best;
   }
-  const passable = (r, o) => o.kind === 'ramp' || (o.kind === 'train' && o.runnable && (r.p.y >= o.top - 0.45 || hasRamp(r, o)));
   const hasRamp = (r, o) => r.obstacles.some((x) => x.kind === 'ramp' && x.lane === o.lane && Math.abs(x.dFar - o.dNear) < 1.5);
   function tick() {
     if (!on) return;
     requestAnimationFrame(tick);
     step();
+  }
+  // скільки метрів уперед колія лишається «живою» за сіткою прохідності генератора (patterns.js)
+  // з урахуванням рівня: із землі на дах — лише через рампу, з даху на землю — завжди
+  function laneScore(r, l) {
+    const g = r.track.grid, d0 = Math.floor(r.d), onRoof = r.p.y > 3;
+    let last = d0, roof = onRoof && g.reach('R', l, d0);
+    for (let i = d0; i < d0 + 150; i++) {
+      if (roof ? g.reach('R', l, i) : g.reach('G', l, i)) last = i;
+      else if (!roof && g.reach('R', l, i) && g.g(l, i - 1) === 5) { roof = true; last = i; }
+      else if (roof && g.reach('G', l, i)) { roof = false; last = i; }
+      else if (i - last > 16) break;
+    }
+    return last - d0;
   }
   function step() {
     const g = window.__zkGame; if (!g) return;
@@ -29,21 +41,21 @@
     if (r.state !== 'run' || r.paused) return;
     cooldown -= 1 / 60;
     const p = r.p, d = r.d;
+    // низькі перешкоди у своїй колії: стрибок або підкат
     const here = danger(r, p.lane, d, 1.6);
-    if (here && !passable(r, here.o)) {
-      const o = here.o, dist = o.dNear - d;
-      if (o.kind === 'signal') { if (dist < r.speed * 0.32 + 1.2 && p.ground) r.action('jump'); return; }
-      if (o.kind === 'catenary') { if (dist < r.speed * 0.2 + 1.5 && p.slideT <= 0) r.action('slide'); return; }
-      if (o.kind === 'train' && o.runnable && o.top < 2) { if (dist < r.speed * 0.3 + 1 && p.ground) r.action('jump'); return; } // платформы
-      if (cooldown > 0) return;
-      // куда уйти: соседняя колея, где опасность дальше всего и нет препятствия сбоку прямо сейчас
-      const opts = [p.lane - 1, p.lane + 1].filter((l) => l >= 0 && l <= 2 && !r.blocked(l))
-        .map((l) => ({ l, dd: danger(r, l, d, 2.2) }))
-        .map(({ l, dd }) => ({ l, score: !dd || passable(r, dd.o) || dd.o.kind === 'signal' || dd.o.kind === 'catenary' ? 99 : dd.t }));
-      opts.sort((a, b) => b.score - a.score);
-      if (opts[0] && opts[0].score > here.t) { r.action(opts[0].l < p.lane ? 'left' : 'right'); cooldown = 0.18; }
-      else if (opts.length === 0 && p.lane !== 1) { /* зажат — ждём */ }
-      else if (opts[0]) { r.action(opts[0].l < p.lane ? 'left' : 'right'); cooldown = 0.18; }
+    if (here) {
+      const o = here.o;
+      if (o.kind === 'signal' || o.kind === 'barrier' || o.kind === 'cart') { if (here.t < 0.3 && p.ground) { r.action('jump'); r.action('jumpUp'); } }
+      else if (o.kind === 'beam') { if (here.t < 0.22 && p.slideT <= 0.1) r.action('slide'); }
+      else if (o.kind === 'train' && o.runnable && o.top < 2 && !hasRamp(r, o)) { if ((o.dNear - d) < r.speed * 0.3 + 1 && p.ground && p.y < 1) r.action('jump'); }
+    }
+    if (cooldown > 0 || Math.abs(p.x - LANES[p.lane]) > 0.5) return;
+    const sc = [0, 1, 2].map((l) => laneScore(r, l));
+    let best = p.lane;
+    for (const l of [0, 1, 2]) if (sc[l] > sc[best] + 4 || (sc[l] === sc[best] && Math.abs(l - p.lane) < Math.abs(best - p.lane))) best = l;
+    if (best !== p.lane && sc[best] > sc[p.lane] + 4) {
+      const to = p.lane + Math.sign(best - p.lane);
+      if (!r.blocked(to)) { r.action(to < p.lane ? 'left' : 'right'); cooldown = 0.16; }
     }
   }
   window.zkBot = {
