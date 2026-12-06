@@ -1,9 +1,8 @@
 // Кирилл на перроне: GLB догружается после старта сцены (не влияет на первый экран), дышит клипом Idle,
 // полнота — морф heavy по последнему весу с табло (docs/CHARACTER.md).
-import { AnimationMixer, MathUtils, TextureLoader } from 'three';
+import { AnimationMixer, MathUtils } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { addThinFace } from './thinFace.js';
 
 export async function loadKirill(url, kg = 190) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
@@ -24,6 +23,5 @@ export async function loadKirill(url, kg = 190) {
     for (const m of meshes) m.morphTargetInfluences[m.morphTargetDictionary.heavy] = h;
   };
   root.userData.setWeight(kg);
-  new TextureLoader().loadAsync(url.replace(/\.glb$/, '-thin.webp')).then((t) => addThinFace(root, t)).catch(() => {});
   return root;
 }

@@ -17,29 +17,11 @@ import build_kirill as K  # noqa: E402
 
 opt = K.opt
 H = K.HEIGHT
-# худое лицо: фото Кирилла после проекта (kirill-thin-face.png) переносится в пиксели T-позы по глазам и рту,
-# дальше — та же проекция на голову, что и для основного лица. Точки размечены вручную по двум картинкам.
-THIN_MARKS = [(113.75, 117.5), (158.75, 117.5), (136.0, 155.0)]   # фото: левый глаз, правый глаз, рот (px)
-REF_MARKS = [(540.0, 118.3), (600.0, 117.3), (570.0, 166.0)]      # kirill-tripo-tpose.jpg: те же точки
-THIN_OVAL = (136.0, 133.0, 44.0, 47.0)                            # лицо на фото без волос и ушей: центр, полуоси
 
 
 def ssv(a, b, x):  # smoothstep для массивов
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
-
-
-def blur(img, r):
-    """Размытие картинки (H, W, C): три прохода окна 2r+1 по каждой оси ≈ гаусс."""
-    out = img.astype(float)
-    for ax in (0, 1):
-        for _ in range(3):
-            pad = [(0, 0)] * out.ndim; pad[ax] = (r + 1, r)
-            c = np.cumsum(np.pad(out, pad, mode='edge'), axis=ax)
-            hi = np.take(c, np.arange(2 * r + 1, c.shape[ax]), axis=ax)
-            lo = np.take(c, np.arange(0, c.shape[ax] - 2 * r - 1), axis=ax)
-            out = (hi - lo) / (2 * r + 1)
-    return out
 
 
 # ---------------------------------------------------------------- скан
@@ -158,7 +140,6 @@ def project_face(scan, B, ref_path, size):
     fg = N.new("ShaderNodeMapRange"); Lk(bw.outputs[0], fg.inputs[0])  # чёрный фон картинки не проецируем
     fg.inputs[1].default_value = 0.02; fg.inputs[2].default_value = 0.08
     k = N.new("ShaderNodeMath"); k.operation = 'MULTIPLY'; Lk(face.outputs[0], k.inputs[0]); Lk(zr.outputs[0], k.inputs[1])
-    kfz = k
     k2 = N.new("ShaderNodeMath"); k2.operation = 'MULTIPLY'; Lk(k.outputs[0], k2.inputs[0]); Lk(fg.outputs[0], k2.inputs[1])
     k = k2
     mix = N.new("ShaderNodeMix"); mix.data_type = 'RGBA'
@@ -198,23 +179,6 @@ def project_face(scan, B, ref_path, size):
         toon(bake, P, Nn, B, hair, skin)
         shirt_print(bake, P, Nn, B)
         bpy.data.images.remove(pos); bpy.data.images.remove(nrm)
-    if opt.get("thinref") and opt.get("thinout"):
-        # вторая текстура: то же лицо с фото после похудения (альфа — где лицо); смешивает шейдер по морфу heavy
-        ref.image = thin_face_image(opt["thinref"], px)
-        a = N.new("ShaderNodeMath"); a.operation = 'MULTIPLY'; Lk(kfz.outputs[0], a.inputs[0]); Lk(ref.outputs["Alpha"], a.inputs[1])
-        rgb_img = bpy.data.images.new("thin_rgb", size, size, alpha=False)
-        a_img = bpy.data.images.new("thin_a", size, size, alpha=False); a_img.colorspace_settings.name = 'Non-Color'
-        tgt.image = rgb_img; Lk(ref.outputs["Color"], em.inputs[0]); bpy.ops.object.bake(type='EMIT')
-        tgt.image = a_img; Lk(a.outputs[0], em.inputs[0]); bpy.ops.object.bake(type='EMIT')
-        tgt.image = bake
-        rgba = np.array(rgb_img.pixels[:]).reshape(-1, 4)
-        rgba[:, 3] = np.array(a_img.pixels[:]).reshape(-1, 4)[:, 0]
-        th = bpy.data.images.new("Kirill_thin", size, size, alpha=True)
-        th.pixels[:] = rgba.ravel()
-        th.scale(size // 2, size // 2)   # фото лица мельче текстуры: половины хватает
-        th.file_format = 'WEBP'
-        th.save(filepath=opt["thinout"], quality=85)
-        print(f"REPORT thin face: {(rgba[:, 3] > 0.5).sum()} texels, -> {opt['thinout']} {os.path.getsize(opt['thinout'])} B")
     # материал: та же PBR-сетка, цвет из запечённой текстуры на новой развёртке; матовый, без металла и карт скана
     Lk(bsdf_link, out.inputs["Surface"])
     bsdf = bsdf_link.node
@@ -228,39 +192,6 @@ def project_face(scan, B, ref_path, size):
     scan.data.uv_layers.remove(scan.data.uv_layers[old_uv])
     bake.pack()
     return bake
-
-
-def thin_face_image(path, ref_px):
-    """Фото после похудения -> в пиксели T-позы (аффинно по глазам и рту), цвет подогнан к лицу T-позы.
-    Альфа — овал лица на фото с мягким краем: волосы, уши и фон остаются от основной текстуры."""
-    src = bpy.data.images.load(path)
-    w, h = src.size
-    P = np.array(src.pixels[:]).reshape(h, w, 4)[::-1, :, :3]          # строка 0 — верх
-    Hh, W = ref_px.shape[:2]
-    A = np.linalg.solve(np.c_[np.array(REF_MARKS), np.ones(3)], np.array(THIN_MARKS))  # [c r 1] @ A -> пиксель фото
-    cc, rr = np.meshgrid(np.arange(W, dtype=float), np.arange(Hh, dtype=float))
-    qc = cc * A[0, 0] + rr * A[1, 0] + A[2, 0]
-    qr = cc * A[0, 1] + rr * A[1, 1] + A[2, 1]
-    ox, oy, ax, ay = THIN_OVAL
-    alpha = ssv(1.0, 0.55, ((qc - ox) / ax) ** 2 + ((qr - oy) / ay) ** 2)
-    c0 = np.clip(np.floor(qc).astype(int), 0, w - 2); r0 = np.clip(np.floor(qr).astype(int), 0, h - 2)
-    fc = np.clip(qc - c0, 0, 1)[..., None]; fr = np.clip(qr - r0, 0, 1)[..., None]
-    col = (P[r0, c0] * (1 - fc) + P[r0, c0 + 1] * fc) * (1 - fr) + (P[r0 + 1, c0] * (1 - fc) + P[r0 + 1, c0 + 1] * fc) * fr
-    # черты — с фото целиком, а тон кожи и крупный свет подгоняем к T-позе (отношение размытых картинок):
-    # иначе уличное фото ложится бледной маской с видимым краем
-    y0, y1 = int(max(0, np.nonzero(alpha.any(1))[0][0] - 40)), int(np.nonzero(alpha.any(1))[0][-1] + 40)
-    x0, x1 = int(max(0, np.nonzero(alpha.any(0))[0][0] - 40)), int(np.nonzero(alpha.any(0))[0][-1] + 40)
-    win = (slice(y0, y1), slice(x0, x1))
-    base = ref_px[..., :3][win]
-    col[win] = np.clip(col[win] * blur(base, 14) / np.maximum(blur(col[win], 14), 0.03), 0, 1)
-    m = alpha > 0.5
-    mu_s, mu_t = col[m].mean(0), ref_px[..., :3][m].mean(0)
-    out = np.zeros((Hh, W, 4))
-    out[..., :3] = col * (alpha > 0)[..., None]; out[..., 3] = alpha
-    img = bpy.data.images.new("thin_ref", W, Hh, alpha=True)
-    img.pixels[:] = out[::-1].ravel()
-    print(f"REPORT thin photo -> ref: {m.sum()} px, color shift {np.round(mu_t - mu_s, 3)}")
-    return img
 
 
 def toon(img, pos, nrm, B, hair_col, skin_col):
@@ -298,13 +229,18 @@ def toon(img, pos, nrm, B, hair_col, skin_col):
     # волосы: сверху и сзади цвет с картинки; спереди — спроецированная чёлка, переход плавный
     sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
     front = nrm[:, 1] < -0.25
+    # бока над ушами и затылок — тоже волосы: там у TRELLIS жёлто-белые пятна (это и был «шум» на голове)
+    side = np.abs(nrm[:, 0]) > 0.4   # и виски, повёрнутые вперёд
     w_hair = np.where(front, sm(top - 0.075, top - 0.035, zz),
-                      np.maximum(sm(top - 0.09, top - 0.06, zz), sm(top - 0.19, top - 0.16, zz) * (yy > head_y + 0.02)))
-    w_hair = w_hair * used
+                      np.maximum.reduce([sm(top - 0.09, top - 0.06, zz), sm(top - 0.19, top - 0.16, zz) * (yy > head_y + 0.02),
+                                         sm(top - 0.13, top - 0.10, zz) * side]))
+    w_hair = w_hair * used * (zz > B.neck_z)
     for name, m, col, lo, k in groups + [("hair", w_hair > 0.01, hair_col, 0.8, None)]:
         if not m.any(): continue
         ref = np.median(lum[m])
         shade = np.clip(lum[m] / ref, lo, 1.12) ** 0.6     # мягче, чем в скане: меньше «грязи»
+        if name == "hair":  # волосы без пятен скана: ровный тон, светлее сверху (свет), темнее к затылку и вискам
+            shade = 0.86 + 0.16 * np.clip(nrm[m, 2], 0, 1)
         kk = (w_hair[m] if k is None else np.full(m.sum(), k))[:, None]
         rgb[m] = rgb[m] * (1 - kk) + col[None, :] * shade[:, None] * kk
         print(f"REPORT toon {name}: {m.sum() / used.sum() * 100:.1f}% of used texels")
