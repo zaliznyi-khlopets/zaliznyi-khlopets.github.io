@@ -61,7 +61,7 @@ export function renderBoard(b) {
   onceVisible(tablo, run);
 
   $('[data-tablo-note]').textContent = s.onlyStart
-    ? 'Поки на табло лише старт. Перше зважування з’явиться тут після ефіру — заглядай у неділю ввечері.'
+    ? 'Поки на табло лише старт. Перше зважування з’явиться тут після ефіру — заглядай у неділю після ефіру.'
     : s.week > 0
       ? 'Цього тижня стрілка пішла вгору. Буває. Залізо гартують і так — наступна станція все одно попереду.'
       : '';
@@ -138,9 +138,9 @@ function renderChart(b, s) {
   const pts = s.list.map((w, i) => `${X(i)},${Y(w.kg)}`).join(' ');
   const area = `M${X(0)},${H - pb} L${pts.replaceAll(' ', ' L')} L${X(s.list.length - 1)},${H - pb} Z`;
   const dots = s.list.map((w, i) => `<circle cx="${X(i)}" cy="${Y(w.kg)}" r="${i === s.list.length - 1 ? 6 : 3.5}" fill="${i === s.list.length - 1 ? '#FFD23F' : '#AEB7D6'}"/>
-    <text x="${X(i)}" y="${H - 10}" text-anchor="middle" class="rail__label">${w.episode}</text>`).join('');
+    <text x="${X(i)}" y="${H - 10}" text-anchor="middle" class="rail__label">${w.episode || 'Старт'}</text>`).join('');
   el.innerHTML = `<p class="label chart__title">Вага по ефірах</p>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Графік ваги по ефірах: ${s.list.map((w) => `ефір ${w.episode} — ${fmtKg(w.kg)} кг`).join(', ')}">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Графік ваги по ефірах: ${s.list.map((w) => `${w.episode ? `ефір ${w.episode}` : 'старт'} — ${fmtKg(w.kg)} кг`).join(', ')}">
       <defs><linearGradient id="g-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD23F" stop-opacity=".22"/><stop offset="1" stop-color="#FFD23F" stop-opacity="0"/></linearGradient></defs>
       <line x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}" stroke="#1B2A57"/>
       <path d="${area}" fill="url(#g-area)"/>

@@ -78,7 +78,7 @@ addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board
 addEventListener('online', () => { if (!board) loadBoard(); else refreshBoard(); });
 
 // Перечитываем табло: бот публикует вес по расписанию, сайт узнаёт о нём только так (docs/DATA.md).
-// В ночь эфира (вс 19:00–23:59 по Киеву) — каждые 3 мин, иначе — каждые 15; и при возврате на вкладку.
+// В ночь эфира (вс 19:00 – пн 01:59 по Киеву) — каждые 3 мин, иначе — каждые 15; и при возврате на вкладку.
 async function refreshBoard() {
   if (!board || document.hidden) return;
   try {
@@ -90,7 +90,7 @@ async function refreshBoard() {
   } catch { /* остаётся последнее табло */ }
 }
 const kyiv = () => new Date(now() + 2 * 3600e3); // shortcut: зима UTC+2, как в board.js
-const isAirNight = () => kyiv().getUTCDay() === 0 && kyiv().getUTCHours() >= 19;
+const isAirNight = () => { const k = kyiv(), h = k.getUTCHours(); return (k.getUTCDay() === 0 && h >= 19) || (k.getUTCDay() === 1 && h < 2); };
 (function loop() { setTimeout(() => { refreshBoard(); loop(); }, isAirNight() ? 3 * 60e3 : 15 * 60e3); })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard(); });
 

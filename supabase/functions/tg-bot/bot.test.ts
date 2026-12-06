@@ -94,7 +94,7 @@ test("вага: превью с кнопками, потом сохранени�
   assert.match(m.body.text, /Було: 172\.0 кг \(ефір 9\), −3\.6 кг/);
   const kb = m.body.reply_markup.inline_keyboard[0];
   assert.equal(kb[0].callback_data, "w:168.4:10:now");
-  assert.match(kb[1].text, /нд 21:30 \(06\.12\)/);
+  assert.match(kb[1].text, /нд 23:59 \(06\.12\)/);
   // ничего не сохранено, пока не нажата кнопка
   assert.equal(t.db.weights.has(10), false);
   await t.press(OWNER, kb[0].callback_data);
@@ -105,11 +105,11 @@ test("вага: превью с кнопками, потом сохранени�
   assert.match(t.last().body.text, /збережено.*зараз/);
 });
 
-test("вага: кнопка «нд 21:30» сохраняет будущее время публикации", async () => {
+test("вага: кнопка «нд 23:59» сохраняет будущее время публикации", async () => {
   const t = setup();
   await t.say(OWNER, "168.4 ефір 10");
   await t.press(OWNER, t.last().body.reply_markup.inline_keyboard[0][1].callback_data);
-  assert.equal(t.db.weights.get(10)!.publish_at, "2026-12-06T19:30:00.000Z"); // нд 21:30 Киев
+  assert.equal(t.db.weights.get(10)!.publish_at, "2026-12-06T21:59:00.000Z"); // нд 23:59 Киев
 });
 
 test("вага: время в тексте — одна кнопка подтверждения; отмена ничего не пишет", async () => {
@@ -148,17 +148,17 @@ test("фінал: дата сохраняется сразу, зима = UTC+2",
   assert.match(t.last().body.text, /в минулому/);
 });
 
-test("фінал: підсумок через превью и кнопки; после даты эфира — «21:30 дня эфира»", async () => {
+test("фінал: підсумок через превью и кнопки; после даты эфира — «23:59 дня эфира»", async () => {
   const t = setup();
   await t.say(OWNER, "фінал 27.12 19:00");
   await t.say(OWNER, "фінал 104.6");
   const kb = t.last().body.reply_markup.inline_keyboard[0];
   assert.equal(kb[0].callback_data, "f:104.6:now");
-  assert.match(kb[1].text, /нд 27\.12 21:30/);
+  assert.match(kb[1].text, /нд 27\.12 23:59/);
   assert.equal(t.db.finale.result_kg, null); // до нажатия не пишем
   await t.press(OWNER, kb[1].callback_data);
   assert.equal(t.db.finale.result_kg, 104.6);
-  assert.equal(t.db.finale.result_publish_at, "2026-12-27T19:30:00.000Z");
+  assert.equal(t.db.finale.result_publish_at, "2026-12-27T21:59:00.000Z");
   assert.match(t.last().body.text, /Прогнози закрито/);
 });
 
