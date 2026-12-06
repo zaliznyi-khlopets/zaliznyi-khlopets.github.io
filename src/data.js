@@ -10,7 +10,7 @@
 //   getFinale()         → { resultPublished, resultKg, total, top: [{ pos, nick, kg, diff }], me }
 //   getRecords(period)  → [{ nick, kg, distanceM }]
 //   checkNick(nick)     → { nick } | { error }
-//   logEvent(type, extra)  — «выстрелил и забыл»
+//   (аналитика — отдельный модуль src/analytics.js: track(name, props))
 import { config } from './config.js';
 
 export class DataError extends Error {
@@ -22,6 +22,7 @@ const URL_ = import.meta.env.VITE_SUPABASE_URL || 'https://ivdikiopsyhcqkggezid.
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_Vxo7SeXbTpAVy8qcKJgNgA_8P-uo9xP';
 const mockMode = new URLSearchParams(location.search).get('mock');
 export const mode = mockMode || 'live';
+export const supa = { url: URL_, key: KEY }; // для analytics.js (batch + keepalive без supabase-js)
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -126,22 +127,6 @@ const live = {
   },
   checkNick: (nick) => rpc('check_nick', { p_nick: nick }).catch((e) => ({ error: e.code })),
 };
-
-// ---------- Аналитика: visit с utm из ссылки в био ----------
-export function logEvent(type, extra = {}) {
-  if (mode !== 'live' || import.meta.env.DEV || location.hostname === 'localhost') return; // тесты не пачкают /stats
-  const q = new URLSearchParams(location.search);
-  let ref = '';
-  try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch { /* пусто */ }
-  const cut = (v) => (v ? String(v).toLowerCase().slice(0, 64) : null);
-  rpc('log_event', {
-    p_type: type,
-    p_source: cut(extra.source ?? q.get('utm_source') ?? (ref && ref !== location.hostname ? ref : null)),
-    p_medium: cut(extra.medium ?? q.get('utm_medium')),
-    p_campaign: cut(extra.campaign ?? q.get('utm_campaign')),
-    p_device_id: deviceId(),
-  }).catch(() => {});
-}
 
 // ---------- Моки (только для ревью состояний) ----------
 const FAKE = [190, 183.2, 179.6, 176.1, 173.8, 171.0, 169.4, 166.7, 164.9]; // вигадані, лише для ?mock

@@ -1,5 +1,6 @@
 // Прогноз финального веса: ползунок-рейка, ник, «закомпостувати», гистограмма народного прогноза.
-import { api, myForecast, DataError, mode, logEvent } from './data.js';
+import { api, myForecast, DataError, mode } from './data.js';
+import { track } from './analytics.js';
 import { setFlaps, fmtKg } from './flap.js';
 import { sound, vibrate } from './sound.js';
 import { plural, errorNotice } from './board.js';
@@ -82,7 +83,7 @@ export function initForecast({ board }) {
     try {
       const res = await api.submitForecast({ kg, nick: n });
       myForecast.set({ kg: res.kg, nick: res.nick || '', at: new Date().toISOString() });
-      logEvent('forecast_submit');
+      track('forecast_submit');
       sound.chime(); vibrate([10, 40, 10]);
       showDone(true);
       refreshCrowd();

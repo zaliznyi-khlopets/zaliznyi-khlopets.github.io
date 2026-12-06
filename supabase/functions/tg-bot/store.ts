@@ -52,6 +52,9 @@ export function makeStore(url: string, serviceKey: string): Store & { cronKey():
     async stats() {
       return must(await db.rpc("bot_stats")) as never;
     },
+    async analytics() {
+      return must(await db.rpc("bot_analytics")) as never;
+    },
     async ownerChats() {
       return must(await db.from("bot_chats").select("chat_id").eq("role", "owner")).map((r: { chat_id: number }) => r.chat_id);
     },

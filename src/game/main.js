@@ -1,7 +1,7 @@
 // Гра «Залізний хлопець»: екрани, HUD, завантаження, рекорди, досягнення, карточка для сторіс. Тяжёлое (three.js, модели) грузится лениво за экраном прибытия поезда.
 import { setFlaps, fmtKg } from '../flap.js';
 import { icons } from '../icons.js';
-import { logEvent } from '../data.js';
+import { track, trackPageOpen } from '../analytics.js';
 import { sfx } from './audio.js';
 import { daySeed, dayLeader, submitRecord, flushQueue, nick, bestToday, saveBest, NICK_ERRORS } from './net.js';
 import { localSeed } from './rng.js';
@@ -54,6 +54,7 @@ addEventListener('online', () => { paintOnline(); flushQueue(); });
 addEventListener('offline', paintOnline);
 paintOnline();
 flushQueue();
+trackPageOpen('game');
 
 // ---------------------------------------------------------------- нет WebGL
 function hasWebGL() {
@@ -66,7 +67,7 @@ if (!hasWebGL()) {
   const words = ['ЗАТРИМКА', 'НЕ ЇДЕ', 'ЧЕКАЄМО'];
   let i = 0; setFlaps(st, words[0], { animate: false });
   if (!reduced) setInterval(() => { if (!document.hidden) setFlaps(st, words[++i % words.length]); }, 3200);
-  logEvent('game_nogl');
+  track('game_nogl');
 } else boot();
 
 // ---------------------------------------------------------------- загрузка
@@ -381,7 +382,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     if (rival) { $('rival').hidden = false; $('rivalName').textContent = rival.nick ? `Рекорд ${rival.nick}` : 'Рекорд друга'; $('rivalKg').textContent = `−${fmtKg(rival.kg)}`; }
     runner.start(quick);
     firstRun = false;
-    logEvent('game_start');
+    track('game_start', { m: mode });
   }
   $('go').addEventListener('pointerdown', () => sfx.firstTouch(), { once: true });
   $('go').addEventListener('click', () => go(firstRun));
@@ -389,6 +390,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   function again() {
     if (openScreen !== 'end' && openScreen !== 'pause' && openScreen) return;
     $('end').hidden = true;
+    track('run_again');
     if (mode === 'free') runSeed = freshSeed(); // вільний забіг — щоразу нова траса
     runner.reset(runSeed);
     resetHud();
@@ -408,7 +410,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   // --- кінець забігу
   async function onEnd(result) {
     lastResult = result;
-    logEvent('game_finish');
+    track('run_end', { dist: Math.round(result.distance), st: result.station, why: result.reason, kg: Math.round(result.kg) });
     if (result.reason === 'finish' && hooks.finale) {
       $('hud').hidden = true;
       try { await hooks.finale(result, { runner, scene: runner.scene, camera: runner.camera, renderer: runner.renderer }); } catch (e) { console.error('finale', e); }
@@ -451,6 +453,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     msg.textContent = fresh && result.kg > 0 ? 'Твій кращий забіг сьогодні!' : '';
     $('shareMsg').textContent = '';
     show('end');
+    track('result_shown');
     if (!reduced) $('endStamp').animate([{ transform: 'rotate(-14deg) scale(2.4)', opacity: 0 }, { transform: 'rotate(-14deg) scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'rotate(-14deg) scale(1)', opacity: 1 }],
       { duration: 520, delay: 180, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
     if (lastAch.length) setTimeout(() => sfx.comboUp(2), 400);
@@ -463,6 +466,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { achievements: lastAch, daily: mode === 'day' });
     const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
     const r = await shareCard(blob, { text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Твоя черга!`, url });
+    if (r === 'shared' || r === 'downloaded') track('share', { k: 'card' });
     if (r === 'downloaded' && touch) showCard(blob);
     msg.dataset.tone = 'ok';
     msg.textContent = r === 'shared' ? 'Надіслано!' : r === 'downloaded' ? (touch ? 'Затисни картинку, щоб зберегти' : 'Карточку збережено — кидай у сторіс') : '';
@@ -471,6 +475,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     if (!lastResult) return;
     const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
     const r = await shareLink({ text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Поб'єш?`, url });
+    if (r === 'shared' || r === 'copied') track('share', { k: 'link' });
     const msg = $('shareMsg'); msg.dataset.tone = r === 'fail' ? 'err' : 'ok';
     msg.textContent = r === 'copied' ? 'Посилання скопійовано — кидай другу' : r === 'shared' ? 'Надіслано!' : r === 'fail' ? 'Не вийшло скопіювати' : '';
   });
