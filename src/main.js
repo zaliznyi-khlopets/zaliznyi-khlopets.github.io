@@ -1,4 +1,5 @@
-import { api, myForecast, mode, now, logEvent } from './data.js';
+import { api, myForecast, mode, now } from './data.js';
+import { track, trackPageOpen, watchSections } from './analytics.js';
 import { icons } from './icons.js';
 import { config } from './config.js';
 import { sound } from './sound.js';
@@ -94,12 +95,15 @@ const isAirNight = () => { const k = kyiv(), h = k.getUTCHours(); return (k.getU
 (function loop() { setTimeout(() => { refreshBoard(); loop(); }, isAirNight() ? 3 * 60e3 : 15 * 60e3); })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard(); });
 
-// Аналитика: визит с источником (utm из ссылки в био) и ключевые клики
-logEvent('visit');
+// Аналитика (src/analytics.js): визит с источником, секции, ключевые клики
+trackPageOpen('home');
+watchSections({ tablo: '#tablo', forecast: '#prognoz', game: '#gra', route: '#marshrut', footer: '[data-footer]', avenue: '[data-avenue]' });
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a');
-  if (a?.closest('[data-socials]')) logEvent('social_click', { campaign: new URL(a.href).hostname });
-  if (a?.matches('[data-support-link]')) logEvent('support_click');
+  if (a?.closest('[data-socials]')) track('social_click', { s: new URL(a.href).hostname.replace(/^www\./, '') });
+  if (a?.matches('[data-avenue-link]')) track('avenue_click', { where: 'footer' });
+  const t = e.target.closest('[data-track]');
+  if (t) track('cta_click', { id: t.dataset.track });
 });
 
 // ---------- Картинки для сторис ----------
@@ -115,7 +119,7 @@ document.addEventListener('click', async (e) => {
     const { makeStory } = await import('./story.js');
     const data = kind === 'board' ? { s: summarize(board) } : myForecast.get();
     storyBlob = await makeStory(kind, data);
-    logEvent('story_download', { campaign: kind });
+    track('share', { k: `story_${kind}` });
     if (storyUrl) URL.revokeObjectURL(storyUrl);
     storyUrl = URL.createObjectURL(storyBlob);
     const name = kind === 'board' ? 'zaliznyi-khlopets-tablo.png' : 'zaliznyi-khlopets-prognoz.png';

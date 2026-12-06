@@ -1,6 +1,7 @@
 // Логика бота: без Deno/сети. Зависимости (хранилище, Telegram, часы) приходят снаружи — тестируется в Node/Deno.
 import { type Cmd, parseCommand, type PublishSpec } from "./parse.ts";
 import { fmtKyiv, kyivParts, kyivToUtc, nextSundayAt } from "./time.ts";
+import { type Analytics, formatAnalytics } from "./analytics.ts";
 
 export type Role = "owner" | "editor";
 export type WeightRow = { episode: number; weight_kg: number; publish_at: string };
@@ -24,6 +25,7 @@ export interface Store {
   setFinaleResult(kg: number, publishAt: Date): Promise<void>;
   hideNick(nick: string): Promise<{ records: number; forecasts: number }>;
   stats(): Promise<Stats>;
+  analytics(): Promise<Analytics>;
   ownerChats(): Promise<number[]>;
 }
 
@@ -42,7 +44,7 @@ export const HELP = [
   "<code>168.4 ефір 10 нд 23:59</code> або <code>… зараз</code> або <code>… 06.12 23:59</code> — одразу з часом",
   "<code>фінал 27.12 19:00</code> — дата й час ефіру фіналу (на цей момент закривається прогноз)",
   "<code>фінал 104.6</code> — підсумок фіналу (теж спитаю, коли відкрити)",
-  "/stats — статистика",
+  "/stats — аналітика: сьогодні / 7 днів / весь час (лише власник)",
   "/del нік — прибрати нік із рекордів і прогнозів",
   "/invite — код для Кирила (він надсилає боту /start код)",
   "/help — ця довідка",
@@ -118,7 +120,8 @@ async function runCommand(cmd: Cmd, role: Role, reply: (t: string, x?: Record<st
     case "help":
       return reply(HELP);
     case "stats":
-      return reply(formatStats(await store.stats()));
+      if (role !== "owner") return reply("Статистика лише для власника.");
+      return reply(formatAnalytics(await store.analytics()));
     case "invite": {
       if (role !== "owner") return reply("Код може створити лише власник.");
       const code = await store.createInvite();

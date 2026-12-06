@@ -3,7 +3,8 @@
 //   GET  /tg-bot/setup    — разовая установка webhook (идемпотентно, токен нигде не показывается)
 //   POST /tg-bot/digest   — недельная сводка, зовёт pg_cron с заголовком x-cron-key
 // Секрет TG_BOT_TOKEN кладёт Олег в Supabase Secrets. Секрет webhook = HMAC(токен, "zk-webhook"), отдельно хранить не нужно.
-import { formatStats, handleUpdate } from "./bot.ts";
+import { handleUpdate } from "./bot.ts";
+import { formatAnalytics } from "./analytics.ts";
 import { makeStore } from "./store.ts";
 
 const enc = new TextEncoder();
@@ -22,7 +23,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 const COMMANDS = [
-  { command: "stats", description: "Статистика" },
+  { command: "stats", description: "Аналітика" },
   { command: "del", description: "Прибрати нік: /del нік" },
   { command: "invite", description: "Код для Кирила" },
   { command: "help", description: "Довідка" },
@@ -62,7 +63,7 @@ Deno.serve(async (req) => {
   if (req.method === "POST" && path.endsWith("/digest")) {
     const key = req.headers.get("x-cron-key") ?? "";
     if (!safeEqual(key, await store.cronKey())) return text("forbidden", 403);
-    const msg = "🗓 <b>Тижневе зведення</b>\n\n" + formatStats(await store.stats());
+    const msg = "🗓 <b>Тижневе зведення</b>\n\n" + formatAnalytics(await store.analytics());
     for (const chat of await store.ownerChats()) await tg("sendMessage", { chat_id: chat, text: msg, parse_mode: "HTML" });
     return text("ok");
   }

@@ -317,7 +317,35 @@ button { cursor: pointer; }
 .socials { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s4); }
 .socials a { display: inline-flex; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s4); border-radius: 999px; border: 1.5px solid var(--night-700); text-decoration: none; font-weight: 600; transition: border-color var(--t-fast), color var(--t-fast); }
 .socials a:hover { border-color: var(--shirt); color: var(--shirt); }
-.footer__legal { color: var(--ink-500); font-size: 14px; max-width: 46ch; }
+.footer__legal { color: var(--ink-500); font-size: 14px; max-width: 46ch; margin-top: var(--s5); }
+
+/* Підпис студії: візитка, не банер. Тиха картка з теплим відблиском, лого — контури без шрифту. */
+.avenue { position: relative; display: grid; gap: var(--s5); margin-top: var(--s7); padding: var(--s5); border-radius: var(--r-card); border: 1px solid var(--night-800); background: radial-gradient(120% 140% at 100% 100%, #b8431a14, transparent 60%), var(--night-900); overflow: hidden; }
+.avenue::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, #b8431a, #b8431a00 70%); }
+.avenue__brand { display: grid; gap: var(--s3); align-content: start; }
+.avenue__logo { display: block; width: auto; height: 40px; color: var(--ink-100); overflow: visible; }
+.avenue__sub { fill: var(--ink-500); }
+.avenue__body { display: grid; gap: var(--s3); }
+.avenue__lead { font: 600 clamp(19px, .6vw + 17px, 22px)/1.35 var(--font-text); color: var(--ink-100); text-wrap: balance; max-width: 34ch; }
+.avenue__text { color: var(--ink-300); max-width: 52ch; text-wrap: pretty; }
+.avenue__cta { justify-self: start; margin-top: var(--s2); }
+.avenue__cta .ico { transition: transform var(--t-short) var(--ease-out); }
+.avenue__cta:hover .ico { transform: translateX(4px); }
+@media (max-width: 479px) { .avenue__cta { justify-self: stretch; justify-content: center; } }
+@media (min-width: 1024px) {
+  .avenue { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--s8); padding: var(--s7); align-items: center; }
+  .avenue__logo { height: 64px; }
+}
+/* Лого з'являється слідом за карткою: точка «приземляється» останньою */
+.js .avenue .avenue__logo { opacity: 0; }
+.js .avenue[data-in] .avenue__logo { opacity: 1; transition: opacity var(--t-long) var(--ease-out) .25s; }
+.js .avenue circle { transform-box: fill-box; transform-origin: 50% 100%; transform: scale(0); }
+.js .avenue[data-in] circle { transform: none; transition: transform var(--t-mid) var(--ease-spring) .75s; }
+@media (prefers-reduced-motion: reduce) {
+  .js .avenue .avenue__logo { opacity: 1; transition: none; }
+  .js .avenue circle, .js .avenue[data-in] circle { transform: none; transition: none; }
+  .avenue__cta .ico { transition: none; }
+}
 
 /* ---------- Тост и шторка ---------- */
 .toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--s5) + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 2 * var(--pad)); padding: 14px 18px; border-radius: var(--r-ctl); background: var(--night-800); border: 1px solid var(--night-600); box-shadow: var(--shadow-deep); font-weight: 600; font-size: var(--fs-small); }
