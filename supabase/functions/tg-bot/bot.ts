@@ -39,7 +39,7 @@ const kgs = (n: number) => n.toFixed(1);
 export const HELP = [
   "<b>Команди</b>",
   "<code>168.4 ефір 10</code> — вага за ефір (спитаю, коли опублікувати)",
-  "<code>168.4 ефір 10 нд 21:30</code> або <code>… зараз</code> або <code>… 06.12 21:30</code> — одразу з часом",
+  "<code>168.4 ефір 10 нд 23:59</code> або <code>… зараз</code> або <code>… 06.12 23:59</code> — одразу з часом",
   "<code>фінал 27.12 19:00</code> — дата й час ефіру фіналу (на цей момент закривається прогноз)",
   "<code>фінал 104.6</code> — підсумок фіналу (теж спитаю, коли відкрити)",
   "/stats — статистика",
@@ -150,9 +150,9 @@ async function runCommand(cmd: Cmd, role: Role, reply: (t: string, x?: Record<st
         lines.push(`Опублікую: ${whenText(at, n)}`);
         return reply(lines.join("\n"), kb([[btn(`✅ Так, ${whenText(at, n)}`, `${base}:${whenCode(cmd.publish, at)}`), btn("✖ Скасувати", "x")]]));
       }
-      const sun = nextSundayAt(n, 21, 30);
+      const sun = nextSundayAt(n, 23, 59);
       lines.push("Коли опублікувати?");
-      return reply(lines.join("\n"), kb([[btn("Зараз", `${base}:now`), btn(`нд 21:30 (${fmtKyiv(sun).slice(3, 8)})`, `${base}:e${Math.floor(sun.getTime() / 1000)}`)], [btn("✖ Скасувати", "x")]]));
+      return reply(lines.join("\n"), kb([[btn("Зараз", `${base}:now`), btn(`нд 23:59 (${fmtKyiv(sun).slice(3, 8)})`, `${base}:e${Math.floor(sun.getTime() / 1000)}`)], [btn("✖ Скасувати", "x")]]));
     }
     case "finale_date": {
       const n = now();
@@ -171,11 +171,11 @@ async function runCommand(cmd: Cmd, role: Role, reply: (t: string, x?: Record<st
         lines.push(`Відкрию на сайті: ${whenText(at, n)}`);
         return reply(lines.join("\n"), kb([[btn(`✅ Так, ${whenText(at, n)}`, `f:${kgs(cmd.kg)}:${whenCode(cmd.publish, at)}`), btn("✖ Скасувати", "x")]]));
       }
-      // «після ефіру» = 21:30 дня ефіру фіналу, якщо дата задана; інакше найближча неділя
-      let later = nextSundayAt(n, 21, 30);
+      // «після ефіру» = 23:59 дня ефіру фіналу (ефір іде до півночі), якщо дата задана; інакше найближча неділя
+      let later = nextSundayAt(n, 23, 59);
       if (f.air_at) {
         const p = kyivParts(new Date(f.air_at));
-        const cand = kyivToUtc(p.y, p.m, p.d, 21, 30);
+        const cand = kyivToUtc(p.y, p.m, p.d, 23, 59);
         if (cand.getTime() > n.getTime()) later = cand;
       }
       lines.push("Коли відкрити результат?");
