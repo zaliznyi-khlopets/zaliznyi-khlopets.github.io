@@ -18,7 +18,7 @@ const FALLBACK = '2026-12-27T23:59:00+02:00';
 
 const ERR = {
   nick_rejected: 'Цей нік не підійде, спробуй інший.', nick_chars: 'Цей нік не підійде, спробуй інший.',
-  nick_too_long: 'Нік — до 20 символів.', nick_empty: 'Напиши нік — хоч одну літеру.',
+  nick_too_long: 'Нік до 20 символів.', nick_empty: 'Напиши нік, хоч одну літеру.',
   rate_limited: 'Сьогодні кодів уже досить. Повертайся завтра.', busy: 'На касі черга. Спробуй за хвилину.',
   bad_device: 'Не вдалося впізнати телефон. Онови сторінку.', network: 'Немає зв’язку. Перевір інтернет.',
   server: 'Щось пішло не так. Спробуй за кілька хвилин.',
@@ -31,6 +31,8 @@ export function initRoute() {
   renderStops(null);
   flapsLoading($('[data-flap="jar"]'));
   bindBoarding();
+  // Аналітика: відкриття маршруту рахує watchSections({ route: '#marshrut' }) у src/analytics.js (гілка аналітики).
+  // Тут лише track('train_click' | 'ticket_code' | 'jar_open' | 'ticket_issued' | 'ticket_share').
   // Дані — коли секція близько (або одразу, якщо є квиток, що чекає донату)
   const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '600px' });
   io.observe($('[data-route]'));
@@ -60,8 +62,8 @@ function renderJar(r) {
   st.innerHTML = r.fromCache ? '<i class="lamp-dot lamp-dot--amber"></i><span>Офлайн</span>' : '<i class="lamp-dot"></i><span>Наживо</span>';
   const next = STATIONS.find((s) => !isUnlocked(s.id, r));
   $('[data-route-meta]').innerHTML = next
-    ? `${Math.floor(pct * 100)}% від${NB}${uah(GOAL_UAH)}${NB}₴. До${NB}станції ${esc(next.name)} —${NB}ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴`
-    : `Доїхали до${NB}Києва! ${uah(r.totalUah)}${NB}₴ —${NB}дякую кожному пасажиру`;
+    ? `${Math.floor(pct * 100)}% від${NB}${uah(GOAL_UAH)}${NB}₴. До${NB}станції ${esc(next.name)} ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴`
+    : `Доїхали до${NB}Києва! ${uah(r.totalUah)}${NB}₴. Дякую кожному пасажиру`;
 }
 
 function renderStops(r) {
@@ -101,13 +103,13 @@ function renderPax(r) {
   const p = r.passengers;
   meta.textContent = r.count ? `${nf.format(r.count)} ${plural(r.count, 'донат', 'донати', 'донатів')} у${NB}банці` : '';
   if (!p.length) {
-    list.innerHTML = `<li class="pax__empty">${r.linked ? `Вагон ще порожній. Перше місце —${NB}твоє.` : `Іменні квитки з’являться тут, щойно банку підключать до${NB}сайту. Код можна взяти вже зараз —${NB}він збережеться.`}</li>`;
+    list.innerHTML = `<li class="pax__empty">${r.linked ? `Вагон ще порожній. Перше місце твоє.` : `Іменні квитки з’являться тут, щойно банку підключать до${NB}сайту. Код можна взяти вже зараз, він збережеться.`}</li>`;
     more.hidden = true;
     return;
   }
   const LIMIT = 40;
   const shown = paxAll ? p : p.slice(-LIMIT).reverse(); // останні сіли — першими
-  list.innerHTML = shown.map((x) => `<li class="pax__item${x.tier === 'wagon' ? ' pax__item--wagon' : ''}" title="${esc(x.nick)}${x.tier === 'wagon' ? ' — нік на вагоні в грі' : ''}">
+  list.innerHTML = shown.map((x) => `<li class="pax__item${x.tier === 'wagon' ? ' pax__item--wagon' : ''}" title="${esc(x.nick)}${x.tier === 'wagon' ? ': нік на вагоні в грі' : ''}">
     <span class="pax__seat">№${x.seat}</span><span class="pax__nick">${esc(x.nick)}</span>${x.tier === 'wagon' ? `<span class="pax__tag">${icons.train}<span class="sr-only">нік на вагоні</span></span>` : ''}</li>`).join('');
   more.hidden = paxAll || p.length <= LIMIT;
   more.textContent = `Показати всіх (${nf.format(p.length)})`;
@@ -174,7 +176,7 @@ async function copy(code, quiet) {
   let ok = false;
   try { await navigator.clipboard.writeText(code); ok = true; } catch { /* вбудований браузер без доступу до буфера */ }
   $('[data-board-copied]').textContent = ok
-    ? (quiet ? `Код ${code} ще й у${NB}буфері: якщо коментар порожній —${NB}встав його туди.` : `Скопійовано. Встав ${code} у${NB}коментар до${NB}переказу.`)
+    ? (quiet ? `Код ${code} ще й у${NB}буфері: якщо коментар порожній, встав його туди.` : `Скопійовано. Встав ${code} у${NB}коментар до${NB}переказу.`)
     : `Запиши код ${code} і${NB}встав у${NB}коментар до${NB}переказу.`;
 }
 
@@ -212,7 +214,7 @@ function renderMyTicket() {
       <p class="pass__seat"><b>${t.seat}</b><span>-й пасажир</span></p>
       <p class="pass__nick" title="${esc(t.nick)}">${esc(t.nick)}</p>
       <dl class="pass__grid"><div><dt class="label">Вагон</dt><dd>${wagon}</dd></div><div><dt class="label">Місце</dt><dd>${place}</dd></div><div><dt class="label">Посадка</dt><dd>${esc(stationName(t.station))}</dd></div></dl>
-      <p class="pass__tier">${icons.train}<span>${t.tier === 'wagon' ? `Почесний пасажир. Твій нік —${NB}на${NB}борту вагона в${NB}грі` : 'Почесний пасажир'}</span></p>
+      <p class="pass__tier">${icons.train}<span>${t.tier === 'wagon' ? `Почесний пасажир. Твій нік на${NB}борту вагона в${NB}грі` : 'Почесний пасажир'}</span></p>
       <div class="ticket__perf" aria-hidden="true"></div>
       <button class="btn btn--primary btn--block" type="button" data-story="pass">${icons.share}Поділитися квитком</button>
     </div>`;
@@ -221,12 +223,12 @@ function renderMyTicket() {
   const linked = t.linked ?? route?.linked;
   box.innerHTML = `<div class="notice notice--wait">
     <i class="lamp-dot lamp-dot--amber"></i>
-    <p class="notice__title">${t.status === 'small' ? `Переказ дійшов —${NB}дякую!` : `Квиток ${esc(t.code)} чекає на${NB}переказ`}</p>
+    <p class="notice__title">${t.status === 'small' ? `Переказ дійшов, дякую!` : `Квиток ${esc(t.code)} чекає на${NB}переказ`}</p>
     <p class="notice__text">${t.status === 'small'
-      ? `Іменний квиток —${NB}від 50${NB}₴ разом. Можна докинути з${NB}тим самим кодом ${esc(t.code)}.`
+      ? `Іменний квиток від${NB}50${NB}₴ разом. Можна докинути з${NB}тим самим кодом ${esc(t.code)}.`
       : linked === false
-        ? `Квитки видаємо, щойно банку підключать до${NB}сайту. Код збережено на${NB}цьому телефоні —${NB}квиток з’явиться сам.`
-        : `Квиток з’явиться тут за${NB}хвилину-дві після переказу. Код ${esc(t.code)} —${NB}у${NB}коментарі.`}</p>
+        ? `Квитки видаємо, щойно банку підключать до${NB}сайту. Код збережено на${NB}цьому телефоні, квиток з’явиться сам.`
+        : `Квиток з’явиться тут за${NB}хвилину-дві після переказу. Код ${esc(t.code)} у${NB}коментарі.`}</p>
     <a class="btn btn--secondary btn--sm" href="${jarUrl(t.code)}" target="_blank" rel="noopener" data-board-jar-again>${icons.heart}${t.status === 'small' ? 'Докинути' : 'Відкрити банку'}</a>
   </div>`;
   box.querySelector('[data-board-jar-again]').addEventListener('click', () => { track('jar_open', { from: 'ticket' }); setTimeout(pollTicket, 60e3); });

@@ -488,7 +488,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
       try { sessionStorage.setItem('zk:route-line', '1'); } catch { /* приватний режим */ }
       const n = r.count;
       $('endRouteText').textContent = n
-        ? `Цей забіг — на паливі ${nf.format(n)} ${n % 10 === 1 && n % 100 !== 11 ? 'пасажира' : 'пасажирів'}.`
+        ? `Цей забіг на паливі ${nf.format(n)} ${n % 10 === 1 && n % 100 !== 11 ? 'пасажира' : 'пасажирів'}.`
         : 'Потяг до фіналу чекає першого пасажира.';
       el.hidden = false;
     });
