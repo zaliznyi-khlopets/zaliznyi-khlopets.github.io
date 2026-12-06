@@ -27,6 +27,7 @@ function setup() {
     finale: { air_at: null as string | null, result_kg: null as number | null, result_publish_at: null as string | null },
     hidden: [] as string[],
     invites: 0,
+    jar: { jar_kop: 1_234_500, jar_at: "2026-12-03T09:59:00Z", token_ok: false, synced_at: null, last_error: null, count: 0 },
   };
   const store: Store = {
     getRole: async (c) => db.chats.get(c) ?? null,
@@ -62,6 +63,14 @@ function setup() {
     }),
     analytics: async () => ({ today: WIN_TODAY, week: WIN_WEEK, all: WIN_WEEK }),
     ownerChats: async () => [OWNER],
+    donors: async () => ({
+      donors: [
+        { code: "ЗХ-4821", nick: "lozova_fan", kop: 25000, n: 2, seat: 3 },
+        { code: "ЗХ-1002", nick: "<b>Оля</b>", kop: 5000, n: 1, seat: 7 },
+      ],
+      anon: { n: 5, kop: 123400 }, waiting: 4,
+    }),
+    jar: async () => db.jar,
   };
   const tg = async (method: string, body: Record<string, unknown>) => void sent.push({ method, body });
   const deps = { store, tg, now: () => NOW };
@@ -199,6 +208,32 @@ test("/stats: редактору (Кирилу) аналітика недост�
   const t = setup();
   await t.say(EDITOR, "/stats");
   assert.match(t.last().body.text, /лише для власника/);
+});
+
+test("/jar: сума, ціль, станція, статус прив'язки", async () => {
+  const t = setup();
+  await t.say(EDITOR, "/jar");
+  const txt = t.last().body.text;
+  assert.match(txt, /12\s345 ₴<\/b> з 100\s000 ₴ \(12%\)/);
+  assert.match(txt, /Станція: Харків — «Вагон підтримки»/);
+  assert.match(txt, /Далі: Полтава — ще 12\s655 ₴/);
+  assert.match(txt, /Квитки чекають/);
+  t.db.jar = { ...t.db.jar, jar_kop: 10_000_000, token_ok: true, synced_at: "2026-12-03T09:59:00Z", count: 300 };
+  await t.say(OWNER, "/jar");
+  assert.match(t.last().body.text, /Кінцева: Київ/);
+  assert.match(t.last().body.text, /прив'язуються ✅/);
+});
+
+test("/donors: лише власник, точні суми, ніки екрановано", async () => {
+  const t = setup();
+  await t.say(EDITOR, "/donors");
+  assert.match(t.last().body.text, /лише власник/);
+  await t.say(OWNER, "/donors");
+  const txt = t.last().body.text;
+  assert.match(txt, /№3 <code>ЗХ-4821<\/code> lozova_fan — 250 ₴ \(2 донати\)/);
+  assert.match(txt, /&lt;b&gt;Оля&lt;\/b&gt; — 50 ₴/);
+  assert.match(txt, /Без коду: 5 на 1\s234 ₴/);
+  assert.match(txt, /чекають оплати: 4/);
 });
 
 test("/invite только у владельца", async () => {

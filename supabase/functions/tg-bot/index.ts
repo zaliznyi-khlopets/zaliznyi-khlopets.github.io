@@ -24,6 +24,8 @@ function safeEqual(a: string, b: string): boolean {
 
 const COMMANDS = [
   { command: "stats", description: "Аналітика" },
+  { command: "jar", description: "Банка і маршрут до фіналу" },
+  { command: "donors", description: "Донатери з сумами" },
   { command: "del", description: "Прибрати нік: /del нік" },
   { command: "invite", description: "Код для Кирила" },
   { command: "help", description: "Довідка" },

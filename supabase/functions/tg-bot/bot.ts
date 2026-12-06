@@ -2,6 +2,7 @@
 import { type Cmd, parseCommand, type PublishSpec } from "./parse.ts";
 import { fmtKyiv, kyivParts, kyivToUtc, nextSundayAt } from "./time.ts";
 import { type Analytics, formatAnalytics } from "./analytics.ts";
+import { GOAL_UAH, STATIONS, stationIndex } from "../_shared/donate-route.js";
 
 export type Role = "owner" | "editor";
 export type WeightRow = { episode: number; weight_kg: number; publish_at: string };
@@ -13,7 +14,16 @@ export type Stats = {
   finale: { air_at: string | null; result_kg: number | null; result_publish_at: string | null; forecast_open: boolean };
 };
 
+export type Donors = {
+  donors: { code: string; nick: string; kop: number; n: number; seat: number }[];
+  anon: { n: number; kop: number };
+  waiting: number;
+};
+export type Jar = { jar_kop: number; jar_at: string | null; token_ok: boolean; synced_at: string | null; last_error: string | null; count: number };
+
 export interface Store {
+  donors(): Promise<Donors>;
+  jar(): Promise<Jar>;
   getRole(chatId: number): Promise<Role | null>;
   claimInvite(code: string, chatId: number): Promise<Role | null>;
   createInvite(): Promise<string>;
@@ -45,6 +55,8 @@ export const HELP = [
   "<code>фінал 27.12 19:00</code> — дата й час ефіру фіналу (на цей момент закривається прогноз)",
   "<code>фінал 104.6</code> — підсумок фіналу (теж спитаю, коли відкрити)",
   "/stats — аналітика: сьогодні / 7 днів / весь час (лише власник)",
+  "/jar — банка, ціль і станція маршруту",
+  "/donors — донатери з точними сумами (лише власник)",
   "/del нік — прибрати нік із рекордів і прогнозів",
   "/invite — код для Кирила (він надсилає боту /start код)",
   "/help — ця довідка",
@@ -66,6 +78,43 @@ export function formatStats(s: Stats): string {
     s.latest ? `Вага на сайті: ${kgs(s.latest.weight_kg)} кг (ефір ${s.latest.episode})` : "Ваги на сайті ще немає",
     `Фінал: ${fin}`,
   ].join("\n");
+}
+
+const uah = (kop: number) => `${Math.floor(kop / 100).toLocaleString("uk-UA").replace(/\s/g, " ")} ₴`;
+
+export function formatJar(j: Jar, now: Date): string {
+  const total = j.jar_kop / 100;
+  const i = stationIndex(total, now.getTime());
+  const st = STATIONS[i], next = STATIONS[i + 1];
+  const lines = [
+    "🚂 <b>Маршрут до фіналу</b>",
+    `Банка: <b>${uah(j.jar_kop)}</b> з ${uah(GOAL_UAH * 100)} (${Math.min(100, Math.floor((total / GOAL_UAH) * 100))}%)`,
+    `Станція: ${esc(st.name)} — «${esc(st.title)}»`,
+    next ? `Далі: ${esc(next.name)} — ще ${uah(Math.max(0, next.uah * 100 - j.jar_kop))}` : "Кінцева: Київ 🎉",
+    `Донатів у виписці: ${j.count}`,
+    j.token_ok
+      ? `Квитки прив'язуються ✅${j.synced_at ? ` (виписка ${fmtKyiv(new Date(j.synced_at))})` : ""}`
+      : "Квитки чекають ⏸ — немає MONO_TOKEN або monobank його не прийняв",
+  ];
+  if (j.jar_at) lines.push(`Сума оновлена ${fmtKyiv(new Date(j.jar_at))}`);
+  if (j.last_error && j.last_error !== "full_page") lines.push(`⚠️ ${esc(j.last_error)}`);
+  return lines.join("\n");
+}
+
+export function formatDonors(d: Donors): string {
+  const head = `💛 <b>Донатери</b> (з кодом: ${d.donors.length})`;
+  const tail = [
+    `Без коду: ${d.anon.n} на ${uah(d.anon.kop)}`,
+    `Кодів чекають оплати: ${d.waiting}`,
+  ];
+  const rows: string[] = [];
+  let len = head.length + tail.join("\n").length + 40;
+  for (const x of d.donors) {
+    const row = `№${x.seat} <code>${esc(x.code)}</code> ${esc(x.nick)} — ${uah(x.kop)}${x.n > 1 ? ` (${x.n} донати)` : ""}`;
+    if (len + row.length > 3800) { rows.push(`… і ще ${d.donors.length - rows.length}`); break; } // ліміт Telegram 4096
+    rows.push(row); len += row.length + 1;
+  }
+  return [head, ...(rows.length ? rows : ["Поки нікого з кодом."]), "", ...tail].join("\n");
 }
 
 /** Спека публикации -> (код для callback, момент). 'now' или 'e<секунды>'. */
@@ -122,6 +171,11 @@ async function runCommand(cmd: Cmd, role: Role, reply: (t: string, x?: Record<st
     case "stats":
       if (role !== "owner") return reply("Статистика лише для власника.");
       return reply(formatAnalytics(await store.analytics()));
+    case "jar":
+      return reply(formatJar(await store.jar(), now()));
+    case "donors":
+      if (role !== "owner") return reply("Список з сумами бачить лише власник.");
+      return reply(formatDonors(await store.donors()));
     case "invite": {
       if (role !== "owner") return reply("Код може створити лише власник.");
       const code = await store.createInvite();

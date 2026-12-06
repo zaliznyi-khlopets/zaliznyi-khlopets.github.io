@@ -156,6 +156,7 @@
             <p class="forecast__mine-note" data-mine-note>Побачимось на&nbsp;фіналі. Якщо вгадаєш —&nbsp;потрапиш у&nbsp;топ-10.</p>
             <div class="ticket__perf" aria-hidden="true"></div>
             <button class="btn btn--primary btn--block" type="button" data-story="forecast"><span data-icon="share"></span>Картинка для&nbsp;сторіс</button>
+            <p class="forecast__route">Квиток на&nbsp;фінал є. А&nbsp;на&nbsp;потяг? <a href="#marshrut" data-track="forecast_route">Маршрут до&nbsp;фіналу</a></p>
           </div>
 
           <div class="forecast__closed" data-forecast-closed hidden>
@@ -172,6 +173,42 @@
           </div>
           <div class="histo" data-histo role="img" aria-label="Гістограма прогнозів"></div>
           <div class="histo__axis" aria-hidden="true"><span style="--p:0.0098">70</span><span style="--p:0.2059">90</span><span style="--p:0.4020">110</span><span style="--p:0.5980">130</span><span style="--p:0.7941">150</span><span style="--p:0.9902">170</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3½. Маршрут до фіналу: колективна ціль + квиток на потяг -->
+    <section class="section section--route" id="marshrut" aria-labelledby="marshrut-title" data-route>
+      <div class="wrap troute">
+        <div class="section__head reveal">
+          <h2 id="marshrut-title" class="h2">Маршрут до&nbsp;фіналу</h2>
+          <p class="lead">Женемо «Тарпан» з&nbsp;Лозови до&nbsp;Києва разом. Кожна станція відкриває щось нове в&nbsp;грі —&nbsp;одразу для&nbsp;всіх. Не&nbsp;доїдемо сумою —&nbsp;у&nbsp;ніч фіналу все одно відкриємо.</p>
+        </div>
+
+        <div class="troute__side">
+          <div class="tjar reveal">
+            <div class="tjar__row"><span class="label">У&nbsp;банці «Тарпана»</span><span class="label tjar__state" data-route-state><i class="lamp-dot lamp-dot--amber"></i><span>Рахуємо</span></span></div>
+            <div class="tjar__sum">
+              <span class="flaps flaps--big" data-flap="jar" data-len="7" role="img" aria-label="Сума завантажується"></span>
+              <span class="board__unit">₴</span>
+            </div>
+            <div class="tjar__bar" aria-hidden="true"><i data-route-bar></i></div>
+            <p class="tjar__meta" data-route-meta>Ціль —&nbsp;100&nbsp;000&nbsp;₴ до&nbsp;фіналу</p>
+            <button class="btn btn--primary btn--block" type="button" data-board-open>Сісти на&nbsp;потяг <span data-icon="ticket"></span></button>
+            <p class="tjar__tiers">Від&nbsp;50&nbsp;₴ —&nbsp;іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴ —&nbsp;твій нік на&nbsp;борту вагона в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті —&nbsp;тільки рівень.</p>
+          </div>
+          <div class="myticket reveal" data-myticket hidden aria-live="polite"></div>
+        </div>
+
+        <div class="tmap reveal" data-tmap>
+          <div class="tmap__rail" aria-hidden="true"><i class="tmap__done" data-tmap-done></i><b class="tmap__train" data-tmap-train><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="4" fill="currentColor"/><path d="M7 9h10" stroke="#050914" stroke-width="1.75" stroke-linecap="round"/><circle cx="9" cy="13.5" r="1.3" fill="#050914"/><circle cx="15" cy="13.5" r="1.3" fill="#050914"/><path d="M9 21l-1.5-3M15 21l1.5-3" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></b></div>
+          <ol class="tmap__stops" data-tmap-stops aria-label="Станції маршруту до фіналу"></ol>
+        </div>
+
+        <div class="pax reveal" data-pax>
+          <div class="crowd__head"><h3 class="h3">Пасажири «Тарпана»</h3><p class="crowd__meta" data-pax-meta></p></div>
+          <ul class="pax__list" data-pax-list></ul>
+          <button class="btn btn--secondary btn--sm" type="button" data-pax-more hidden>Показати всіх</button>
         </div>
       </div>
     </section>
@@ -207,18 +244,6 @@
       </div>
     </section>
 
-    <!-- 6. Підтримка (скрыта, пока нет ссылки monobank) -->
-    <section class="section section--support" id="pidtrymka" aria-labelledby="pidtrymka-title" data-support hidden>
-      <div class="wrap">
-        <div class="ticket ticket--support reveal">
-          <div class="ticket__head"><span class="label">Квиток на&nbsp;наступну станцію</span><span class="label">Без&nbsp;пересадок</span></div>
-          <h2 id="pidtrymka-title" class="h2">Хочеш підкинути вугілля в&nbsp;топку?</h2>
-          <p class="lead">Це не&nbsp;збір на&nbsp;жалість. Це квиток у&nbsp;мою команду: тренування, нормальна їжа і&nbsp;мрія колись сісти в&nbsp;кабіну машиніста.</p>
-          <div class="ticket__perf" aria-hidden="true"></div>
-          <a class="btn btn--primary btn--block" href="#" target="_blank" rel="noopener" data-support-link><span data-icon="heart"></span>Купити квиток у&nbsp;monobank</a>
-        </div>
-      </div>
-    </section>
   </main>
 
   <!-- 7. Соцмережі і підпис студії -->
@@ -227,6 +252,7 @@
       <div>
         <p class="h3">Пиши, підписуйся, ганяй мене далі</p>
         <ul class="socials" data-socials></ul>
+        <p class="footer__route"><a href="#marshrut">Маршрут до&nbsp;фіналу: сісти на&nbsp;потяг</a></p>
       </div>
     </div>
     <div class="wrap">
@@ -257,6 +283,38 @@
       <div class="sheet__actions">
         <button class="btn btn--primary btn--block" type="button" data-sheet-share><span data-icon="share"></span>Поділитися</button>
         <a class="btn btn--secondary btn--block" href="/og/home.png" data-sheet-download download="zaliznyi-khlopets.png"><span data-icon="download"></span>Зберегти PNG</a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Посадка на «Тарпан»: нік → код → банка -->
+  <dialog class="sheet" data-board aria-labelledby="board-title">
+    <div class="sheet__inner board-sheet">
+      <div class="sheet__head">
+        <p class="h3" id="board-title">Квиток на&nbsp;«Тарпан»</p>
+        <button class="icon-btn" type="button" data-board-close aria-label="Закрити"><span data-icon="close"></span></button>
+      </div>
+      <form class="board-sheet__step" data-board-form novalidate>
+        <p class="board-sheet__text">Даємо код, ти&nbsp;донатиш у&nbsp;банку з&nbsp;цим кодом у&nbsp;коментарі —&nbsp;і&nbsp;за&nbsp;хвилину-дві тут з’явиться твій квиток із&nbsp;номером місця.</p>
+        <ul class="board-sheet__tiers">
+          <li><b>від 50&nbsp;₴</b><span>квиток для&nbsp;сторіс і&nbsp;значок «Почесний пасажир» біля ніку в&nbsp;рекордах</span></li>
+          <li><b>від 200&nbsp;₴</b><span>твій нік на&nbsp;борту вагона в&nbsp;грі (з&nbsp;Харкова)</span></li>
+        </ul>
+        <div class="field">
+          <label for="board-nick" class="field__label">Нік <span class="field__opt">— як у&nbsp;грі й&nbsp;рекордах</span></label>
+          <input id="board-nick" class="field__input" type="text" name="nick" maxlength="20" autocomplete="nickname" enterkeyhint="go" placeholder="Наприклад, lozova_fan" data-board-nick required>
+          <p class="field__error" data-board-error role="alert" hidden></p>
+        </div>
+        <button class="btn btn--primary btn--block" type="submit" data-board-submit><span data-btn-text>Отримати код</span> <span data-icon="arrow"></span></button>
+        <p class="sheet__hint">Сума —&nbsp;будь-яка. Публічно видно лише рівень, не&nbsp;суму.</p>
+      </form>
+      <div class="board-sheet__step" data-board-code hidden>
+        <p class="label label--shirt">Твій код</p>
+        <p class="board-sheet__code"><span class="flaps flaps--big" data-flap="code" data-len="7" role="img"></span></p>
+        <p class="board-sheet__text" data-board-hint>Код уже в&nbsp;коментарі до&nbsp;переказу. Не&nbsp;стирай його&nbsp;— за&nbsp;ним ми&nbsp;знайдемо твій донат.</p>
+        <a class="btn btn--primary btn--block" href="#" target="_blank" rel="noopener" data-board-jar><span data-icon="heart"></span>Відкрити банку monobank</a>
+        <button class="btn btn--secondary btn--block" type="button" data-board-copy><span data-icon="ticket"></span>Скопіювати код</button>
+        <p class="sheet__hint" data-board-copied role="status"></p>
       </div>
     </div>
   </dialog>

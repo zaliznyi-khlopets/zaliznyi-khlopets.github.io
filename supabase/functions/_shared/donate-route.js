@@ -1,0 +1,65 @@
+// «Маршрут до фіналу» — ЄДИНИЙ конфіг: ціль, станції, дата-запобіжник, рівні, банка.
+// Імпортують сайт (src/donate.js), гра (src/game/*) і Edge Functions (mono-jar, tg-bot). Чистий ESM без залежностей.
+// Міняти суми й тексти — тільки тут. Рівні (TIERS) ще й у SQL private.donor_tier — міняти разом.
+
+export const GOAL_UAH = 100000;
+
+// Станція відкривається сумою АБО сама в цей момент (ніч фінального ефіру, Київ). У станції може бути свій `at`.
+export const FALLBACK_AT = '2026-12-27T23:59:00+02:00';
+
+/** Рівні донатора, ₴ (сума всіх донатів з одним кодом). Публічно показуємо рівень, не суму. */
+export const TIERS = { honor: 50, wagon: 200 };
+
+export const JAR = {
+  sendId: '4TqAhs3AZQ',
+  // Довгий id банки зі сторінки send.monobank.ua (extJarId): публічна сума без токена — GET api.monobank.ua/bank/jar/<extJarId>
+  extJarId: '4TZuij8UF63CCdU5hEZxXMH8MhYBMcmJ',
+  url: 'https://send.monobank.ua/jar/4TqAhs3AZQ',
+};
+
+/** id — латиниця (зберігається в donations.station), uah — поріг відкриття. */
+export const STATIONS = [
+  { id: 'lozova', name: 'Лозова', uah: 0, title: 'Старт', text: 'Потяг на пероні. Кожна гривня штовхає його до Києва.' },
+  { id: 'kharkiv', name: 'Харків', uah: 10000, title: 'Вагон підтримки', text: 'Ніки пасажирів від 200 ₴ — на бортах вагонів у грі.' },
+  { id: 'poltava', name: 'Полтава', uah: 25000, title: 'Зимовий рейс', text: 'Сніг і гірлянди на всій трасі гри.' },
+  { id: 'myrhorod', name: 'Миргород', uah: 40000, title: 'Нічний перекус', text: 'Катсцена: Кирило і холодильник у депо.' },
+  { id: 'lubny', name: 'Лубни', uah: 55000, title: 'Золотий «Тарпан»', text: 'Золотий потяг-прискорювач для всіх гравців.' },
+  { id: 'hrebinka', name: 'Гребінка', uah: 70000, title: 'Тренування', text: 'Новий акт гри: тренування в такт свистку.' },
+  { id: 'darnytsia', name: 'Дарниця', uah: 85000, title: 'Нічний Київ', text: 'Рівень з вогнями міста і салютом над Дніпром.' },
+  { id: 'kyiv', name: 'Київ', uah: 100000, title: 'Мрія машиніста', text: 'Фінальна катсцена і ніки всіх пасажирів на фінальному поїзді.' },
+];
+
+const at = (s) => Date.parse(s.at || FALLBACK_AT);
+
+/** Чи відкрита станція за сумою (₴) і моментом часу (мс). */
+export function stationOpen(id, totalUah, nowMs) {
+  const s = STATIONS.find((x) => x.id === id);
+  if (!s) return false;
+  return totalUah >= s.uah || nowMs >= at(s);
+}
+
+/** Поточна станція: остання відкрита по порядку маршруту. */
+export function stationIndex(totalUah, nowMs) {
+  let i = 0;
+  STATIONS.forEach((s, k) => { if (stationOpen(s.id, totalUah, nowMs)) i = k; });
+  return i;
+}
+
+/** Положення «Тарпана» на карті: 0 … STATIONS.length − 1, дробове між станціями (за сумою; дата ставить його на станцію). */
+export function trainPos(totalUah, nowMs) {
+  const byDate = stationIndex(0, nowMs);
+  for (let k = STATIONS.length - 1; k > 0; k--) {
+    if (totalUah >= STATIONS[k].uah) return Math.max(k, byDate);
+    if (totalUah >= STATIONS[k - 1].uah) {
+      const a = STATIONS[k - 1].uah, b = STATIONS[k].uah;
+      return Math.max(k - 1 + (totalUah - a) / (b - a), byDate);
+    }
+  }
+  return byDate;
+}
+
+/** Код квитка з коментаря: «ЗХ-4821», «зх 4821», «ZX4821», «3Х-4821» → '4821'. Нема — null. */
+export function codeFromComment(comment) {
+  const m = String(comment || '').match(/(?:^|[^\p{L}\d])[ЗзZz3]\s*[ХхXx]\s*[-–—_.:#№]?\s*(\d{4,6})(?!\d)/u);
+  return m ? m[1] : null;
+}

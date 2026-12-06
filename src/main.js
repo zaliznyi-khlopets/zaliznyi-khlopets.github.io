@@ -6,6 +6,8 @@ import { sound } from './sound.js';
 import { boardLoading, renderBoard, renderTracks, startCountdown, errorNotice, summarize } from './board.js';
 import { initForecast, setClosed } from './forecast.js';
 import { initRecords } from './records.js';
+import { initRoute, passData } from './route.js';
+import { track } from './analytics.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 let board = null;
@@ -44,10 +46,6 @@ document.querySelectorAll('.reveal').forEach((el, i) => {
 // ---------- Соцсети и поддержка ----------
 $('[data-socials]').innerHTML = config.socials.filter((s) => s.url).map((s) =>
   `<li><a href="${s.url}" target="_blank" rel="noopener me">${icons[s.id]}<span>${s.label}${s.handle ? ` <span class="field__opt">${s.handle}</span>` : ''}</span></a></li>`).join('');
-if (config.supportUrl) {
-  $('[data-support]').hidden = false;
-  $('[data-support-link]').href = config.supportUrl;
-}
 
 // ---------- Табло ----------
 const stateKey = (b) => JSON.stringify([b.weighIns, b.finaleAt, b.forecastOpen, b.resultPublished, !!b.fromCache]);
@@ -73,6 +71,7 @@ async function loadBoard() {
 const boardReady = loadBoard();
 boardReady.then((s) => initForecast({ board: s ? { startKg: board.startKg, currentKg: s.last.kg } : null }));
 initRecords();
+initRoute();
 
 let rt = 0;
 addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board && renderTracks(board), 200); });
@@ -114,21 +113,26 @@ document.addEventListener('click', async (e) => {
   if (!btn) return;
   const kind = btn.dataset.story;
   if (kind === 'board' && !board) return;
+  const pass = kind === 'pass' ? passData() : null;
+  if (kind === 'pass' && !pass) return;
   btn.dataset.loading = '';
   try {
     const { makeStory } = await import('./story.js');
-    const data = kind === 'board' ? { s: summarize(board) } : myForecast.get();
+    const data = kind === 'board' ? { s: summarize(board) } : pass || myForecast.get();
     storyBlob = await makeStory(kind, data);
     track('share', { k: `story_${kind}` });
     if (storyUrl) URL.revokeObjectURL(storyUrl);
     storyUrl = URL.createObjectURL(storyBlob);
-    const name = kind === 'board' ? 'zaliznyi-khlopets-tablo.png' : 'zaliznyi-khlopets-prognoz.png';
+    const name = { board: 'zaliznyi-khlopets-tablo.png', pass: 'zaliznyi-khlopets-kvytok.png' }[kind] || 'zaliznyi-khlopets-prognoz.png';
     $('[data-sheet-img]').src = storyUrl;
-    $('[data-sheet-img]').alt = kind === 'board' ? 'Картинка для сторіс: табло ваги Кирила' : 'Картинка для сторіс: мій прогноз ваги Кирила у фіналі';
+    $('[data-sheet-img]').alt = { board: 'Картинка для сторіс: табло ваги Кирила', pass: `Квиток на «Тарпан»: ${pass?.seat}-й пасажир` }[kind] || 'Картинка для сторіс: мій прогноз ваги Кирила у фіналі';
+    $('#sheet-title').textContent = kind === 'pass' ? 'Мій квиток на «Тарпан»' : 'Картинка для сторіс';
     const dl = $('[data-sheet-download]'); dl.href = storyUrl; dl.download = name;
     const file = new File([storyBlob], name, { type: 'image/png' });
     $('[data-sheet-share]').hidden = !(navigator.canShare?.({ files: [file] }));
-    $('[data-sheet-share]').onclick = () => navigator.share({ files: [file], text: kind === "forecast" ? `${config.siteUrl}/prognoz/` : config.siteUrl }).catch(() => {});
+    const text = { forecast: `${config.siteUrl}/prognoz/`, pass: `Я ${pass?.seat}-й пасажир «Тарпана» до фіналу! ${config.siteUrl}/#marshrut` }[kind] || config.siteUrl;
+    $('[data-sheet-share]').onclick = () => { if (kind === 'pass') track('ticket_share', { via: 'share' }); navigator.share({ files: [file], text }).catch(() => {}); };
+    dl.onclick = () => { if (kind === 'pass') track('ticket_share', { via: 'png' }); };
     sheet.showModal();
   } catch {
     toast('Не вдалося намалювати картинку. Спробуй ще раз.');

@@ -49,6 +49,12 @@ export function makeStore(url: string, serviceKey: string): Store & { cronKey():
     async hideNick(nick) {
       return must(await db.rpc("bot_hide_nick", { p_nick: nick })) as { records: number; forecasts: number };
     },
+    async donors() {
+      return must(await db.rpc("bot_donors")) as never;
+    },
+    async jar() {
+      return must(await db.rpc("bot_jar")) as never;
+    },
     async stats() {
       return must(await db.rpc("bot_stats")) as never;
     },
