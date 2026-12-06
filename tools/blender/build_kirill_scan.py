@@ -6,7 +6,7 @@
 #
 # Порядок: S3-тело и скелет (как раньше) -> скан к 1,90 м -> суставы скелета переносятся на скан по сечениям
 # (одинаковый алгоритм меряет S3-тело и скан) -> веса -> поза «как у S3» применяется как rest (клипы UAL встают
-# без ретаргета) -> морф: скан = 190 кг, базовая фигура худее (поле смещений S3 наоборот) -> клипы -> экспорт.
+# без ретаргета) -> рост 1,90 с головой -> морф: скан = 190 кг, базовая фигура — атлетичная по меркам -> клипы -> экспорт.
 import bpy, sys, os, math
 import numpy as np
 from mathutils import Vector, Matrix
@@ -17,7 +17,11 @@ import build_kirill as K  # noqa: E402
 
 opt = K.opt
 H = K.HEIGHT
-THIN = float(opt.get("thin", 1.0))   # сила «похудения» базовой фигуры относительно поля S3
+
+
+def ssv(a, b, x):  # smoothstep для массивов
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 # ---------------------------------------------------------------- скан
@@ -225,13 +229,18 @@ def toon(img, pos, nrm, B, hair_col, skin_col):
     # волосы: сверху и сзади цвет с картинки; спереди — спроецированная чёлка, переход плавный
     sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
     front = nrm[:, 1] < -0.25
+    # бока над ушами и затылок — тоже волосы: там у TRELLIS жёлто-белые пятна (это и был «шум» на голове)
+    side = np.abs(nrm[:, 0]) > 0.4   # и виски, повёрнутые вперёд
     w_hair = np.where(front, sm(top - 0.075, top - 0.035, zz),
-                      np.maximum(sm(top - 0.09, top - 0.06, zz), sm(top - 0.19, top - 0.16, zz) * (yy > head_y + 0.02)))
-    w_hair = w_hair * used
+                      np.maximum.reduce([sm(top - 0.09, top - 0.06, zz), sm(top - 0.19, top - 0.16, zz) * (yy > head_y + 0.02),
+                                         sm(top - 0.13, top - 0.10, zz) * side]))
+    w_hair = w_hair * used * (zz > B.neck_z)
     for name, m, col, lo, k in groups + [("hair", w_hair > 0.01, hair_col, 0.8, None)]:
         if not m.any(): continue
         ref = np.median(lum[m])
         shade = np.clip(lum[m] / ref, lo, 1.12) ** 0.6     # мягче, чем в скане: меньше «грязи»
+        if name == "hair":  # волосы без пятен скана: ровный тон, светлее сверху (свет), темнее к затылку и вискам
+            shade = 0.86 + 0.16 * np.clip(nrm[m, 2], 0, 1)
         kk = (w_hair[m] if k is None else np.full(m.sum(), k))[:, None]
         rgb[m] = rgb[m] * (1 - kk) + col[None, :] * shade[:, None] * kk
         print(f"REPORT toon {name}: {m.sum() / used.sum() * 100:.1f}% of used texels")
@@ -464,19 +473,228 @@ def round_head(scan, B, it):
     print(f"REPORT round head: {len(head_v)} head verts, face {len(face)} x{it}; legs {len(legs)}")
 
 
-def thin_morph(arm, scan):
-    """Скан = 190 кг (heavy). Базовая фигура = скан минус поле «полноты» S3 (add_heavy считает его по весам костей)."""
-    co0 = [v.co.copy() for v in scan.data.vertices]
-    L = K.landmarks(arm)
-    K.add_heavy(arm, scan, L)       # heavy = co + off, Basis = co + BASE_BULK*off
-    kb = scan.data.shape_keys.key_blocks
-    for i, v in enumerate(scan.data.vertices):
-        off = kb["heavy"].data[i].co - co0[i]
-        base = co0[i] - off * (1 - K.BASE_BULK) * THIN
-        kb["heavy"].data[i].co = co0[i]
-        kb["Basis"].data[i].co = base
-        v.co = base
-    return L
+def split_crotch(scan, zc):
+    """TRELLIS сплавил шорты между бёдрами в одну перемычку — от паха почти до колен: в позах с разведёнными ногами
+    она тянется юбкой. Режем её плоскостью x = 0 ниже паха и закрываем каждую штанину внутренней стенкой
+    (стенки двух ног в rest-позе совпадают, как сомкнутые бёдра, и расходятся, когда ноги расходятся)."""
+    import bmesh
+    me = scan.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    reg = [f for f in bm.faces if f.calc_center_median().z < zc and abs(f.calc_center_median().x) < 0.08]
+    geom = reg + list({e for f in reg for e in f.edges}) + list({v for f in reg for v in f.verts})
+    cut = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(1, 0, 0), dist=1e-6)["geom_cut"]
+    edges = [e for e in cut if isinstance(e, bmesh.types.BMEdge)]
+    bmesh.ops.split_edges(bm, edges=edges)
+    on = lambda v: abs(v.co.x) < 1e-5 and v.co.z < zc + 0.03
+    bnd = [e for e in bm.edges if e.is_boundary and on(e.verts[0]) and on(e.verts[1])]
+    uv = bm.loops.layers.uv.active
+    walls = []
+    for s in (1, -1):
+        es = [e for e in bnd if (e.link_faces[0].calc_center_median().x > 0) == (s > 0)]
+        adj = {}
+        for e in es:
+            for v in e.verts: adj.setdefault(v, []).append(e)
+        ends = [v for v, l in adj.items() if len(l) == 1]
+        if len(ends) != 2:
+            print(f"REPORT crotch side {s}: {len(es)} cut edges, {len(ends)} chain ends -> wall skipped"); continue
+        path, prev = [ends[0]], None
+        while True:
+            nxt = [e for e in adj[path[-1]] if e is not prev]
+            if not nxt: break
+            prev = nxt[0]; path.append(prev.other_vert(path[-1]))
+        mid = min(path, key=lambda v: v.co.z)          # низ перемычки — точно ткань шорт
+        l0 = next(l for l in mid.link_loops)
+        f = bm.faces.new(path)
+        f.normal_update()
+        if f.normal.x * s > 0: f.normal_flip()           # стенка штанины смотрит к другой ноге
+        for l in f.loops: l[uv].uv = l0[uv].uv.copy()    # один тексель шорт: стенка в тени между ног
+        walls.append(f)
+        print(f"REPORT crotch side {s}: wall of {len(path)} verts, z {min(v.co.z for v in path):.3f}..{zc:.3f}")
+    tri = bmesh.ops.triangulate(bm, faces=walls)["faces"]
+    for f in tri: f.smooth = True
+    bm.to_mesh(me); bm.free()
+
+
+LEG_PARTS = ("thigh", "calf", "foot", "ball")
+
+
+def crotch_weights(scan, zc):
+    """После разреза каждая сторона перемычки — только на своей ноге (bone heat смешал оба бедра почти 50/50)."""
+    me = scan.data
+    sx = np.zeros(len(me.vertices))
+    for p in me.polygons:
+        for i in p.vertices: sx[i] += p.center.x
+    names = [g.name for g in scan.vertex_groups]
+    n = 0
+    for v in me.vertices:
+        # пах над разрезом (спереди и сзади по центру): больше на тазу — иначе при поднятых бёдрах (GetUp, Burpee)
+        # ткань висит полотном посередине между ними
+        g = 0.6 * K.smoothstep(0.08, 0.02, abs(v.co.x)) * K.smoothstep(zc - 0.03, zc + 0.01, v.co.z) \
+            * K.smoothstep(zc + 0.16, zc + 0.08, v.co.z)
+        if g:
+            ws = {names[x.group]: x.weight for x in v.groups}
+            th = sum(w for nm, w in ws.items() if nm.startswith("thigh"))
+            if th > 1e-3:
+                for nm in list(ws):
+                    if nm.startswith("thigh"): ws[nm] *= 1 - g
+                ws["pelvis"] = ws.get("pelvis", 0.0) + th * g
+                for nm, w in ws.items(): scan.vertex_groups[nm].add([v.index], w, 'REPLACE')
+        k = K.smoothstep(zc + 0.06, zc - 0.02, v.co.z)  # выше паха не трогаем
+        if not k: continue
+        other = "_r" if sx[v.index] > 0 else "_l"
+        ws = {names[g.group]: g.weight for g in v.groups}
+        drop = {nm: w * k for nm, w in ws.items() if nm.endswith(other) and nm.startswith(LEG_PARTS)}
+        if sum(drop.values()) < 1e-3: continue
+        for nm, w in drop.items(): ws[nm] -= w
+        tot = sum(ws.values())
+        if tot < 1e-6: continue
+        for nm, w in ws.items(): scan.vertex_groups[nm].add([v.index], w / tot, 'REPLACE')
+        n += 1
+    print(f"REPORT crotch weights: {n} vertices moved to their own leg")
+
+
+def fit_height(arm, scan):
+    """Мультяшная голова добавляет ~4 см: меш и скелет вместе масштабируются к росту H (с головой)."""
+    me = scan.data
+    top = max(v.co.z for v in me.vertices)
+    k = H / top
+    me.transform(Matrix.Scale(k, 4)); me.update()
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    for eb in arm.data.edit_bones: eb.head *= k; eb.tail *= k
+    bpy.ops.object.mode_set(mode='OBJECT')
+    print(f"REPORT height {top:.3f} -> {H:.3f} (x{k:.4f})")
+
+
+def chunky_shoes(arm, scan):
+    """Кроссовки скана плоские, как тапочки: шире, носок длиннее, верх выше — белые «игрушечные» кроссовки."""
+    W = K.vweights(scan)
+    for side in ("l", "r"):
+        ank, ball = K.bone_head(arm, f"foot_{side}"), K.bone_head(arm, f"ball_{side}")
+        for v, w in zip(scan.data.vertices, W):
+            if (v.co.x > 0) != (side == "l"): continue
+            tot = sum(w.values()) or 1
+            k = sum(x for nm, x in w.items() if nm in (f"foot_{side}", f"ball_{side}")) / tot
+            k *= K.smoothstep(0.16, 0.10, v.co.z)
+            if not k: continue
+            c = v.co.copy()
+            c.x += (c.x - ank.x) * 0.16 * k
+            if c.y < ball.y: c.y += (c.y - ball.y) * 0.14 * k       # носок вперёд (перед — −Y)
+            elif c.y > ank.y: c.y += (c.y - ank.y) * 0.08 * k       # пятка назад
+            c.z += 0.014 * k * K.smoothstep(0.0, 0.03, v.co.z)      # толще подошва и выше верх, низ на земле
+            v.co = c
+
+
+# целевые радиусы рук и ног 90-килограммового Кирилла (м) в точках t = 0, .25, .5, .75, 1 вдоль кости;
+# шорты ниже колена и рукава футболки — свободные, поэтому у бедра и плеча с запасом
+LIMB = {"upperarm": ("lowerarm", (0.095, 0.090, 0.080, 0.062, 0.054)),   # рукав футболки свободный
+        "lowerarm": ("hand", (0.048, 0.045, 0.041, 0.037, 0.034)),
+        "thigh": ("calf", (0.125, 0.115, 0.107, 0.100, 0.095)),
+        "calf": ("foot", (0.090, 0.072, 0.058, 0.048, 0.041))}
+TORSO_B = ("pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r")
+ARM_PARTS = ("upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb")
+
+
+def athletic_base(arm, scan):
+    """Скан = 190 кг (heavy). Базовая фигура (90 кг) — не «скан минус жир», а атлетичный силуэт по целевым меркам:
+    грудь шире талии, живот плоский, руки и ноги ровные, шея и челюсть суше. Каждая часть тела сжимается к своей оси
+    (позвоночник, кость руки или ноги) до целевого размера — по сечениям, поэтому форма задаётся мерками, а не тем,
+    как висел жир. Больше скана фигура нигде не становится."""
+    me = scan.data
+    n = len(me.vertices)
+    co = np.empty(n * 3); me.vertices.foreach_get("co", co); co = co.reshape(n, 3)
+    W = K.vweights(scan)
+    tot = np.array([sum(w.values()) or 1 for w in W])
+    wb = lambda nm: np.array([w.get(nm, 0.0) for w in W]) / tot
+    wsum = lambda pred: np.array([sum(x for k, x in w.items() if pred(k)) for w in W]) / tot
+    bh = lambda nm: np.array(K.bone_head(arm, nm)[:])
+    sp = sorted([bh(nm) for nm in ("pelvis", "spine_01", "spine_02", "spine_03", "neck_01")], key=lambda p: p[2])
+    sz, sy = np.array([p[2] for p in sp]), np.array([p[1] for p in sp])
+    hip, pz, sp3, up = bh("thigh_l")[2], bh("pelvis")[2], bh("spine_03")[2], bh("upperarm_l")[2]
+    z = co[:, 2]
+    wt, wa = wsum(lambda k: k in TORSO_B), wsum(lambda k: k.startswith(ARM_PARTS))
+    # bone heat отдаёт бока груди и живота рукам: ниже подмышки это корпус (иначе бока тянет к оси руки, а футболка
+    # остаётся «палаткой»)
+    # рукав в T-позе не ниже up - 0,13: ниже — корпус; в полосе у подмышки корпус только ближе к оси, чем плечо
+    xs = bh("upperarm_l")[0]
+    low = np.maximum(ssv(up - 0.12, up - 0.22, z), ssv(up - 0.03, up - 0.13, z) * ssv(xs + 0.06, xs - 0.02, np.abs(co[:, 0])))
+    wt = wt + wa * low
+    arm_k = 1 - low
+
+    # ---- корпус: полуширина, глубина вперёд и назад от оси позвоночника — по сечениям
+    cy = np.interp(z, sz, sy); dy = co[:, 1] - cy
+    tm = wa * arm_k < 0.2                       # всё сечение, кроме рук (и бёдра у таза — шорты)
+    bins = np.arange(hip - 0.12, up + 0.09, 0.02)
+    meas = np.full((len(bins), 3), np.nan)
+    for i, b in enumerate(bins):
+        s = tm & (np.abs(z - b) < 0.015)
+        f, k = s & (dy < 0), s & (dy > 0)
+        if s.sum() > 6: meas[i, 0] = np.percentile(np.abs(co[s, 0]), 97)
+        if f.sum() > 3: meas[i, 1] = np.percentile(-dy[f], 97)
+        if k.sum() > 3: meas[i, 2] = np.percentile(dy[k], 97)
+    for j in range(3):
+        ok = ~np.isnan(meas[:, j]); meas[:, j] = np.interp(bins, bins[ok], meas[ok, j])
+    #      бедро-низ    таз        низ живота  талия      грудь       верх груди  плечи (не сужаем)
+    tz = [hip - 0.10, hip, pz + 0.12, pz + 0.20, sp3 + 0.05, up - 0.04, up + 0.06]
+    tgt = np.array([[0.215, 0.10, 0.14], [0.195, 0.11, 0.135], [0.16, 0.108, 0.11], [0.152, 0.108, 0.105],
+                    [0.20, 0.145, 0.12], [0.24, 0.135, 0.12], [0.40, 0.125, 0.12]])
+    fac = np.stack([np.clip(np.interp(bins, tz, tgt[:, j]) / meas[:, j], 0.3, 1.0) for j in range(3)], 1)
+    g = np.exp(-0.5 * (np.arange(-3, 4) / 1.5) ** 2); g /= g.sum()          # без ступенек по высоте
+    fac = np.stack([np.convolve(np.pad(fac[:, j], 3, mode='edge'), g, 'valid') for j in range(3)], 1)
+    for nm, zz in (("hip", hip), ("waist", pz + 0.20), ("chest", sp3 + 0.05)):
+        i = int(np.argmin(np.abs(bins - zz)))
+        print(f"REPORT athletic {nm} z {zz:.2f}: scan w/f/b {np.round(meas[i], 3)} -> x{np.round(fac[i], 2)}")
+    fx, ff, fb = (np.interp(z, bins, fac[:, j]) for j in range(3))
+    fy = ff + (fb - ff) * ssv(-0.03, 0.03, dy)
+    torso_co = np.c_[co[:, 0] * fx, cy + dy * fy, z]
+    disp = (torso_co - co) * wt[:, None]
+
+    # ---- руки, ноги, шея: к оси кости по сечениям
+    tp = np.linspace(0, 1, 5); tb = np.linspace(0, 1, 11)
+    segs = [(f"{b}_{s}", f"{nx}_{s}", r) for s in ("l", "r") for b, (nx, r) in LIMB.items()]
+    segs.append(("neck_01", "Head", (0.072, 0.070, 0.068, 0.066, 0.066)))
+    for name, nxt, rad in segs:
+        w = wb(name) * (arm_k if name.startswith(ARM_PARTS) else 1); sel = w > 1e-3
+        if not sel.any(): continue
+        a = bh(name); d = bh(nxt) - a; L = np.linalg.norm(d); u = d / L
+        tr = (co - a) @ u / L
+        dom = sel & (w > 0.5)
+        cen = np.full((len(tb), 3), np.nan); R = np.full(len(tb), np.nan)
+        for i, t0 in enumerate(tb):
+            s = dom & (np.abs(tr - t0) < 0.06)
+            if s.sum() < 5: continue
+            p = co[s]; c = p.mean(0); q = (p - c) - np.outer((p - c) @ u, u)
+            cen[i] = c; R[i] = np.percentile(np.linalg.norm(q, axis=1), 90)
+        ok = ~np.isnan(R)
+        if ok.sum() < 2: continue
+        R = np.interp(tb, tb[ok], R[ok])
+        cen = np.stack([np.interp(tb, tb[ok], cen[ok, j]) for j in range(3)], 1)
+        f = np.clip(np.interp(tb, tp, rad) / R, 0.35, 1.0)
+        t = np.clip(tr, 0, 1)
+        cv = np.stack([np.interp(t, tb, cen[:, j]) for j in range(3)], 1)
+        rel = co - cv; perp = rel - np.outer(rel @ u, u)
+        limb_co = co - perp * (1 - np.interp(t, tb, f))[:, None]
+        if name.startswith("thigh"):  # верх бедра перенимает форму таза — иначе на поясе «карниз»
+            k = (0.75 * ssv(hip - 0.24, hip + 0.02, z))[:, None]
+            limb_co = limb_co * (1 - k) + torso_co * k
+        disp += (limb_co - co) * w[:, None]
+        print(f"REPORT athletic {name}: scan r {np.round(R[[0, 5, 10]], 3)} -> x{np.round(f[[0, 5, 10]], 2)}")
+
+    # ---- лицо: челюсть уже, под подбородком суше (второй подбородок уходит)
+    hj = bh("Head"); rel = co - hj
+    face_co = co.copy()
+    face_co[:, 0] = hj[0] + rel[:, 0] * (1 - 0.13 * ssv(0.135, 0.055, rel[:, 2]))
+    face_co[:, 1] += 0.02 * np.exp(-0.5 * ((rel[:, 2] + 0.02) / 0.02) ** 2) * ssv(-0.06, -0.12, rel[:, 1])
+    disp += (face_co - co) * (wb("Head") + wb("neck_01"))[:, None]
+
+    base = co + disp
+    scan.shape_key_add(name="Basis", from_mix=False)
+    hk = scan.shape_key_add(name="heavy", from_mix=False)     # = скан
+    hk.slider_min, hk.slider_max = 0.0, 1.0
+    me.shape_keys.key_blocks["Basis"].data.foreach_set("co", base.ravel())
+    me.vertices.foreach_set("co", base.ravel())
+    me.update()
+    print(f"REPORT athletic: max shift {np.linalg.norm(disp, axis=1).max():.3f} m, mean {np.linalg.norm(disp, axis=1).mean():.3f} m")
 
 
 # ---------------------------------------------------------------- сборка
@@ -520,7 +738,10 @@ def main():
 
     fit_skeleton(arm, A, B)
     bpy.data.objects.remove(body)
+    zc = arm.data.bones["thigh_l"].head_local.z - 0.11   # пах: ниже — перемычка шорт между бёдрами
+    if opt["scan"] != "self": split_crotch(scan, zc)
     skin(arm, scan)
+    crotch_weights(scan, zc)
     pose_to_rest(arm, scan, rest_rot)
     hs = float(opt.get("headscale", 1.0)); hw = float(opt.get("headwide", 1.0))
     if hs != 1.0 or hw != 1.0:  # мультяшная пропорция: голова крупнее (читается на телефоне), лицо круглее, как у Кирилла
@@ -530,7 +751,9 @@ def main():
         for v in scan.data.vertices:
             w = next((e.weight for e in v.groups if e.group == gi), 0.0)
             if w: v.co = c + (v.co - c) * (Vector((1, 1, 1)) + (k - Vector((1, 1, 1))) * w)
-    thin_morph(arm, scan)
+    fit_height(arm, scan)
+    chunky_shoes(arm, scan)
+    athletic_base(arm, scan)
     scan.name = "Kirill"; scan.data.name = "Kirill"
     s_new = s * arm.data.bones["pelvis"].head_local.z / pelvis0
     print(f"REPORT loc scale {s:.4f} -> {s_new:.4f}")
