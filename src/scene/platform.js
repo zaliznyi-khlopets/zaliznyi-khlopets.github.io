@@ -109,8 +109,30 @@ function buildHero() {
   return g;
 }
 
+// «Тарпан» (ЕКр1) — та сама модель, що в грі (tools/forma/trains.mjs → models/trains/tarpan.glb, ~45 КБ, вантажиться разом із 3D).
+// Голова — в z = 0, ніс у +Z; фари — у моделі, тут лише ореоли, промені й світло на перон.
+async function buildTarpan(glowTex) {
+  const [{ loadKit }, { buildConsist }] = await Promise.all([import('../game/kit.js'), import('../game/consists.js')]);
+  const kit = await loadKit('/models/trains/tarpan.glb');
+  const train = new Group();
+  const c = buildConsist(kit, ['tarpan_head', 'tarpan_car', 'tarpan_car']);
+  c.object.position.z = 0.1; train.add(c.object);
+  const heads = new Group();
+  for (const x of [-0.62, 0.62]) {
+    const flare = new Sprite(new SpriteMaterial({ map: glowTex, color: 0xfff1cc, blending: AdditiveBlending, depthWrite: false, transparent: true }));
+    flare.scale.setScalar(2.6); flare.position.set(x, 1.86, -0.3); heads.add(flare);
+  }
+  const beamGeo = new ConeGeometry(2.6, 26, 24, 1, true); beamGeo.translate(0, -13, 0); beamGeo.rotateX(-Math.PI / 2);
+  const beam = new Mesh(beamGeo, new MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.07, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+  beam.position.set(0, 1.86, 0.2); beam.rotation.x = 0.04; heads.add(beam);
+  train.add(heads);
+  const headLight = new PointLight(0xffe2a8, 0, 22, 1.6); headLight.position.set(0, 2.2, 4); train.add(headLight);
+  train.userData = { heads, beam, light: headLight };
+  return train;
+}
+
 function buildTrain(glowTex) {
-  // Свой электропоезд (не копия реального): ночной синий, жёлтая полоса — цвета Кирилла.
+  // Запасний поїзд, якщо tarpan.glb не завантажився: нічний синій, жовта смуга — кольори Кирила.
   const train = new Group();
   const body = new MeshStandardMaterial({ color: 0x2d4596, roughness: 0.4, metalness: 0.3, emissive: 0x0a1440 });
   const stripe = new MeshStandardMaterial({ color: 0xffd23f, emissive: 0x8a6a00, roughness: 0.5 });
@@ -273,7 +295,7 @@ export async function mountPlatform(host) {
 
   await breathe();
   // Поезд
-  const train = buildTrain(glowTex);
+  const train = await buildTarpan(glowTex).catch(() => buildTrain(glowTex));
   train.position.set(4.11, -1.05, reduced ? STOP_Z : START_Z);
   scene.add(train);
 

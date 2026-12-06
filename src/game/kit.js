@@ -1,24 +1,47 @@
 // Загрузка наборов моделей (park.glb — поезда и реквизит, items.glb — бонусы) и сборка мешей/инстансов.
 // Модели: у каждой два материала — M_Paint (краска в вершинных цветах) и M_Glow (фары, окна, огни, без света).
 // Документация: docs/TRAINS.md.
-import { Group, Mesh, InstancedMesh, MeshStandardMaterial, MeshBasicMaterial, Matrix4, Quaternion, Vector3, Euler, Box3 } from 'three';
+import { Group, Mesh, InstancedMesh, MeshStandardMaterial, MeshBasicMaterial, Matrix4, Quaternion, Vector3, Euler, Box3, Color } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 MeshoptDecoder.useWorkers(2); // розпаковка геометрії у воркерах, не в головному потоці (і для kirill.glb — модуль спільний)
 
 /** Ночная «подсветка краски»: доля собственного цвета, которая видна без света (0 днём, ~0,2 ночью). Общая на все наборы. */
 export const PAINT_LIFT = { value: 0.2 };
+/** Контровой отблеск по краю форм (френель): цвет неба у горизонта, задаёт палитра мира. Общий на все наборы. */
+export const RIM = { color: new Color(0x6f8be0).multiplyScalar(0.35) };
+const RIM_U = { value: RIM.color };
 
 export function kitMaterials() {
   const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.06 });
-  // игрушечные цвета не тонут в ночи: добавляем часть альбедо в эмиссию (дешевле, чем ещё один источник света)
+  // игрушечные цвета не тонут в ночи: добавляем часть альбедо в эмиссию (дешевле, чем ещё один источник света);
+  // мягкий rim по краю силуэта отделяет вагоны и дома от тёмного фона — две строки в шейдере, без проходов
   paint.onBeforeCompile = (s) => {
-    s.uniforms.uLift = PAINT_LIFT;
+    s.uniforms.uLift = PAINT_LIFT; s.uniforms.uRim = RIM_U;
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', 'uniform float uLift;\nvoid main() {')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uLift;');
+      .replace('void main() {', 'uniform float uLift;\nuniform vec3 uRim;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+	totalEmissiveRadiance += diffuseColor.rgb * uLift;
+	float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+	totalEmissiveRadiance += uRim * (rimF * rimF * rimF) * (0.6 + 0.4 * diffuseColor.rgb);`);
   };
   return { paint, glow: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
+}
+
+/** Материалы символов городов: туман для них вдвое дальше и не глушит силуэт целиком — Держпром виден за 400 м, как в дымке. */
+export function distantMaterials() {
+  const m = kitMaterials();
+  for (const mat of [m.paint, m.glow]) {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (s, r) => {
+      prev.call(mat, s, r);
+      s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+	gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.72 * smoothstep(fogNear * 2.0, fogFar * 1.8, vFogDepth));
+#endif`);
+    };
+    mat.customProgramCacheKey = () => 'distant';
+  }
+  return m;
 }
 
 /** → { models: { [name]: { parts: [{ geometry, glow }], extras, box } }, mesh(name), instanced(name, n) } */
@@ -64,7 +87,7 @@ export class InstancedModel {
     this.meshes = model.parts.map((p) => {
       const im = new InstancedMesh(p.geometry, p.glow ? materials.glow : materials.paint, count);
       im.frustumCulled = false; // инстансы разбросаны по трассе: сфера пересчитывалась бы каждый кадр
-      im.count = 0;
+      im.count = 0; im.visible = false; // пустой пул не рисуется: в парке ~20 серий × 2 материала, занята малая часть
       this.object.add(im);
       return im;
     });
@@ -81,7 +104,7 @@ export class InstancedModel {
     const i = this.free.pop();
     if (i === undefined) return null;
     this.used++;
-    if (i + 1 > this.max) { this.max = i + 1; for (const im of this.meshes) im.count = this.max; }
+    if (i + 1 > this.max) { this.max = i + 1; for (const im of this.meshes) { im.count = this.max; im.visible = true; } }
     return i;
   }
 
@@ -90,6 +113,7 @@ export class InstancedModel {
     _m.makeScale(0, 0, 0);
     for (const im of this.meshes) { im.setMatrixAt(i, _m); im.instanceMatrix.needsUpdate = true; }
     this.free.push(i); this.used--;
+    if (!this.used) { this.max = 0; for (const im of this.meshes) { im.count = 0; im.visible = false; } }
   }
 
   set(i, x, y, z, rotY = 0, scale = 1, rotX = 0, rotZ = 0) {
