@@ -12,8 +12,9 @@
   <link rel="preload" href="/fonts/FixelDisplay-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/FixelText-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/FixelText-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/models/kirill.glb" as="fetch" type="model/gltf-binary" crossorigin>
-  <link rel="preload" href="/models/trains/park.glb" as="fetch" type="model/gltf-binary" crossorigin>
+  <link rel="preload" href="/models/kirill.glb" as="fetch" type="model/gltf-binary" crossorigin fetchpriority="low">
+  <link rel="preload" href="/models/coach.glb" as="fetch" type="model/gltf-binary" crossorigin fetchpriority="low">
+  <link rel="preload" href="/models/trains/park.glb" as="fetch" type="model/gltf-binary" crossorigin fetchpriority="low">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="uk_UA">
   <meta property="og:site_name" content="Залізний хлопець">
@@ -53,6 +54,8 @@
     </div>
     <div class="hud__side">
       <div class="coach" id="coach" aria-hidden="true"><span class="label">Тренер</span><span class="coach__pips"><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="combo" id="combo" aria-hidden="true" hidden><b id="comboMult">×1,25</b><span id="comboN">8 підряд</span></div>
+      <div class="rival" id="rival" aria-hidden="true" hidden><span class="label" id="rivalName">Друг</span><b id="rivalKg">−0,0</b></div>
       <div class="powers" id="powers"></div>
     </div>
   </div>
@@ -61,6 +64,8 @@
   <div class="speedlines" id="speedlines" aria-hidden="true"></div>
   <div class="popups" id="popups" aria-live="polite"></div>
   <div class="bubble" id="bubble" aria-live="assertive" hidden></div>
+  <div class="bubble bubble--kirill" id="say" aria-live="polite" hidden></div>
+  <div class="event" id="event" aria-live="polite" hidden><span class="label label--shirt" id="eventLabel">Перегін</span><b id="eventTitle"></b><span id="eventText"></span></div>
   <div class="station" id="station" aria-live="polite" hidden>
     <span class="label label--shirt">Станція</span>
     <span class="flaps flaps--word" id="stationFlaps" data-len="10"></span>
@@ -119,12 +124,18 @@
       <p class="label label--shirt">Гра за&nbsp;Кирила</p>
       <h1 class="gsheet__title" id="start-title">Тікай від тренера</h1>
       <p class="gsheet__lead">Брокколі й&nbsp;вода — мінус кілограми. Бургери — плюс, і&nbsp;тренер ближче. Добіжи до&nbsp;«Нового життя».</p>
+      <p class="rival-call" id="rivalCall" hidden></p>
       <div class="ticket ticket--run">
-        <div class="ticket__head"><span class="label">Рейс дня</span><span class="label" id="seedLabel">№ —</span></div>
+        <div class="modes" role="group" aria-label="Режим">
+          <button class="mode" type="button" id="modeDay" aria-pressed="true">Рейс дня</button>
+          <button class="mode" type="button" id="modeFree" aria-pressed="false">Вільний забіг</button>
+        </div>
+        <div class="ticket__head"><span class="label" id="modeLabel">Одна траса на&nbsp;всіх</span><span class="label" id="seedLabel">№ —</span></div>
         <p class="run__route">Лозова <span aria-hidden="true">→</span><span class="sr-only">до</span> Нове&nbsp;життя</p>
         <div class="ticket__perf"></div>
         <p class="run__leader" id="leader">Одна траса на&nbsp;всіх до&nbsp;півночі</p>
         <p class="run__best" id="best" hidden></p>
+        <ul class="tasks" id="tasks" aria-label="Завдання дня"></ul>
       </div>
       <ul class="controls" id="controls" aria-label="Керування"></ul>
       <div class="gsheet__cta">
@@ -149,16 +160,29 @@
     </div>
   </section>
 
-  <!-- Конец забега: «Спіймав!» или «Нове життя!» -->
+  <!-- Кінець забігу: «Спіймав!», «Бах!» або «Нове життя!» -->
   <section class="screen screen--end" id="end" hidden aria-labelledby="end-title" role="dialog" aria-modal="true">
-    <div class="gsheet gsheet--card">
+    <div class="gsheet gsheet--card endcard">
+      <p class="endcard__stamp" id="endStamp" aria-hidden="true">СПІЙМАВ!</p>
       <p class="label" id="endLabel">Кінець рейсу</p>
-      <h2 class="gsheet__title" id="end-title">Спіймав!</h2>
-      <p class="gsheet__lead" id="endText"></p>
+      <h2 class="sr-only" id="end-title">Спіймав!</h2>
+      <p class="endcard__quote" id="endText"></p>
       <div class="result">
+        <span class="result__pre">Я скинув за&nbsp;Кирила</span>
         <span class="result__kg" id="endKg">−0,0&nbsp;кг</span>
         <span class="result__meta" id="endMeta"></span>
       </div>
+      <p class="endcard__rival" id="endRival" hidden></p>
+      <div class="gsheet__cta">
+        <button class="btn btn--primary btn--block" type="button" id="again">Ще раз <span class="btn__kbd" aria-hidden="true">Enter</span><span data-icon="retry"></span></button>
+        <div class="gsheet__row">
+          <button class="btn btn--secondary btn--sm" type="button" id="shareCard"><span data-icon="share"></span>Карточка</button>
+          <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Виклик другу</button>
+        </div>
+        <p class="record__msg" id="shareMsg" role="status"></p>
+      </div>
+      <div class="endcard__ach" id="endAch" hidden></div>
+      <ul class="tasks tasks--end" id="endTasks" aria-label="Завдання дня"></ul>
       <form class="record" id="record" novalidate>
         <label class="field">
           <span class="field__label">Нік для рекордів <span class="field__opt">— до&nbsp;20&nbsp;символів</span></span>
@@ -167,12 +191,10 @@
         <button class="btn btn--secondary btn--block" type="submit" id="recordBtn">Записати в&nbsp;рекорди дня <span data-icon="ticket"></span></button>
         <p class="record__msg" id="recordMsg" role="status"></p>
       </form>
-      <div class="gsheet__cta">
-        <button class="btn btn--primary btn--block" type="button" id="again">Ще раз <span data-icon="retry"></span></button>
-        <div class="gsheet__row">
-          <a class="btn btn--secondary btn--sm" href="/">На головну</a>
-          <a class="btn btn--secondary btn--sm" href="/#rekordy">Рекорди</a>
-        </div>
+      <p class="record__msg" id="freeNote" hidden>Рекорди дня — лише в&nbsp;«Рейсі дня»: там траса однакова для&nbsp;всіх.</p>
+      <div class="gsheet__row">
+        <a class="btn btn--secondary btn--sm" href="/">На головну</a>
+        <a class="btn btn--secondary btn--sm" href="/#rekordy">Рекорди</a>
       </div>
     </div>
   </section>

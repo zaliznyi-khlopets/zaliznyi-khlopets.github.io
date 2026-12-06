@@ -1,4 +1,4 @@
-// Гра «Залізний хлопець»: экраны, HUD, загрузка, рекорды. Тяжёлое (three.js, модели) грузится лениво за экраном прибытия поезда.
+// Гра «Залізний хлопець»: екрани, HUD, завантаження, рекорди, досягнення, карточка для сторіс. Тяжёлое (three.js, модели) грузится лениво за экраном прибытия поезда.
 import { setFlaps, fmtKg } from '../flap.js';
 import { icons } from '../icons.js';
 import { logEvent } from '../data.js';
@@ -7,6 +7,8 @@ import { daySeed, dayLeader, submitRecord, flushQueue, nick, bestToday, saveBest
 import { localSeed } from './rng.js';
 import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
+import { checkRun, dailyTasks, addToDaily } from './achievements.js';
+import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -107,16 +109,29 @@ async function boot() {
   start({ Runner, fmtDelta, bindInput, park, items, heroes, seed });
 }
 
-// ---------------------------------------------------------------- игра
+// ---------------------------------------------------------------- гра
+// 8 фраз Кирила: бульбашки над ним; якщо з'явиться запис голосу — /audio/kirill/<id>.mp3 (список у manifest.json)
+const SAY = {
+  start: 'Тренере, не наздоженеш!', junk: 'Один бургер не рахується… правда?', combo: 'Залізний режим!',
+  boost: 'Мій «Тарпан»! Поїхали!', coach: 'Тільки не свисток…', stumble: 'Ой… вагон широкий',
+  second: 'Друге дихання!', station: (name) => `${name}! Біжу далі`,
+};
+const CAUGHT = ['«Попався, любителю хот-догів!»', '«Кириле, присідання о шостій!»', '«Від мене не втечеш — я теж бігав!»', '«Ще кілометр — і я б здався. Жартую.»'];
+const CRASH = ['Вагон не поступився. Вагони взагалі вперті.', 'Бах! Тренер навіть не біг — просто підійшов.', 'Не вписався в колію. Буває і з залізними.'];
+const voice = { list: null, el: null };
+fetch('/audio/kirill/manifest.json').then((r) => (r.ok ? r.json() : null)).then((l) => { voice.list = Array.isArray(l) ? l : null; }).catch(() => {});
+
 function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const canvas = $('c');
   const runner = new Runner({ canvas, park, items, heroes, reduced });
-  window.__zkGame = { runner, hooks }; // для S5 и автотестов
-  runner.reset(seed);
-  let warm = false; // до кінця прогріву сцена не малюється: вона під екраном завантаження, а малювання чекало б шейдери синхронно
+  window.__zkGame = { runner, hooks }; // для автотестів і консолі
+  const daySeedV = seed;
+  let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [];
+  const rival = readChallenge();
+  runner.reset(runSeed);
+  let warm = false;
   const warmed = runner.warm().then(() => { warm = true; });
   sfx.prepare();
-  let runSeed = seed, firstRun = true, lastResult = null;
 
   // --- HUD
   const kgEl = $('kg'), lostEl = $('lost'), weightEl = kgEl.closest('.weight');
@@ -129,13 +144,18 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   measure();
   addEventListener('resize', () => { runner.resize(); measure(); });
 
+  let rivalBeaten = false;
   runner.on('weight', ({ kg, delta }) => {
     const text = fmtKg(kg);
     setFlaps(kgEl, text, { animate: !!delta && !reduced, label: `${text} кг` });
     const lost = 190 - kg;
-    lostEl.textContent = lost >= 0 ? `скинув ${fmtKg(lost)} кг` : `набрав ${fmtKg(-lost)} кг`;
+    lostEl.textContent = lost >= 0 ? `скинув ${fmtKg(lost)} кг` : `набрав ${fmtKg(-lost)} кг`;
     lostEl.toggleAttribute('data-bad', lost < 0);
     if (delta) { weightEl.dataset.pulse = delta < 0 ? 'good' : 'bad'; clearTimeout(weightEl._t); weightEl._t = setTimeout(() => delete weightEl.dataset.pulse, 650); }
+    if (rival && !rivalBeaten && lost > rival.kg) {
+      rivalBeaten = true; $('rival').setAttribute('data-done', '');
+      popup({ text: 'Рекорд друга побито!', kind: 'power' }); sfx.comboUp(2);
+    }
   });
   let lastNext = '';
   runner.on('progress', ({ d }) => {
@@ -143,48 +163,72 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     $('routeTrain').style.transform = `translateX(${f * railW}px)`;
     $('routeDone').style.transform = `scaleX(${f.toFixed(4)})`;
     const nextI = STATIONS.findIndex(({ at }) => at > d);
-    stopEls.forEach((s, i) => s.toggleAttribute('data-on', STATIONS[i].at <= d));
-    const txt = nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI].gen} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI].at - d) / 10) * 10))} м`;
-    if (txt !== lastNext) { $('routeNext').textContent = txt; lastNext = txt; }
+    const txt = nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI].gen} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI].at - d) / 10) * 10))} м`;
+    if (txt !== lastNext) { $('routeNext').textContent = txt; lastNext = txt; stopEls.forEach((s, i) => s.toggleAttribute('data-on', STATIONS[i].at <= d)); }
   });
   const pips = [...document.querySelectorAll('.coach__pips i')];
   let coachKey = '';
   runner.on('coach', ({ gap }) => {
-    // пишем в DOM только когда что-то поменялось: событие летит каждый кадр
     const n = gap < 17 ? Math.ceil(((17 - gap) / 16) * 5) : 0;
     const v = (Math.round(Math.max(0, Math.min(1, (9 - gap) / 7)) * 20) / 20).toFixed(2);
-    const torch = (Math.round(Math.max(0, Math.min(1, (15 - gap) / 10)) * 20) / 20).toFixed(2); // ліхтарик тренера світить у спину
+    const torch = (Math.round(Math.max(0, Math.min(1, (15 - gap) / 10)) * 20) / 20).toFixed(2);
     const key = `${n}|${gap < 6}|${v}|${torch}`;
     if (key === coachKey) return;
     coachKey = key;
     pips.forEach((p, i) => p.toggleAttribute('data-on', i < n));
     $('coach').toggleAttribute('data-danger', gap < 6);
     $('vignette').style.opacity = v;
-    $('torch').style.opacity = torch; $('torch').style.visibility = torch === '0.00' ? 'hidden' : 'visible'; // прихований шар не композитується
+    $('torch').style.opacity = torch; $('torch').style.visibility = torch === '0.00' ? 'hidden' : 'visible';
   });
+  const POWER_NAME = { boost: '«Тарпан»', shield: 'Кросівки', magnet: 'Магніт' };
   const powers = {};
   runner.on('power', ({ kind, left }) => {
     let el = powers[kind];
     if (left <= 0) { el?.remove(); delete powers[kind]; return; }
     if (!el) {
-      el = powers[kind] = document.createElement('div'); el.className = 'power';
-      el.innerHTML = `<i class="power__ring"></i><span>${kind === 'boost' ? '«Тарпан»' : 'Кросівки'}</span>`;
+      el = powers[kind] = document.createElement('div'); el.className = `power power--${kind}`;
+      el.innerHTML = `<i class="power__ring"></i><span>${POWER_NAME[kind]}</span>`;
       $('powers').append(el);
     }
-    el.style.setProperty('--p', left.toFixed(3));
+    const p = (Math.round(left * 60) / 60).toFixed(3);
+    if (el._p !== p) { el._p = p; el.style.setProperty('--p', p); }
+  });
+  runner.on('heart', ({ n }) => {
+    let el = powers.heart;
+    if (n <= 0) { el?.remove(); delete powers.heart; return; }
+    if (!el) { el = powers.heart = document.createElement('div'); el.className = 'power power--heart'; $('powers').append(el); }
+    el.innerHTML = `${icons.heart}<span>Друге дихання${n > 1 ? ` ×${n}` : ''}</span>`;
+  });
+  // комбо «чистий біг»
+  const comboEl = $('combo');
+  runner.on('combo', ({ n, mult, up, lost }) => {
+    if (!n) {
+      comboEl.hidden = true;
+      if (lost >= 12) popup({ text: `Комбо ${lost} — обнулилось`, kind: 'bad' });
+      return;
+    }
+    comboEl.hidden = false;
+    $('comboMult').textContent = `×${String(mult).replace('.', ',')}`;
+    $('comboN').textContent = `${n} підряд`;
+    if (up) {
+      popup({ text: `Чистий біг ×${String(mult).replace('.', ',')}`, kind: 'power', label: 'кілограми йдуть швидше' });
+      if (!reduced) comboEl.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    }
   });
   runner.on('boost', ({ on }) => $('speedlines').toggleAttribute('data-on', on && !reduced));
   runner.on('saved', () => popup({ text: 'Кросівки врятували!', kind: 'power' }));
   runner.on('popup', popup);
   runner.on('shout', ({ text }) => shout(text));
   runner.on('station', ({ name }) => station(name));
+  runner.on('event', (ev) => banner(ev));
+  runner.on('say', ({ id, name }) => say(id, name));
+  runner.on('stumble', () => { if (!reduced) document.body.animate([{ filter: 'none' }, { filter: 'saturate(.4) brightness(1.3)' }, { filter: 'none' }], { duration: 260 }); });
   runner.on('pause', (v) => {
     if (v) { show('pause'); sfx.rumble(0); }
     else if (openScreen === 'pause') { show(null); }
   });
   runner.on('end', (result) => onEnd(result));
 
-  // всплывающие «−0,6 кг» над Кириллом
   const pv = runner.tmpV.clone();
   function screenOf(obj, dy) {
     pv.copy(obj.position); pv.y += dy; pv.project(runner.camera);
@@ -192,7 +236,6 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   }
   function popup({ text, kind, label, kg }) {
     const box = $('popups');
-    // серія однакових (вода підряд у бусті) — один напис, що росте: «−0,9 кг ×3», а не каша з трьох
     const same = kg != null && [...box.children].find((c) => c.dataset.label === label && c.getAnimations()[0]?.currentTime < 500);
     if (same) {
       same.dataset.kg = +same.dataset.kg + kg; same.dataset.n = +same.dataset.n + 1;
@@ -207,33 +250,49 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     el.innerHTML = `<b></b>${label ? '<span></span>' : ''}`;
     el.firstChild.textContent = text; if (label) el.lastChild.textContent = label;
     if (kg != null) { el.dataset.kg = kg; el.dataset.n = 1; el.dataset.label = label; }
-    const stack = [...box.children].filter((c) => c.getAnimations().some((a) => a.currentTime < 300)).length; // свежие — выше, не в кашу
-    const x = s.x + (stack % 2 ? 46 : -46) * Math.min(stack, 1);
-    el.style.left = `${x}px`; el.style.top = `${s.y - stack * 34}px`;
+    // сили й комбо — окремий ярус над сценою, щоб не налізати на «−0,3 кг» біля Кирила
+    const big = kind === 'power';
+    const stack = [...box.children].filter((c) => (c.dataset.big === '1') === big && c.getAnimations().some((a) => a.currentTime < (big ? 900 : 300))).length;
+    if (big) {
+      el.dataset.big = '1';
+      el.style.left = `${innerWidth / 2}px`; el.style.top = `${innerHeight * 0.47 - stack * 56}px`;
+    } else {
+      const x = s.x + (stack % 2 ? 46 : -46) * Math.min(stack, 1);
+      el.style.left = `${Math.min(innerWidth - 80, Math.max(80, x))}px`; el.style.top = `${s.y - stack * 34}px`;
+    }
     box.append(el);
     el.animate(reduced
       ? [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }]
       : [{ transform: 'translate(-50%,-80%) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-110%) scale(1.08)', opacity: 1, offset: 0.18 },
         { transform: 'translate(-50%,-180%) scale(1)', opacity: 1, offset: 0.7 }, { transform: 'translate(-50%,-230%) scale(.96)', opacity: 0 }],
-    { duration: 950, easing: 'cubic-bezier(.16,1,.3,1)' }).finished.then(() => el.remove(), () => el.remove());
+    { duration: kind === 'power' ? 1300 : 950, easing: 'cubic-bezier(.16,1,.3,1)' }).finished.then(() => el.remove(), () => el.remove());
   }
-  let bubbleT = 0;
+  // бульбашки: тренер (біла/червона) і Кирило (жовта рамка)
+  const bubbles = [{ el: $('bubble'), t: 0, of: () => runner.coach.object, dy: 2.25 }, { el: $('say'), t: 0, of: () => runner.kirill.object, dy: 2.5 }];
   function shout(text) {
-    const b = $('bubble');
-    b.textContent = text; b.toggleAttribute('data-red', text === 'СПІЙМАВ!');
-    b.hidden = false; bubbleT = 1.5;
-    if (!reduced) b.animate([{ scale: '.4', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' }); // scale окремо: transform тримає позицію
+    const b = bubbles[0];
+    b.el.textContent = text; b.el.toggleAttribute('data-red', text === 'СПІЙМАВ!');
+    b.el.hidden = false; b.t = 1.5;
+    if (!reduced) b.el.animate([{ scale: '.4', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' });
   }
-  function followBubble(dt) {
-    const b = $('bubble');
-    if (b.hidden) return;
-    bubbleT -= dt;
-    if (bubbleT <= 0 && runner.state === 'run') { b.hidden = true; return; }
-    const coach = runner.coach.object;
-    let s = coach.visible ? screenOf(coach, 2.25) : null;
-    if (!s || s.behind || s.y > innerHeight - 40) s = { x: innerWidth / 2, y: innerHeight - 40 };
-    // transform, а не left/top: без перерахунку розкладки щокадру
-    b.style.transform = `translate(${Math.min(innerWidth - 90, Math.max(90, s.x)).toFixed(1)}px, ${Math.max(140, s.y).toFixed(1)}px) translate(-50%, -100%)`;
+  function say(id, name) {
+    const text = typeof SAY[id] === 'function' ? SAY[id](name) : SAY[id];
+    if (!text) return;
+    const b = bubbles[1];
+    b.el.textContent = text; b.el.hidden = false; b.t = 2.2;
+    if (!reduced) b.el.animate([{ scale: '.4', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+    if (voice.list?.includes(id) && sfx.enabled) { voice.el?.pause(); voice.el = new Audio(`/audio/kirill/${id}.mp3`); voice.el.volume = 0.9; voice.el.play().catch(() => {}); }
+  }
+  function followBubbles(dt) {
+    for (const b of bubbles) {
+      if (b.el.hidden) continue;
+      b.t -= dt;
+      if (b.t <= 0 && runner.state === 'run') { b.el.hidden = true; continue; }
+      const o = b.of();
+      let s = o.visible ? screenOf(o, b.dy) : null;
+      if (!s || s.behind || s.y > innerHeight - 40) s = { x: innerWidth / 2, y: innerHeight - 40 };
+      b.el.style.transform = `translate(${Math.min(innerWidth - 90, Math.max(90, s.x)).toFixed(1)}px, ${Math.max(150, s.y).toFixed(1)}px) translate(-50%, -100%)`;
+    }
   }
   async function station(name) {
     const el = $('station');
@@ -245,12 +304,26 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     el._t = setTimeout(() => {
       const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, easing: 'cubic-bezier(.83,0,.17,1)' });
       a.finished.then(() => { el.hidden = true; }, () => { el.hidden = true; });
-    }, 2600);
+    }, 2400);
+  }
+  // оголошення перегону й подій траси (тунель, міст, ларьок, зелена хвиля)
+  const SEG_IDS = ['depot', 'rush', 'repair'];
+  function banner({ id, title, text }) {
+    const el = $('event');
+    $('eventLabel').textContent = SEG_IDS.includes(id) ? 'Перегін' : 'Попереду';
+    $('eventTitle').textContent = title; $('eventText').textContent = text;
+    el.dataset.kind = id; el.hidden = false;
+    if (!reduced) el.animate([{ transform: 'translate(-50%, 16px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
+    clearTimeout(el._t);
+    el._t = setTimeout(() => {
+      const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 360, easing: 'cubic-bezier(.83,0,.17,1)' });
+      a.finished.then(() => { el.hidden = true; }, () => { el.hidden = true; });
+    }, SEG_IDS.includes(id) ? 2600 : 2000);
   }
 
-  // --- ввод
+  // --- ввід
   bindInput($('stage'), (a) => {
-    if (openScreen === 'start' && a === 'jump') return; // стрелка вверх на билете не стартует случайно
+    if (openScreen === 'start' && a === 'jump') return;
     runner.action(a);
   });
   $('pauseBtn').addEventListener('click', () => runner.pause(true));
@@ -258,6 +331,8 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   $('restart').addEventListener('click', () => { runner.pause(false); again(); });
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && openScreen === 'pause') { e.preventDefault(); runner.pause(false); }
+    // миттєвий рестарт з екрана результату: Enter, R або пробіл (не в полі ніку і не на іншій кнопці)
+    if (openScreen === 'end' && ['Enter', 'KeyR', 'Space', 'NumpadEnter'].includes(e.code) && !e.target.closest?.('input, a, button:not(#again)')) { e.preventDefault(); again(); }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (runner.state === 'run') runner.pause(true); sfx.suspend(); }
@@ -270,21 +345,28 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const dt = Math.max(0, (t - last) / 1000); last = t;
     if (!warm) return;
     runner.frame(dt);
-    followBubble(Math.min(dt, 0.05));
+    followBubbles(Math.min(dt, 0.05));
   });
 
   // --- старт
-  fillTicket(runSeed);
-  // убираем загрузку: поезд доезжает, табло — на месте
+  fillTicket();
   Promise.all([warmed, new Promise((r) => setTimeout(r, reduced ? 100 : 650))]).then(() => {
     $('loader').setAttribute('data-out', ''); $('loader').setAttribute('aria-busy', 'false');
     show('start');
   });
 
-  async function go(first) {
-    // старт камери — лише коли звук уже запущений: інакше відкриття аудіопристрою смикає перший обліт
+  function setMode(m) {
+    if (m === mode) return;
+    mode = m; sfx.lane();
+    runSeed = mode === 'day' ? daySeedV : freshSeed();
+    runner.reset(runSeed); resetHud(); fillTicket();
+  }
+  $('modeDay').addEventListener('click', () => setMode('day'));
+  $('modeFree').addEventListener('click', () => setMode('free'));
+
+  async function go(first, quick = false) {
     await Promise.race([sfx.firstTouch(), new Promise((r) => setTimeout(r, 700))]); paintSound();
-    if (localSeed() !== runSeed && navigator.onLine) { // ночь прошла — новая трасса
+    if (mode === 'day' && localSeed() !== runSeed && navigator.onLine) { // ніч минула — нова траса
       const s = await Promise.race([daySeed(), new Promise((r) => setTimeout(() => r({ seed: runSeed }), 2000))]);
       if (s.seed !== runSeed) { runSeed = s.seed; runner.reset(runSeed); }
     }
@@ -296,27 +378,34 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
       if (ctx.startKg !== 190) runner.kg = runner.shownKg = Math.max(90, Math.min(250, ctx.startKg));
     }
     $('hud').hidden = false; measure();
-    runner.start();
+    if (rival) { $('rival').hidden = false; $('rivalName').textContent = rival.nick ? `Рекорд ${rival.nick}` : 'Рекорд друга'; $('rivalKg').textContent = `−${fmtKg(rival.kg)}`; }
+    runner.start(quick);
     firstRun = false;
     logEvent('game_start');
   }
-  $('go').addEventListener('pointerdown', () => sfx.firstTouch(), { once: true }); // палець ще на кнопці — пристрій уже відкривається
+  $('go').addEventListener('pointerdown', () => sfx.firstTouch(), { once: true });
   $('go').addEventListener('click', () => go(firstRun));
 
   function again() {
+    if (openScreen !== 'end' && openScreen !== 'pause' && openScreen) return;
     $('end').hidden = true;
+    if (mode === 'free') runSeed = freshSeed(); // вільний забіг — щоразу нова траса
     runner.reset(runSeed);
     resetHud();
-    go(false);
+    go(false, true);
   }
   $('again').addEventListener('click', again);
 
   function resetHud() {
     Object.values(powers).forEach((p) => p.remove()); for (const k in powers) delete powers[k];
-    $('speedlines').removeAttribute('data-on'); $('vignette').style.opacity = 0; $('torch').style.opacity = 0; $('torch').style.visibility = 'hidden'; coachKey = ''; $('bubble').hidden = true;
-    setFlaps(kgEl, fmtKg(190), { animate: false }); lostEl.textContent = 'скинув 0,0 кг'; lostEl.removeAttribute('data-bad');
+    $('speedlines').removeAttribute('data-on'); $('vignette').style.opacity = 0; $('torch').style.opacity = 0; $('torch').style.visibility = 'hidden'; coachKey = '';
+    for (const b of bubbles) b.el.hidden = true;
+    $('event').hidden = true; $('station').hidden = true; comboEl.hidden = true;
+    rivalBeaten = false; $('rival').removeAttribute('data-done');
+    setFlaps(kgEl, fmtKg(190), { animate: false }); lostEl.textContent = 'скинув 0,0 кг'; lostEl.removeAttribute('data-bad');
   }
 
+  // --- кінець забігу
   async function onEnd(result) {
     lastResult = result;
     logEvent('game_finish');
@@ -324,54 +413,97 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
       $('hud').hidden = true;
       try { await hooks.finale(result, { runner, scene: runner.scene, camera: runner.camera, renderer: runner.renderer }); } catch (e) { console.error('finale', e); }
     }
-    const finish = result.reason === 'finish';
+    const finish = result.reason === 'finish', gained = result.weight > 190;
     const end = $('end');
-    end.toggleAttribute('data-finish', finish);
-    $('endLabel').textContent = finish ? 'Кінцева · Нове життя' : 'Кінець рейсу';
-    $('end-title').textContent = finish ? 'Нове життя!' : 'Спіймав!';
-    $('endText').textContent = finish
-      ? 'Добіг до кінцевої! Фінал у кабіні «Тарпана» — вже скоро.'
-      : result.reason === 'crash'
-        ? (result.stats.bumps > 2 ? 'Вагони сьогодні якісь широкі. Тренер тут як тут.' : 'Не вписався в колію — і тренер тут як тут.')
-        : 'Хот-доги тягнуть назад. Тренер наздогнав.';
-    const gained = result.weight > 190;
+    end.dataset.reason = result.reason;
+    $('endStamp').textContent = finish ? 'ФІНІШ!' : result.reason === 'coach' ? 'СПІЙМАВ!' : 'БАХ!';
+    $('end-title').textContent = finish ? 'Нове життя!' : result.reason === 'coach' ? 'Спіймав!' : 'Врізався';
+    $('endLabel').textContent = finish ? 'Кінцева · Нове життя' : mode === 'day' ? `Рейс дня · ${dayLabel(runSeed)}` : 'Вільний забіг';
+    $('endText').textContent = finish ? 'Добіг до кінцевої! Фінал у кабіні «Тарпана» — вже скоро.'
+      : result.reason === 'coach' ? r3(CAUGHT) : r3(CRASH);
     const kgEl2 = $('endKg');
-    kgEl2.textContent = gained ? `+${fmtKg(result.weight - 190)} кг` : `−${fmtKg(result.kg)} кг`;
+    kgEl2.textContent = gained ? `+${fmtKg(result.weight - 190)} кг` : `−${fmtKg(result.kg)} кг`;
     kgEl2.toggleAttribute('data-bad', gained);
+    document.querySelector('.result__pre').textContent = gained ? 'Кирило набрав' : 'Я скинув за Кирила';
     const st = STATIONS[result.station];
-    $('endMeta').textContent = `190 → ${fmtKg(result.weight)} кг · ${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}`;
-    const fresh = saveBest(runSeed, result);
-    // рекорд
+    $('endMeta').textContent = `${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}${result.stats.maxCombo >= 3 ? ` · комбо ${result.stats.maxCombo}` : ''}`;
+    // друг
+    const er = $('endRival');
+    if (rival) {
+      er.hidden = false;
+      const diff = Math.round((result.kg - rival.kg) * 10) / 10;
+      er.textContent = diff > 0 ? `Побив рекорд ${rival.nick || 'друга'} на ${fmtKg(diff)} кг!` : `До рекорду ${rival.nick || 'друга'} бракує ${fmtKg(-diff || 0.1)} кг`;
+      er.toggleAttribute('data-done', diff > 0);
+    } else er.hidden = true;
+    // досягнення і завдання дня
+    lastAch = checkRun(result, { beatFriend: rival && result.kg > rival.kg });
+    const ach = $('endAch');
+    ach.hidden = !lastAch.length;
+    ach.innerHTML = lastAch.map((a) => `<span class="achip"><b></b><span></span></span>`).join('');
+    [...ach.children].forEach((c, i) => { c.querySelector('b').textContent = lastAch[i].title; c.querySelector('span').textContent = lastAch[i].text; c.title = lastAch[i].text; });
+    paintTasks($('endTasks'), addToDaily(daySeedV, result));
+    // рекорд — лише «Рейс дня»
+    const fresh = mode === 'day' && saveBest(runSeed, result);
     const form = $('record'), msg = $('recordMsg'), input = $('nick'), btn = $('recordBtn');
-    form.hidden = false; btn.hidden = false; btn.disabled = false; input.disabled = false; input.removeAttribute('aria-invalid');
-    input.value = nick.get();
-    msg.removeAttribute('data-tone');
-    if (result.durationMs < 5000) { form.hidden = true; }
-    else msg.textContent = fresh && result.kg > 0 ? 'Твій кращий забіг сьогодні!' : '';
+    form.hidden = mode !== 'day' || result.durationMs < 5000; $('freeNote').hidden = mode === 'day';
+    btn.hidden = false; btn.disabled = false; input.disabled = false; input.removeAttribute('aria-invalid');
+    input.value = nick.get(); msg.removeAttribute('data-tone');
+    msg.textContent = fresh && result.kg > 0 ? 'Твій кращий забіг сьогодні!' : '';
+    $('shareMsg').textContent = '';
     show('end');
+    if (!reduced) $('endStamp').animate([{ transform: 'rotate(-14deg) scale(2.4)', opacity: 0 }, { transform: 'rotate(-14deg) scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'rotate(-14deg) scale(1)', opacity: 1 }],
+      { duration: 520, delay: 180, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+    if (lastAch.length) setTimeout(() => sfx.comboUp(2), 400);
     hooks.result.forEach((f) => { try { f(result); } catch (e) { console.error(e); } });
+  }
+
+  $('shareCard').addEventListener('click', async () => {
+    if (!lastResult) return;
+    const msg = $('shareMsg'); msg.removeAttribute('data-tone'); msg.textContent = 'Друкуємо квиток…';
+    const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { achievements: lastAch, daily: mode === 'day' });
+    const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
+    const r = await shareCard(blob, { text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Твоя черга!`, url });
+    if (r === 'downloaded' && touch) showCard(blob);
+    msg.dataset.tone = 'ok';
+    msg.textContent = r === 'shared' ? 'Надіслано!' : r === 'downloaded' ? (touch ? 'Затисни картинку, щоб зберегти' : 'Карточку збережено — кидай у сторіс') : '';
+  });
+  $('shareLink').addEventListener('click', async () => {
+    if (!lastResult) return;
+    const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
+    const r = await shareLink({ text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Поб'єш?`, url });
+    const msg = $('shareMsg'); msg.dataset.tone = r === 'fail' ? 'err' : 'ok';
+    msg.textContent = r === 'copied' ? 'Посилання скопійовано — кидай другу' : r === 'shared' ? 'Надіслано!' : r === 'fail' ? 'Не вийшло скопіювати' : '';
+  });
+  // у вбудованих браузерах Instagram/TikTok завантаження часто не працює — показуємо картинку на весь екран
+  function showCard(blob) {
+    const box = document.createElement('div'); box.className = 'cardview'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Карточка для сторіс');
+    const img = new Image(); img.src = URL.createObjectURL(blob); img.alt = `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг`;
+    const close = document.createElement('button'); close.className = 'icon-btn cardview__close'; close.type = 'button'; close.setAttribute('aria-label', 'Закрити'); close.innerHTML = icons.close;
+    const tip = document.createElement('p'); tip.textContent = 'Затисни картинку, щоб зберегти';
+    box.append(img, tip, close); document.body.append(box);
+    close.onclick = () => { box.remove(); URL.revokeObjectURL(img.src); };
   }
 
   $('record').addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = $('nick'), msg = $('recordMsg'), btn = $('recordBtn');
     const name = input.value.trim().replace(/\s+/g, ' ');
-    const say = (text, tone) => { msg.textContent = text; if (tone) msg.dataset.tone = tone; else msg.removeAttribute('data-tone'); };
-    if (!name) { input.setAttribute('aria-invalid', 'true'); say(NICK_ERRORS.nick_empty, 'err'); input.focus(); return; }
-    if (!lastResult) return;
-    btn.disabled = true; btn.setAttribute('data-loading', ''); say('Компостуємо квиток…');
+    const sayMsg = (text, tone) => { msg.textContent = text; if (tone) msg.dataset.tone = tone; else msg.removeAttribute('data-tone'); };
+    if (!name) { input.setAttribute('aria-invalid', 'true'); sayMsg(NICK_ERRORS.nick_empty, 'err'); input.focus(); return; }
+    if (!lastResult || mode !== 'day') return;
+    btn.disabled = true; btn.setAttribute('data-loading', ''); sayMsg('Компостуємо квиток…');
     try {
       const r = await submitRecord(lastResult, name);
       nick.set(r.nick || name);
-      say(`Записано! №${r.rankDay} за сьогодні й №${r.rankWeek} за тиждень.`, 'ok');
+      sayMsg(`Записано! №${r.rankDay} за сьогодні й №${r.rankWeek} за тиждень.`, 'ok');
       btn.hidden = true; input.disabled = true;
       hooks.result.forEach((f) => { try { f({ ...lastResult, record: r }); } catch { /* S5 */ } });
     } catch (err) {
       const code = err.code;
       btn.disabled = false;
-      if (code in NICK_ERRORS) { input.setAttribute('aria-invalid', 'true'); say(NICK_ERRORS[code], 'err'); input.focus(); }
-      else if (code === 'queued') { nick.set(name); say('Немає мережі — рекорд у черзі, надішлемо сам.', 'ok'); btn.hidden = true; }
-      else say({
+      if (code in NICK_ERRORS) { input.setAttribute('aria-invalid', 'true'); sayMsg(NICK_ERRORS[code], 'err'); input.focus(); }
+      else if (code === 'queued') { nick.set(name); sayMsg('Немає мережі — рекорд у черзі, надішлемо сам.', 'ok'); btn.hidden = true; }
+      else sayMsg({
         implausible: 'Цей забіг не схожий на справжній — рекорд не прийнято.', bad_values: 'Цей забіг не схожий на справжній — рекорд не прийнято.',
         bad_seed: 'Рейс дня вже змінився — цей забіг не зарахуємо.', too_fast: 'Зачекай кілька секунд і спробуй ще.',
         rate_limited: 'На сьогодні рекордів досить — повертайся завтра.',
@@ -380,27 +512,51 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   });
   $('nick').addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
 
-  async function fillTicket(s) {
-    const date = String(s);
-    $('seedLabel').textContent = `${date.slice(6, 8)}.${date.slice(4, 6)} · № ${date.slice(4)}`;
-    const b = bestToday(s);
-    if (b && b.kg > 0) { $('best').hidden = false; $('best').innerHTML = `Твій кращий сьогодні: <b>−${fmtKg(b.kg)} кг</b>`; }
+  async function fillTicket() {
+    const day = mode === 'day';
+    $('modeDay').setAttribute('aria-pressed', day); $('modeFree').setAttribute('aria-pressed', !day);
+    $('modeLabel').textContent = day ? 'Одна траса на всіх' : 'Щоразу нова траса';
+    $('seedLabel').textContent = day ? `${dayLabel(runSeed)} · № ${String(runSeed).slice(4)}` : `№ ${String(runSeed).slice(-4)}`;
+    const b = day && bestToday(runSeed);
+    $('best').hidden = !(b && b.kg > 0);
+    if (b && b.kg > 0) $('best').innerHTML = `Твій кращий сьогодні: <b>−${fmtKg(b.kg)} кг</b>`;
+    if (rival) {
+      const rc = $('rivalCall'); rc.hidden = false;
+      rc.textContent = `${rival.nick ? `«${rival.nick}»` : 'Друг'} скинув за Кирила ${fmtKg(rival.kg)} кг. Твоя черга!`;
+    }
+    paintTasks($('tasks'), dailyTasks(daySeedV));
     controls();
-    const L = await dayLeader();
     const el = $('leader');
-    if (!L) return;
+    if (!day) { el.textContent = 'Тренування без рекордів — для розминки й завдань дня'; return; }
+    el.textContent = 'Одна траса на всіх до півночі';
+    const L = await dayLeader();
+    if (!L || mode !== 'day') return;
     if (!L.leader) { el.textContent = 'Сьогодні ще ніхто не біг. Будь першим!'; return; }
     el.textContent = 'Лідер дня: ';
-    const n = document.createElement('b'); n.textContent = `${L.leader.nick} · −${fmtKg(L.leader.kg)} кг`;
+    const n = document.createElement('b'); n.textContent = `${L.leader.nick} · −${fmtKg(L.leader.kg)} кг`;
     n.style.color = 'var(--ink-100)'; n.title = L.leader.nick;
     el.append(n);
   }
+  function paintTasks(ul, tasks) {
+    ul.innerHTML = tasks.map(() => '<li><i></i><span></span><b></b></li>').join('');
+    [...ul.children].forEach((li, i) => {
+      const t = tasks[i];
+      li.toggleAttribute('data-done', t.done); li.toggleAttribute('data-new', !!t.justDone);
+      li.style.setProperty('--p', (t.have / t.goal).toFixed(3));
+      li.querySelector('span').textContent = t.text;
+      li.querySelector('b').textContent = t.done ? 'Є!' : `${nf.format(Math.floor(t.have))}/${nf.format(t.goal)}`;
+    });
+  }
   function controls() {
     const arrow = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-    const items = touch
+    const list = touch
       ? [[arrow('<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>'), 'Свайп — колія'], [arrow('<path d="M12 20V4M7 9l5-5 5 5"/>'), 'Вгору — стрибок'],
         [arrow('<path d="M12 4v16M7 15l5 5 5-5"/>'), 'Вниз — підкат'], [arrow('<path d="M9 6v12M15 6v12"/>'), 'Пауза — вгорі']]
-      : [['<kbd>←</kbd>', '<kbd>→</kbd> або A D'], ['<kbd>↑</kbd>', 'стрибок, W'], ['<kbd>↓</kbd>', 'підкат, S'], ['<kbd>Esc</kbd>', 'пауза']];
-    $('controls').innerHTML = items.map(([i, t]) => `<li>${i}<span>${t}</span></li>`).join('');
+      : [['<kbd>←</kbd>', '<kbd>→</kbd> або A D'], ['<kbd>↑</kbd>', 'стрибок, тримай — вище'], ['<kbd>↓</kbd>', 'підкат, S'], ['<kbd>Esc</kbd>', 'пауза']];
+    $('controls').innerHTML = list.map(([i, t]) => `<li>${i}<span>${t}</span></li>`).join('');
   }
 }
+
+const freshSeed = () => 1 + Math.floor(Math.random() * 2147483646);
+const dayLabel = (s) => { s = String(s); return s.length === 8 ? `${s.slice(6, 8)}.${s.slice(4, 6)}` : ''; };
+const r3 = (a) => a[Math.floor(Math.random() * a.length)];
