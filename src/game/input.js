@@ -1,12 +1,11 @@
-// Керування: свайпи (телефон), стрілки і WASD (клавіатура). Дії: left, right, jump, jumpUp, slide, pause.
-// jumpUp — відпустив стрибок: коротке натискання = нижчий стрибок, утримання = повний.
+// Керування: свайпи (телефон), стрілки і WASD (клавіатура). Дії: left, right, jump, slide, pause.
+// Один свайп — одна дія: довгий свайп не перестрибує через колію. Стрибок завжди повний.
 const KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'slide', KeyS: 'slide',
   Escape: 'pause', KeyP: 'pause',
 };
 const SWIPE = 24;  // px — коротше вважається тапом
-const HOLD = 140;  // мс: палець після свайпу вгору тримається довше — повний стрибок
 
 export function bindInput(target, onAction) {
   const onKey = (e) => {
@@ -17,37 +16,26 @@ export function bindInput(target, onAction) {
     e.preventDefault();
     onAction(a);
   };
-  const onKeyUp = (e) => { if (KEYS[e.code] === 'jump') onAction('jumpUp'); };
-  let sx = 0, sy = 0, id = null, fired = null, holdT = 0;
+  let sx = 0, sy = 0, id = null, fired = false;
   const down = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    id = e.pointerId; sx = e.clientX; sy = e.clientY; fired = null;
+    id = e.pointerId; sx = e.clientX; sy = e.clientY; fired = false;
   };
   const move = (e) => {
-    if (e.pointerId !== id) return;
+    if (e.pointerId !== id || fired) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE) return;
-    // кілька свайпів одним пальцем: після спрацювання точка відліку переїжджає — «ліво-ліво» без відпускання
-    const a = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy < 0 ? 'jump' : 'slide');
-    if (fired === a && a !== 'left' && a !== 'right') return;
-    fired = a; sx = e.clientX; sy = e.clientY;
-    onAction(a);
-    if (a === 'jump') { clearTimeout(holdT); holdT = setTimeout(() => { holdT = 0; }, HOLD); }
+    fired = true;
+    onAction(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy < 0 ? 'jump' : 'slide'));
   };
-  const up = (e) => {
-    if (e.pointerId !== id) return;
-    id = null;
-    // швидко відпустив після свайпу вгору — короткий стрибок; тримав — повний
-    if (fired === 'jump' && holdT) { clearTimeout(holdT); holdT = 0; onAction('jumpUp'); }
-  };
+  const up = (e) => { if (e.pointerId === id) id = null; };
   addEventListener('keydown', onKey);
-  addEventListener('keyup', onKeyUp);
   target.addEventListener('pointerdown', down);
   target.addEventListener('pointermove', move);
   target.addEventListener('pointerup', up);
   target.addEventListener('pointercancel', up);
   return () => {
-    removeEventListener('keydown', onKey); removeEventListener('keyup', onKeyUp);
+    removeEventListener('keydown', onKey);
     target.removeEventListener('pointerdown', down); target.removeEventListener('pointermove', move);
     target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', up);
   };
