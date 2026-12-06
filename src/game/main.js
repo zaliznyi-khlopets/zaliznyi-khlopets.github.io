@@ -552,7 +552,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const list = touch
       ? [[arrow('<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>'), 'Свайп — колія'], [arrow('<path d="M12 20V4M7 9l5-5 5 5"/>'), 'Вгору — стрибок'],
         [arrow('<path d="M12 4v16M7 15l5 5 5-5"/>'), 'Вниз — підкат'], [arrow('<path d="M9 6v12M15 6v12"/>'), 'Пауза — вгорі']]
-      : [['<kbd>←</kbd>', '<kbd>→</kbd> або A D'], ['<kbd>↑</kbd>', 'стрибок, тримай — вище'], ['<kbd>↓</kbd>', 'підкат, S'], ['<kbd>Esc</kbd>', 'пауза']];
+      : [['<kbd>←</kbd>', '<kbd>→</kbd> або A D'], ['<kbd>↑</kbd>', 'стрибок, W або пробіл'], ['<kbd>↓</kbd>', 'підкат, S'], ['<kbd>Esc</kbd>', 'пауза']];
     $('controls').innerHTML = list.map(([i, t]) => `<li>${i}<span>${t}</span></li>`).join('');
   }
 }

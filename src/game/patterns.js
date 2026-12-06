@@ -153,8 +153,8 @@ class Grid {
         for (const t of [l - 1, l + 1]) if (t >= 0 && t < 3 && this.laneFree(t, i, i + S + 3)) this.mark('G', t, i + S + 3, from, to); // зіскок збоку
       }
     }
-    // стрибок (із землі чи з платформи): повний і короткий
-    if (c === FREE || c === RAMP || c === DECK) { this.jump(l, i, v, false, from, to); this.jump(l, i, v, true, from, to); }
+    // стрибок (із землі чи з платформи): гравець стрибає лише на повну висоту
+    if (c === FREE || c === RAMP || c === DECK) this.jump(l, i, v, false, from, to);
   }
 
   jump(l, i, v, short, from, to) {

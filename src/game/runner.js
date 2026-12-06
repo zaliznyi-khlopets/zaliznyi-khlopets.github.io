@@ -769,7 +769,8 @@ export class Runner {
     const portrait = cam.aspect < 0.8;
     const back = (portrait ? 8.8 : 8.6) + this.camBoost * 2.5 - this.camEnd * 3.4;
     const up = (portrait ? 5.0 : 4.9) + this.camBoost * 1.6 - this.camEnd * 2.2;
-    const ty = p.y * 0.75;
+    // у стрибку камера тримається поверхні під ногами — стрибок видно на всю висоту
+    const ty = (p.ground ? p.y : Math.min(p.y, this.shadowY(p))) * 0.75;
     this.camY = snap ? ty : MathUtils.lerp(this.camY ?? ty, ty, Math.min(1, dt * 5));
     const tx = p.x * 0.8;
     this.camX = snap ? tx : MathUtils.lerp(this.camX ?? tx, tx, Math.min(1, dt * 7));
