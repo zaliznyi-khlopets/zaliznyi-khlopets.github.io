@@ -1,0 +1,3 @@
+1440×900, DPR 1            {"gpu":"ANGLE (Intel, Intel(R) HD Graphics 520 (0x00001916) Direct3D11 vs_5_0 ps_5_0, D3D11)","fps":75.8,"p95":20.5,"p99":33.7,"dropped":"5.1%","dpr":1,"calls":91,"tris":139857,"state":"run","d":214}
+390×844, DPR 2 (телефон)   {"gpu":"ANGLE (Intel, Intel(R) HD Graphics 520 (0x00001916) Direct3D11 vs_5_0 ps_5_0, D3D11)","fps":93.1,"p95":16.9,"p99":32.5,"dropped":"3.7%","dpr":1.5,"calls":91,"tris":144349,"state":"run","d":196}
+1920×1080, DPR 1           {"gpu":"ANGLE (Intel, Intel(R) HD Graphics 520 (0x00001916) Direct3D11 vs_5_0 ps_5_0, D3D11)","fps":61.3,"p95":32.8,"p99":42.3,"dropped":"14.3%","dpr":1,"calls":90,"tris":140323,"state":"run","d":291}
