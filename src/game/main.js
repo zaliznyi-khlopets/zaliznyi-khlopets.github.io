@@ -10,7 +10,6 @@ import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 import { getRoute, isUnlocked } from '../donate.js';
-import { track } from '../analytics.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);

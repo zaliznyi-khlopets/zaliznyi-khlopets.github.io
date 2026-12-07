@@ -55,6 +55,11 @@ function load() {
 }
 
 function renderJar(r) {
+  if (!r.totalUah && !r.linked) { // сума банки прихована, а токена ще нема: не показуємо «0 ₴», поки не знаємо правди
+    $('[data-route-state]').innerHTML = '<i class="lamp-dot lamp-dot--amber"></i><span>Підключаємо банку</span>';
+    $('[data-route-meta]').innerHTML = `Ціль ${uah(GOAL_UAH)}${NB}₴. Перша станція ${esc(STATIONS[1].name)} на${NB}${uah(STATIONS[1].uah)}${NB}₴`;
+    return;
+  }
   setFlaps($('[data-flap="jar"]'), uah(r.totalUah).replace(new RegExp(NB, 'g'), ' '), { label: `${uah(r.totalUah)} гривень у банці` });
   const pct = Math.min(1, r.totalUah / GOAL_UAH);
   requestAnimationFrame(() => { $('[data-route-bar]').style.transform = `scaleX(${pct.toFixed(4)})`; });

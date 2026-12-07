@@ -7,7 +7,6 @@ import { boardLoading, renderBoard, renderTracks, startCountdown, errorNotice, s
 import { initForecast, setClosed } from './forecast.js';
 import { initRecords } from './records.js';
 import { initRoute, passData } from './route.js';
-import { track } from './analytics.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 let board = null;

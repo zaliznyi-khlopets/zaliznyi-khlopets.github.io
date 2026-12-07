@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
   try {
     const r = await get(`https://api.monobank.ua/bank/jar/${JAR.extJarId}`);
     const j = r.ok ? await r.json() : null;
-    if (j && Number.isFinite(j.amount) && j.amount >= 0) { patch.jar_kop = Math.round(j.amount); patch.jar_at = now.toISOString(); }
+    if (j && Number.isFinite(j.amount) && j.amount > 0) { // 0 = накопичене приховане в налаштуваннях банки: не затираємо суму з виписки patch.jar_kop = Math.round(j.amount); patch.jar_at = now.toISOString(); }
     else log.push(`public ${r.status}`);
   } catch { log.push("public timeout"); }
 
