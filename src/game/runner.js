@@ -70,6 +70,8 @@ export class Runner {
       ? Object.fromEntries(models.map((n) => [n, Math.ceil(consists.POOL_CAP[n] * 1.5)])) // наш обрій 200 м, а не 170
       : { coach: 24, boxcar: 22, tank: 18, flatcar: 14, loco_diesel: 12, loco_electric: 10, elektrychka_head: 12, elektrychka_car: 12, tarpan_head: 8, tarpan_car: 8 };
     this.lens = Object.fromEntries([...new Set([...models, ...Object.keys(CAR_LEN)])].map((k) => [k, park.models[k]?.extras?.length ?? CAR_LEN[k] ?? 14]));
+    // справжній верх моделі: глухий состав (електричка 4,86, 2ТЕ116 3,8, цистерна 4,5) вищий за дах 3,57 з плану траси
+    this.heights = Object.fromEntries(Object.entries(park.models).map(([k, m]) => [k, m.box?.max.y ?? 0]));
 
     // пули
     this.pools = {};
@@ -152,7 +154,7 @@ export class Runner {
     };
     this.d = 0; this.kg = START_KG; this.shownKg = START_KG; this.time = 0;
     this.coachGap = 9; this.state = 'idle'; this.stationNext = 1; this.paused = false; this.shoutT = 0; this.clackD = 0;
-    this.endSent = false; this.endT = 0; this.shake = 0; this.coachX = 0; this.speed = 0; this.endReason = '';
+    this.endSent = false; this.endT = 0; this.shake = 0; this.crashO = null; this.coachX = 0; this.speed = 0; this.endReason = '';
     this.combo = 0; this.mult = 1;
     this.said = {};
     this.stats = {
@@ -317,6 +319,8 @@ export class Runner {
         if (idx === null) { console.warn('пул вичерпано', c.name); continue; } // колізія лишається: краще без кількох вагонів, ніж невидима стіна
         a.slots.push({ name: c.name, idx, dz: -c.z, flip: c.flip });
       }
+      // по глухому не бігають: зіткнення за справжньою висотою, інакше з даху Кирило «проходив» крізь кузов
+      if (!o.runnable) for (const c of L.cars) a.top = Math.max(a.top, this.heights[c.name] ?? 0);
     } else if (o.kind === 'ramp') this.slot(a, 'ramp', 3.5);
     else if (o.kind === 'barrier') { this.slot(a, 'barrier_post', 0); this.slot(a, 'barrier_arm', 0); }
     else if (SMALL[o.kind]) this.slot(a, SMALL[o.kind], o.kind === 'cart' ? 1.2 : o.kind === 'signal' ? 0.35 : o.kind === 'buffer' ? 0 : 0.2);
@@ -367,7 +371,14 @@ export class Runner {
   }
   freePickup(p) { this.itemPools[p.kind].release(p.idx); }
 
-  topAt(o, d) { return o.kind === 'ramp' ? ROOF * MathUtils.clamp((d - o.dNear) / 7, 0, 1) : o.top; }
+  topAt(o, d) {
+    if (o.kind === 'ramp') return ROOF * MathUtils.clamp((d - o.dNear) / 7, 0, 1);
+    if (o.kind === 'train' && !o.runnable) { // верх вагона під Кирилом: секція 2ТЕ116 3,8, а цистерна за нею 4,5
+      const x = d - o.dNear;
+      for (const s of o.slots) if (Math.abs(x - s.dz) <= this.lens[s.name] / 2 + 0.3) return this.heights[s.name] ?? o.top;
+    }
+    return o.top;
+  }
 
   groundAt(lane, d, y) {
     let g = 0;
@@ -428,10 +439,12 @@ export class Runner {
       else if (o.kind === 'barrier' && o.dNear - d < 50) this.placeObstacle(o);
     }
 
-    // колія: «пружина» з критичним згасанням — розгін, інерція, без лінійного ривка
-    const w = PHYS.LANE_W * heavyK(this.kg), tx = LANES[p.lane];
-    p.vx += (w * w * (tx - p.x) - 2 * w * p.vx) * dt;
-    p.x += p.vx * dt;
+    // колія: «пружина» з критичним згасанням — розгін, інерція, без лінійного ривка.
+    // Точний розв'язок, а не крок Ейлера: при w·dt > 1 (20–30 кадрів/с на слабкому ноутбуці) Ейлер розходився,
+    // Кирило з камерою летіли за колію й назад.
+    const w = PHYS.LANE_W * heavyK(this.kg), e = p.x - LANES[p.lane], c = p.vx + w * e, ex = Math.exp(-w * dt);
+    p.x = LANES[p.lane] + (e + c * dt) * ex;
+    p.vx = (p.vx - w * c * dt) * ex;
 
     // вертикаль
     const lane = p.lane;
@@ -540,7 +553,8 @@ export class Runner {
       const dx = Math.abs(p.x - LANES[o.lane]);
       if (dx > 1.25) continue;
       if (o.kind === 'beam') { if (p.slideT > 0) { if (!o.counted) { o.counted = true; this.stats.slides++; } continue; } }
-      else if (p.y >= this.topAt(o, d) - 0.45) { if (o.kind !== 'train' && !o.counted && !p.ground) { o.counted = true; this.stats.hops++; } continue; }
+      // на глухий не стають: зачепився ногами за край — удар, а не «пройшов» по кузову
+      else if (p.y >= this.topAt(o, d) - (o.kind === 'train' && !o.runnable ? 0 : 0.45)) { if (o.kind !== 'train' && !o.counted && !p.ground) { o.counted = true; this.stats.hops++; } continue; }
       // боком: Кирило ще між коліями — відкидає назад, не смерть
       if (o.lane !== p.lane || dx > 0.75) {
         if (p.invulnT > 0) continue;
@@ -800,7 +814,7 @@ export class Runner {
 
   // ---------------------------------------------------------------- фінали
   crash(o) {
-    this.state = 'dead'; this.endT = 0; this.endReason = 'crash';
+    this.state = 'dead'; this.endT = 0; this.endReason = 'crash'; this.crashO = o;
     this.p.slideT = 0; this.p.stumbleT = 0;
     this.kirill.play('Fall', { fade: 0.08 });
     this.shake = 0.6; sfx.crash(); vibrate([80, 40, 120]);
@@ -838,7 +852,13 @@ export class Runner {
     this.endT += dt;
     const p = this.p;
     if (this.state === 'dead') {
-      if (p.y > 0 && !p.ground) { p.vy -= G * dt; p.y = Math.max(this.groundAt(p.lane, this.d, p.y), p.y + p.vy * dt); }
+      if (p.y > 0 && !p.ground) {
+        // вдарився згори об кузов — лишається на ньому, а не падає крізь вагон на землю
+        const o = this.crashO, top = o?.kind === 'train' && this.d > o.dNear + 0.3 && this.d < o.dFar ? this.topAt(o, this.d) : 0;
+        const floor = Math.max(p.y > top - 1.3 ? top : 0, this.groundAt(p.lane, this.d, p.y));
+        p.vy -= G * dt; p.y = Math.max(floor, p.y + p.vy * dt);
+        if (p.y <= floor) { p.ground = true; p.vy = 0; } // камера тримається його висоти, а не землі під вагоном
+      }
       this.coachGap = Math.max(1.1, this.coachGap - dt * 9);
       if (this.coachGap <= 1.15 && this.coach.current !== this.coach.actions.Wave) this.coach.play('Wave', { fade: 0.3 });
       if (this.endT > 1.9 && !this.endSent) { this.endSent = true; this.emit('end', { ...this.result, reason: this.endReason }); }
