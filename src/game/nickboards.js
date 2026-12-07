@@ -3,7 +3,7 @@
 // Порядок — за місцем у черзі (seat): перша растяжка за 60 м від Лозової — пасажир №1, далі по порядку, потім по колу.
 // Пул із 7 порталів (у кадрі до 5): у кожного свій canvas 1024×176, перемальовується лише коли портал бере новий нік.
 import {
-  BoxGeometry, CanvasTexture, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace,
+  BoxGeometry, CanvasTexture, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LANE } from './world.js';
@@ -44,7 +44,7 @@ export async function makeNickBoards(scene, passengers) {
     return { frame, canvas, tex, bMat, fMat, at: -1, alpha: 1 };
   });
 
-  let track = null, slotD = FIRST, nickI = 0, blocked = [];
+  let track = null, slotD = FIRST, nickI = 0, blocked = [], hud = [], hudT = 0;
   const reset = (runner) => {
     track = runner.track; slotD = FIRST; nickI = 0;
     for (const g of gantries) { g.at = -1; g.frame.visible = false; }
@@ -66,11 +66,14 @@ export async function makeNickBoards(scene, passengers) {
         g.at = slotD; g.alpha = -1; g.frame.position.set(0, 0, -slotD); g.frame.visible = true;
         slotD += gap;
       }
-      // камера на дахах і в «Тарпані» піднімається до табло: розчиняємо портал на підході, щоб не пролітати крізь нього
+      if (--hudT <= 0) { hud = hudRects(); hudT = 60; }
+      const view = runner.renderer.domElement.getBoundingClientRect();
+      // камера на дахах і в «Тарпані» піднімається до табло: розчиняємо портал на підході, щоб не пролітати крізь нього.
+      // На підльоті поперечина лізе вгору екрана — гасимо портал, поки він не дійшов до HUD (вага, маршрут, тренер, кнопки).
       for (const g of gantries) {
         if (g.at < 0) continue;
         const dz = cam.z + g.at;
-        const a = cam.y > BY - BH ? Math.min(1, Math.max(0, (dz - 4) / 10)) : 1;
+        const a = Math.min(cam.y > BY - BH ? Math.min(1, Math.max(0, (dz - 4) / 10)) : 1, hudAlpha(runner.camera, g.at, view, hud));
         if (Math.abs(a - g.alpha) < 0.01) continue;
         g.alpha = a; g.bMat.opacity = g.fMat.opacity = a; g.frame.visible = a > 0.01;
       }
@@ -109,3 +112,20 @@ function paint(g, { nick, seat }) {
 }
 
 function round(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
+
+// Плашки HUD у px екрана. Читаємо раз на секунду, а не щокадру: getBoundingClientRect змушує браузер рахувати розкладку.
+const HUD_SEL = '#hud .weight, #hud .hud__btns, #hud .route, #hud .coach';
+function hudRects() { return [...document.querySelectorAll(HUD_SEL)].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0); }
+
+// 1 — портал нижче HUD, 0 — верх поперечини дійшов до нижнього краю плашки, що над ним (з запасом 8 px). Гасне за 28 px руху вгору (~0,2–0,3 с на бігу): на 390 px нік до того цілий.
+const L = new Vector3(), R = new Vector3();
+function hudAlpha(camera, at, view, hud) {
+  if (!hud.length) return 1;
+  L.set(-POST_X, TOP + 0.13, -at).project(camera); R.set(POST_X, TOP + 0.13, -at).project(camera);
+  if (L.z > 1 || R.z > 1) return 0; // за камерою
+  const top = view.top + (1 - Math.max(L.y, R.y)) / 2 * view.height;
+  const left = view.left + (Math.min(L.x, R.x) + 1) / 2 * view.width, right = view.left + (Math.max(L.x, R.x) + 1) / 2 * view.width;
+  let limit = -Infinity;
+  for (const r of hud) if (r.right > left && r.left < right) limit = Math.max(limit, r.bottom);
+  return Math.min(1, Math.max(0, (top - limit - 8) / 28));
+}

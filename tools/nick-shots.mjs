@@ -1,6 +1,6 @@
 // Кадри растяжок з ніками у звичайному забігу (автопилот, звичайна камера): 3 і 60 пасажирів, 390×844 і 1440×900.
 //   node tools/nick-shots.mjs <url гри> <папка>
-// Знімає кадр, коли чергова растяжка за ~28 м попереду Кирила — типова відстань, з якої нік читають на бігу.
+// На растяжку три кадри: за 50, 40 і 28 м попереду Кирила (far/mid/near) — де нік читається і що на підльоті портал гасне до HUD.
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync } from 'node:fs';
@@ -22,13 +22,17 @@ for (const pax of [3, 60]) for (const [tag, vp, dsf] of [['390', { width: 390, h
   await page.addScriptTag({ path: bot });
   await page.evaluate(() => { window.__zkGame.runner.reset(20261204); document.getElementById('go').click(); window.zkBot.start(); });
   let done = -1;
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 2; i++) {
     const b = await page.waitForFunction((done) => window.__zkGame.boards.live.find((x) => x.at > done), done, { timeout: 30000 }).then((h) => h.jsonValue());
-    const ok = await page.waitForFunction((at) => window.__zkGame.runner.d >= at - 28 || ['dead', 'finish'].includes(window.__zkGame.runner.state), b.at, { timeout: 90000, polling: 'raf' })
-      .then(() => page.evaluate(() => window.__zkGame.runner.state === 'run'));
-    if (!ok) { console.log(pax, tag, 'забіг скінчився до растяжки', b); break; }
-    await page.screenshot({ path: `${out}/pax${pax}-${tag}-${i}.png` });
-    console.log(pax, tag, i, JSON.stringify(b), 'd=', await page.evaluate(() => Math.round(window.__zkGame.runner.d)));
+    let ok = true;
+    for (const [far, ahead] of [['far', 50], ['mid', 40], ['near', 28]]) {
+      ok = await page.waitForFunction(([at, ahead]) => window.__zkGame.runner.d >= at - ahead || ['dead', 'finish'].includes(window.__zkGame.runner.state), [b.at, ahead], { timeout: 90000, polling: 'raf' })
+        .then(() => page.evaluate(() => window.__zkGame.runner.state === 'run'));
+      if (!ok) { console.log(pax, tag, 'забіг скінчився до растяжки', b); break; }
+      await page.screenshot({ path: `${out}/pax${pax}-${tag}-${i}-${far}.png` });
+      console.log(pax, tag, i, far, JSON.stringify(b), 'd=', await page.evaluate(() => Math.round(window.__zkGame.runner.d)));
+    }
+    if (!ok) break;
     done = b.at;
   }
   await ctx.close();
