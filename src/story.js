@@ -100,6 +100,8 @@ export async function makeStory(kind, data) {
     label(ctx, '190', x0, y + 70, '#EEF1FA', 'left', 28); label(ctx, '90 · Нове життя', x1, y + 70, '#FFD23F', 'right', 28);
     ctx.font = font(T(400), 40); ctx.fillStyle = '#AEB7D6'; ctx.textAlign = 'center';
     ctx.fillText(`Пройдено ${Math.round(s.pct)}% шляху`, W / 2, y + 170);
+  } else if (kind === 'pass') {
+    pass(ctx, data);
   } else {
     const { kg, nick } = data;
     // квиток: рисуем отдельно, вырезаем полукруги, кладём с тенью на сцену
@@ -126,6 +128,48 @@ export async function makeStory(kind, data) {
   }
   footer(ctx);
   return new Promise((r) => c.toBlob(r, 'image/png'));
+}
+
+// Квиток на «Тарпан»: «Я 47-й пасажир», нік, вагон/місце/посадка, рівень. Код на картинці не друкуємо.
+function pass(ctx, t) {
+  const top = 230, h = 1130, cut = top + 700;
+  const tk = document.createElement('canvas'); tk.width = W; tk.height = H;
+  const tc = tk.getContext('2d');
+  const g = tc.createLinearGradient(0, top, 0, top + h); g.addColorStop(0, '#1a2a5c'); g.addColorStop(1, '#0c1533');
+  tc.fillStyle = g; roundRect(tc, 90, top, W - 180, h, 44); tc.fill();
+  // жовтий корінець згори, як смуга на квитку
+  tc.fillStyle = '#FFD23F'; tc.save(); roundRect(tc, 90, top, W - 180, 120, 44); tc.clip(); tc.fillRect(90, top, W - 180, 120); tc.restore();
+  tc.globalCompositeOperation = 'destination-out';
+  for (const x of [90, W - 90]) { tc.beginPath(); tc.arc(x, cut, 30, 0, 7); tc.fill(); }
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 80; ctx.shadowOffsetY = 30; ctx.drawImage(tk, 0, 0); ctx.restore();
+
+  label(ctx, '«Тарпан» · Лозова → Фінал', 150, top + 76, '#050914', 'left', 30);
+  label(ctx, 'Квиток', W - 150, top + 76, '#050914', 'right', 30);
+  ctx.font = font(D, 64); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('Я', 150, top + 300);
+  const end = flaps(ctx, String(t.seat), 230, top + 180, 200);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; // flaps() лишає center/middle
+  ctx.font = font(D, 64); ctx.fillStyle = '#EEF1FA'; ctx.fillText('-й', end + 6, top + 300);
+  ctx.fillText('пасажир', 150, top + 500);
+  ctx.font = font(T(400), 38); ctx.fillStyle = '#AEB7D6';
+  ctx.fillText('потяга до фіналу Кирила', 150, top + 565);
+  ctx.setLineDash([16, 16]); ctx.strokeStyle = '#2f3f78'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(130, cut); ctx.lineTo(W - 130, cut); ctx.stroke(); ctx.setLineDash([]);
+  label(ctx, 'Пасажир', 150, cut + 80);
+  ctx.font = font(D, 72); ctx.fillStyle = '#FFD23F'; ctx.textAlign = 'left';
+  ctx.fillText(truncate(ctx, t.nick, W - 300), 150, cut + 160);
+  const cols = [['Вагон', String(t.wagon)], ['Місце', String(t.place)], ['Посадка', t.stationName]];
+  cols.forEach(([k, v], i) => {
+    const x = 150 + i * 250;
+    label(ctx, k, x, cut + 250);
+    ctx.font = font(D, i === 2 ? 52 : 64); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'left';
+    ctx.fillText(truncate(ctx, v, i === 2 ? W - 150 - x : 220), x, cut + 325);
+  });
+  label(ctx, t.tier === 'wagon' ? 'Почесний пасажир · мій нік на вагоні в грі' : 'Почесний пасажир', 150, cut + 380, '#35E08B', 'left', 24);
+
+  ctx.font = font(D, 56); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'center';
+  ctx.fillText('Сідай і ти', W / 2, 1490);
+  ctx.font = font(T(400), 38); ctx.fillStyle = '#AEB7D6';
+  ctx.fillText('Маршрут до фіналу — на сайті Кирила', W / 2, 1550);
 }
 
 function truncate(ctx, s, max) {

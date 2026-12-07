@@ -32,6 +32,8 @@ export function summarize(b) {
 export function renderBoard(b) {
   const s = summarize(b);
   const kgText = fmtKg(s.last.kg);
+  const lost = $('[data-route-lost]'); // текст банки «На нове життя»: скинуті кг з того ж табло
+  if (lost) { lost.hidden = s.total >= 0; lost.querySelector('b').textContent = fmtKg(-s.total) + NBSP + 'кг'; }
   const label = `Вага ${kgText} кілограма`;
   setFlaps($('[data-flap="hero"]'), kgText, { label });
 

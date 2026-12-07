@@ -92,6 +92,14 @@ const rpc = (fn, args = {}) => fetch(`${URL}/rest/v1/rpc/${fn}`, {
  "me":{"pos":4,"nick":"Аня","kg":20.1,"distance_m":700,"duration_ms":55000} | null}
 ```
 Ошибка: `bad_period`. Одна строка на устройство (его лучший результат). Скрытые ботом (`/del`) не показываются.
+У каждой записи есть `honor: true|false` — «Почесний пасажир» (донат ≥ 50 ₴ по квитку с этого устройства).
+
+### Маршрут до фіналу (донат-банка)
+Конфиг станций, цели и порогов — `supabase/functions/_shared/donate-route.js` (один на сайт, игру и Edge Functions).
+- `get_route()` → `{ok, server_time, total_kop, jar_at, linked, count, passengers:[{nick, tier:"honor|wagon", seat}]}`. Сумма — публичная, по пассажирам только уровень, без сумм.
+- `create_ticket(p_device_id, p_nick)` → `{ok, code:"ЗХ-4821", nick}`; ошибки: ник как в рекордах, `rate_limited` (10 кодов в сутки на устройство), `busy`.
+- `get_ticket(p_device_id, p_code)` → `{ok, code, nick, linked, status:"waiting|small|boarded", tier, seat, station, at}`; чужое устройство → `not_found`.
+Edge Function `mono-jar` (pg_cron раз в минуту): публичная сумма банки без токена; с секретом `MONO_TOKEN` — выписка банки, код из комментария привязывается к квитку. Храним только код, сумму, время и id операции (не имя и не комментарий).
 
 ### `log_event(p_type, p_source?, p_medium?, p_campaign?, p_device_id?)`
 Аналитика, «выстрелил и забыл» (не блокировать UI, ошибки игнорировать). `p_type` — `^[a-z][a-z0-9_]{1,31}$`.

@@ -9,6 +9,10 @@ import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
+import { getRoute, isUnlocked } from '../donate.js';
+
+// Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
+const routeP = getRoute().catch(() => null);
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -133,6 +137,15 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   let warm = false;
   const warmed = runner.warm().then(() => { warm = true; });
   sfx.prepare();
+  // «Вагон підтримки»: ніки від 200 ₴ на бортах вагонів, коли станція Харків відкрита
+  let boards = null;
+  routeP.then(async (r) => {
+    if (!r || !isUnlocked('kharkiv', r)) return;
+    const nicks = r.passengers.filter((p) => p.tier === 'wagon').map((p) => p.nick);
+    if (!nicks.length) return;
+    const { makeNickBoards } = await import('./nickboards.js');
+    boards = await makeNickBoards(runner.scene, park, nicks);
+  }).catch((e) => console.error('nickboards', e));
 
   // --- HUD
   const kgEl = $('kg'), lostEl = $('lost'), weightEl = kgEl.closest('.weight');
@@ -346,6 +359,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const dt = Math.max(0, (t - last) / 1000); last = t;
     if (!warm) return;
     runner.frame(dt);
+    boards?.update(runner.obstacles);
     followBubbles(Math.min(dt, 0.05));
   });
 
@@ -452,6 +466,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     input.value = nick.get(); msg.removeAttribute('data-tone');
     msg.textContent = fresh && result.kg > 0 ? 'Твій кращий забіг сьогодні!' : '';
     $('shareMsg').textContent = '';
+    routeLine();
     show('end');
     track('result_shown');
     if (!reduced) $('endStamp').animate([{ transform: 'rotate(-14deg) scale(2.4)', opacity: 0 }, { transform: 'rotate(-14deg) scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'rotate(-14deg) scale(1)', opacity: 1 }],
@@ -459,6 +474,25 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     if (lastAch.length) setTimeout(() => sfx.comboUp(2), 400);
     hooks.result.forEach((f) => { try { f(result); } catch (e) { console.error(e); } });
   }
+
+  // Рядок про потяг до фіналу під «Ще раз»: не частіше раз на сесію, жодних попапів під час забігу
+  let routeShown = false;
+  try { routeShown = sessionStorage.getItem('zk:route-line') === '1'; } catch { /* приватний режим */ }
+  function routeLine() {
+    const el = $('endRoute');
+    if (routeShown) { el.hidden = true; return; }
+    routeP.then((r) => {
+      if (!r || openScreen !== 'end') return;
+      routeShown = true;
+      try { sessionStorage.setItem('zk:route-line', '1'); } catch { /* приватний режим */ }
+      const n = r.count;
+      $('endRouteText').textContent = n
+        ? `Цей забіг на паливі ${nf.format(n)} ${n % 10 === 1 && n % 100 !== 11 ? 'пасажира' : 'пасажирів'}.`
+        : 'Потяг до фіналу чекає першого пасажира.';
+      el.hidden = false;
+    });
+  }
+  $('endRouteLink').addEventListener('click', () => track('train_click', { from: 'game_end' }));
 
   $('shareCard').addEventListener('click', async () => {
     if (!lastResult) return;

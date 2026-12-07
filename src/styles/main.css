@@ -306,9 +306,90 @@ button { cursor: pointer; }
 .notice__text { grid-column: 2; color: var(--ink-300); font-size: var(--fs-small); }
 .notice .btn { grid-column: 2; justify-self: start; margin-top: var(--s2); }
 
-/* ---------- Підтримка ---------- */
-.ticket--support { display: grid; gap: var(--s4); max-width: 720px; margin: 0 auto; }
-.ticket--support .ticket__head { margin-bottom: 0; }
+.rtable .honor { display: inline-flex; vertical-align: -5px; margin-right: 6px; color: var(--shirt); }
+.rtable .honor .ico { width: 20px; height: 20px; }
+
+/* ---------- Маршрут до фіналу ---------- */
+.section--route { background: radial-gradient(70% 50% at 100% 30%, #2a1d0a 0, #0000 60%), var(--night-950); }
+.troute { display: grid; gap: var(--s7); }
+.troute .section__head { margin-bottom: 0; }
+@media (min-width: 1024px) {
+  .troute { grid-template-columns: 5fr 6fr; grid-template-areas: 'head head' 'side map' 'pax pax'; column-gap: var(--s8); align-items: start; }
+  .troute .section__head { grid-area: head; } .troute__side { grid-area: side; position: sticky; top: 96px; } .tmap { grid-area: map; } .pax { grid-area: pax; }
+}
+.troute__side { display: grid; gap: var(--s5); }
+.tjar { display: grid; gap: var(--s4); padding: var(--s5); border-radius: var(--r-card); background: #0b0e18; border: 1px solid #1f2742; box-shadow: var(--shadow-deep); }
+@media (min-width: 1024px) { .tjar { padding: var(--s6); } }
+.tjar__row { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.tjar__state { display: inline-flex; align-items: center; gap: 8px; }
+.tjar__sum { display: flex; align-items: flex-end; gap: var(--s2); }
+.tjar__sum .flaps--big { font-size: 44px; }
+@media (min-width: 390px) { .tjar__sum .flaps--big { font-size: 48px; } }
+@media (min-width: 1024px) { .tjar__sum .flaps--big { font-size: 64px; } }
+.tjar__bar { height: 8px; border-radius: 4px; background: var(--night-700); overflow: hidden; }
+.tjar__bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--sodium), var(--shirt)); box-shadow: 0 0 16px #ffd23f88; transform-origin: 0 50%; transform: scaleX(0); transition: transform 1.4s var(--ease-out); }
+.tjar__meta { color: var(--ink-300); font-size: var(--fs-small); min-height: 1.45em; }
+.tjar__meta .notice { margin-top: var(--s2); }
+.tjar__tiers { color: var(--ink-500); font-size: 14px; }
+
+/* Карта: вертикальна колія зліва, станції — картки праворуч, «Тарпан» їде між точками */
+.tmap { position: relative; padding-left: 44px; }
+.tmap__rail { --top: 18px; --bottom: 18px; position: absolute; left: 0; top: 0; bottom: 0; width: 28px; }
+.tmap__rail::before, .tmap__done { content: ''; position: absolute; left: 50%; width: 10px; transform: translateX(-50%); border-inline: 2px solid var(--night-600); }
+.tmap__rail::before { top: var(--top); bottom: var(--bottom); background: repeating-linear-gradient(#0000 0 10px, #2a3c7466 10px 13px); }
+.tmap__done { display: block; top: var(--top); height: 0; border-color: var(--shirt); background: repeating-linear-gradient(#0000 0 10px, #ffd23f66 10px 13px); box-shadow: 0 0 14px #ffd23f55; transition: height 1.4s var(--ease-out); max-height: calc(100% - var(--top) - var(--bottom)); }
+.tmap__train { position: absolute; top: 0; left: 50%; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--night-950); color: var(--shirt); box-shadow: 0 0 0 2px var(--shirt), 0 0 24px 6px #ffd23f55; transition: transform 1.4s var(--ease-out); z-index: 2; }
+.tmap__train svg { width: 22px; height: 22px; }
+.tmap__stops { list-style: none; padding: 0; display: grid; gap: var(--s3); }
+.tstop { position: relative; }
+.tstop__dot { position: absolute; left: -36px; top: 22px; width: 12px; height: 12px; border-radius: 50%; background: var(--night-950); box-shadow: 0 0 0 2px var(--night-600); }
+.tstop--open .tstop__dot { background: var(--shirt); box-shadow: 0 0 0 2px var(--shirt), 0 0 12px #ffd23f99; }
+.tstop__body { display: grid; gap: var(--s1); padding: var(--s4); border-radius: var(--r-ctl); background: #0b0e18; border: 1px solid #1a2140; }
+.tstop--open .tstop__body { background: linear-gradient(160deg, #15224a, #0f1a3a); border-color: #2a3c74; }
+.tstop__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); }
+.tstop__name { font: 800 22px/1.1 var(--font-display); }
+.tstop__uah { color: var(--ink-500); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.tstop--open .tstop__uah { color: var(--shirt); }
+.tstop__title { font-weight: 600; }
+.tstop__text { color: var(--ink-300); font-size: var(--fs-small); }
+.tstop__when { margin-top: var(--s2); }
+@media (prefers-reduced-motion: reduce) { .tmap__train, .tmap__done, .tjar__bar i { transition: none; } }
+
+/* Пасажири */
+.pax { display: grid; gap: var(--s4); justify-items: start; }
+.pax .crowd__head { width: 100%; }
+.pax__list { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); width: 100%; }
+.pax__item { display: inline-flex; align-items: center; gap: var(--s2); max-width: 100%; min-height: 40px; padding: 0 var(--s3); border-radius: 999px; background: var(--night-800); border: 1px solid var(--night-700); font-weight: 600; font-size: var(--fs-small); }
+.pax__item--wagon { border-color: #ffd23f66; }
+.pax__seat { color: var(--ink-500); font-weight: 600; }
+.pax__nick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
+.pax__tag { display: inline-flex; color: var(--shirt); }
+.pax__tag .ico { width: 18px; height: 18px; }
+.pax__empty { color: var(--ink-300); padding: var(--s5); border-radius: var(--r-ctl); border: 1px dashed var(--night-700); width: 100%; }
+
+/* Мій квиток */
+.notice--wait { background: #17130a; border-color: #4a3a17; }
+.pass { --notch-y: 70%; display: grid; gap: var(--s3); }
+.pass .ticket__head { margin-bottom: 0; }
+.pass__seat { display: flex; align-items: flex-end; gap: var(--s2); font: 800 22px/1 var(--font-display); color: var(--ink-300); }
+.pass__seat b { font-size: 72px; line-height: .9; color: var(--shirt); }
+.pass__nick { font: 800 28px/1.1 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pass__grid { display: grid; grid-template-columns: auto auto 1fr; gap: var(--s5); }
+.pass__grid dd { margin: var(--s1) 0 0; font: 800 22px/1.1 var(--font-display); }
+.pass__tier { display: flex; align-items: center; gap: var(--s2); color: var(--signal-green); font-size: var(--fs-small); font-weight: 600; }
+
+/* Посадка: шторка */
+.board-sheet__step { display: grid; gap: var(--s4); }
+.board-sheet__text { color: var(--ink-300); padding: 0 var(--s2); }
+.board-sheet__tiers { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.board-sheet__tiers li { display: grid; grid-template-columns: 92px 1fr; gap: var(--s3); align-items: baseline; padding: var(--s3) var(--s4); border-radius: var(--r-ctl); background: var(--night-800); font-size: var(--fs-small); color: var(--ink-300); }
+.board-sheet__tiers b { color: var(--shirt); white-space: nowrap; }
+.board-sheet__code { display: flex; justify-content: center; padding: var(--s2) 0; }
+.board-sheet__code .flaps--big { font-size: 46px; }
+.board-sheet .field { margin-top: 0; }
+.forecast__route { color: var(--ink-300); font-size: var(--fs-small); }
+.forecast__route a, .footer__route a { color: var(--shirt); font-weight: 600; text-underline-offset: 3px; }
+.footer__route { margin-top: var(--s4); }
 
 /* ---------- Футер ---------- */
 .footer { padding: var(--s8) 0 calc(var(--s7) + env(safe-area-inset-bottom)); border-top: 1px solid var(--night-800); background: var(--night-950); }

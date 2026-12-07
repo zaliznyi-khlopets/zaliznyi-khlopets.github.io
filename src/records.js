@@ -56,7 +56,7 @@ function render(panel, rows, period) {
     <thead><tr><th class="label c-rank" scope="col">№</th><th class="label" scope="col">Нік</th><th class="label c-dist" scope="col">Шлях</th><th class="label c-kg" scope="col">Скинув</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i < 3 ? 'is-top' : ''}">
       <td class="c-rank">${String(i + 1).padStart(2, '0')}</td>
-      <td title="${esc(r.nick)}">${esc(r.nick)}</td>
+      <td title="${esc(r.nick)}${r.honor ? ' — Почесний пасажир «Тарпана»' : ''}">${r.honor ? `<span class="honor">${icons.ticket}<span class="sr-only">Почесний пасажир: </span></span>` : ''}${esc(r.nick)}</td>
       <td class="c-dist">${(r.distanceM / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 })}&nbsp;км</td>
       <td class="c-kg">−${fmtKg(r.kg)}</td></tr>`).join('')}</tbody></table>`;
 }
