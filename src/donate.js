@@ -85,14 +85,14 @@ export async function getTicket(code) {
 export const wagonOf = (seat) => ({ wagon: Math.floor((seat - 1) / 36) + 1, place: ((seat - 1) % 36) + 1 });
 export const stationName = (id) => STATIONS.find((s) => s.id === id)?.name || 'Лозова';
 
-// ---------- Моки для ревʼю станів (?mock=start|full|many|final|error) ----------
+// ---------- Моки для ревʼю станів (?mock=start|full|many|final|error, &pax=N) ----------
 const MOCK_NICKS = ['lozova_fan', 'Тарас', 'mama_kyryla', 'depo_kharkiv', 'Оля з Полтави', 'машиніст_2027', 'pavlo', 'Дуже_довгий_нік_пас', 'ekr1', 'zhenya',
   'Сашко', 'kyiv_night', 'Іра', 'loco_vl80', 'тітка_Галя', 'Dmytro', 'Настя', 'stb_fan_no1', 'Вітя', 'rail_bro'];
 async function mockRoute() {
   await new Promise((r) => setTimeout(r, mockMode === 'slow' ? 3000 : 400));
   if (mockMode === 'error') throw new DataError('network');
   const totalUah = Number(q.get('uah')) || ({ start: 0, full: 32450, many: 87300, final: 100000, closed: 61200 }[mockMode] ?? 32450);
-  const n = mockMode === 'start' ? 0 : mockMode === 'many' ? 180 : 23;
+  const n = q.has('pax') ? Number(q.get('pax')) * 3 : mockMode === 'start' ? 0 : mockMode === 'many' ? 180 : 23; // ?pax=N — N пасажирів рівня wagon
   const passengers = Array.from({ length: Math.min(n, 500) }, (_, i) => ({ nick: MOCK_NICKS[i % MOCK_NICKS.length] + (i >= MOCK_NICKS.length ? `_${i}` : ''), tier: i % 3 ? 'honor' : 'wagon', seat: i * 2 + 1 }));
   return { totalUah, count: n ? n * 2 + 7 : 0, linked: mockMode !== 'start', at: new Date().toISOString(), passengers };
 }
