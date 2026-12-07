@@ -428,10 +428,12 @@ export class Runner {
       else if (o.kind === 'barrier' && o.dNear - d < 50) this.placeObstacle(o);
     }
 
-    // колія: «пружина» з критичним згасанням — розгін, інерція, без лінійного ривка
-    const w = PHYS.LANE_W * heavyK(this.kg), tx = LANES[p.lane];
-    p.vx += (w * w * (tx - p.x) - 2 * w * p.vx) * dt;
-    p.x += p.vx * dt;
+    // колія: «пружина» з критичним згасанням — розгін, інерція, без лінійного ривка.
+    // Точний розв'язок, а не крок Ейлера: при w·dt > 1 (20–30 кадрів/с на слабкому ноутбуці) Ейлер розходився,
+    // Кирило з камерою летіли за колію й назад.
+    const w = PHYS.LANE_W * heavyK(this.kg), e = p.x - LANES[p.lane], c = p.vx + w * e, ex = Math.exp(-w * dt);
+    p.x = LANES[p.lane] + (e + c * dt) * ex;
+    p.vx = (p.vx - w * c * dt) * ex;
 
     // вертикаль
     const lane = p.lane;

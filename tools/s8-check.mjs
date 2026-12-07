@@ -51,6 +51,28 @@ for (const [tag, vp, dsf] of [['1440', { width: 1440, height: 900 }, 1], ['390',
     const rows = await rec;
     const dev = rows.map((r) => Math.abs(r.hipX - r.px));
     console.log(JSON.stringify({ test: 'lane', tag, maxHipOffset: Math.max(...dev).toFixed(2), rows: rows.filter((_, i) => i % 3 === 0) }));
+    // слабкий ноутбук: 20 і 30 кадрів/с — кадр гоним руками з фіксованим dt, як у грі при просіданні
+    for (const fps of [20, 30]) {
+      const lane = await page.evaluate((fps) => {
+        const r = window.__zkGame.runner, dt = 1 / fps, rows = [];
+        r.renderer.setAnimationLoop(null);
+        r.clearAhead(400, false); r.coachGap = 20; r.p.x = [-3.3, 0, 3.3][r.p.lane]; r.p.vx = 0;
+        for (let i = 0; i < 10; i++) r.frame(dt, false);
+        const x0 = r.p.x;
+        r.action(r.p.lane > 0 ? 'left' : 'right');
+        const target = [-3.3, 0, 3.3][r.p.lane];
+        for (let i = 0; i < 14; i++) { r.frame(dt, false); rows.push({ px: +r.p.x.toFixed(2), camX: +r.camera.position.x.toFixed(2) }); }
+        return { target, x0, rows };
+      }, fps);
+      // найдальше за ціль у бік, протилежний старту (переліт); норма — 0
+      const over = Math.max(0, ...lane.rows.map((r) => (r.px - lane.target) * Math.sign(lane.target - lane.x0)));
+      console.log(JSON.stringify({ test: `lane${fps}`, tag, target: lane.target, overshoot: over.toFixed(2), px: lane.rows.map((r) => r.px).join(' '), camX: lane.rows.map((r) => r.camX).join(' ') }));
+      // кадри: 1-й, 2-й, 3-й кадр після натискання при 20 fps
+      if (fps === 20) {
+        await page.evaluate(() => { const r = window.__zkGame.runner; for (let i = 0; i < 20; i++) r.frame(0.05, false); r.action(r.p.lane > 0 ? 'left' : 'right'); });
+        for (let i = 0; i < 3; i++) { await page.evaluate(() => window.__zkGame.runner.frame(0.05)); await page.screenshot({ path: `${out}/lane20-${tag}-${i}.png` }); }
+      }
+    }
     await ctx.close();
   }
   if (want('roof')) {
