@@ -151,7 +151,8 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const kgEl = $('kg'), lostEl = $('lost'), weightEl = kgEl.closest('.weight');
   setFlaps(kgEl, fmtKg(190), { animate: false });
   const stops = $('routeStops');
-  stops.innerHTML = STATIONS.map(({ name, at }) => `<span style="left:${(at / FINISH) * 100}%">${name}</span>`).join('');
+  // підпис зсунутий на ту саму частку своєї ширини, що й зупинка на смузі: краї не злипаються на 390 px
+  stops.innerHTML = STATIONS.map(({ name, at }) => { const k = (at / FINISH) * 100; return `<span style="left:${k}%;transform:translateX(-${k}%)">${name}</span>`; }).join('');
   const stopEls = [...stops.children];
   let railW = 0;
   const measure = () => { railW = $('routeTrain').parentElement.clientWidth; };
