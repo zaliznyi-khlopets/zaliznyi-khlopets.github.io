@@ -9,7 +9,7 @@ import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
-import { getRoute, isUnlocked } from '../donate.js';
+import { getRoute } from '../donate.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
@@ -137,14 +137,14 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   let warm = false;
   const warmed = runner.warm().then(() => { warm = true; });
   sfx.prepare();
-  // «Вагон підтримки»: ніки від 200 ₴ на бортах вагонів, коли станція Харків відкрита
+  // «Вагон підтримки»: ніки від 200 ₴ на растяжках над коліями, одразу і за порядком місць у черзі
   let boards = null;
   routeP.then(async (r) => {
-    if (!r || !isUnlocked('kharkiv', r)) return;
-    const nicks = r.passengers.filter((p) => p.tier === 'wagon').map((p) => p.nick);
-    if (!nicks.length) return;
+    const pax = r?.passengers.filter((p) => p.tier === 'wagon') || [];
+    if (!pax.length) return;
     const { makeNickBoards } = await import('./nickboards.js');
-    boards = await makeNickBoards(runner.scene, park, nicks);
+    boards = await makeNickBoards(runner.scene, pax);
+    window.__zkGame.boards = boards;
   }).catch((e) => console.error('nickboards', e));
 
   // --- HUD
@@ -359,7 +359,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
     const dt = Math.max(0, (t - last) / 1000); last = t;
     if (!warm) return;
     runner.frame(dt);
-    boards?.update(runner.obstacles);
+    boards?.update(runner);
     followBubbles(Math.min(dt, 0.05));
   });
 
