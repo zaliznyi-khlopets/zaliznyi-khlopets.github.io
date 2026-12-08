@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 
 const [url, out] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-for (const [w, h, mobile] of [[390, 844, true], [1440, 900, false]]) {
+for (const [w, h, mobile] of [[390, 844, true], [1440, 900, false]].filter(([w]) => !process.env.W || String(w) === process.env.W)) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile });
   page.on('pageerror', (e) => console.error('pageerror', e.message));
   await page.goto(url, { waitUntil: 'load', timeout: 60000 });

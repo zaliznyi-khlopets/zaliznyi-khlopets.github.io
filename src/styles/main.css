@@ -405,10 +405,10 @@ button { cursor: pointer; }
 .avenue { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--s7); border-radius: var(--r-card); border: 1px solid var(--night-800); background: radial-gradient(120% 140% at 100% 100%, #b8431a14, transparent 60%), var(--night-900); overflow: hidden; }
 .avenue::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, #b8431a, #b8431a00 70%); }
 .avenue__toggle { display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s3) var(--s5); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-card); }
-.avenue__made { flex: 1; min-width: 0; font: 600 var(--fs-label)/1.2 var(--font-text); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-500); }
+.avenue__made { min-width: 0; font: 600 var(--fs-label)/1.2 var(--font-text); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-500); }
 .avenue__logo { display: block; flex: none; width: auto; height: 26px; color: var(--ink-100); overflow: visible; }
 .avenue__sub { fill: var(--ink-500); }
-.avenue__toggle > .ico { flex: none; color: var(--ink-500); transition: transform var(--t-short) var(--ease-out), color var(--t-fast); }
+.avenue__toggle > .ico { flex: none; margin-left: auto; color: var(--ink-500); transition: transform var(--t-short) var(--ease-out), color var(--t-fast); }
 .avenue__toggle:hover > .ico { color: var(--ink-100); }
 .avenue__toggle[aria-expanded='true'] > .ico { transform: rotate(180deg); }
 .avenue__body { display: grid; gap: var(--s3); padding: 0 var(--s5); min-width: 0; }

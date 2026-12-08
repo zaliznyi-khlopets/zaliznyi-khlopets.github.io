@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 
 const url = process.argv[2] || 'http://localhost:4173/';
-const SIZES = { portrait: [1000, 1266], landscape: [1920, 960] }; // portrait < 0.8 — как в platform.js
+const SIZES = { portrait: [860, 1100], landscape: [1920, 960] }; // portrait < 0.8 — как в platform.js; высота ≤ 1100 (max-height героя)
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const [name, [w, h]] of Object.entries(SIZES)) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
