@@ -14,6 +14,7 @@ import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes } from './patter
 import { makeProps } from './props.js';
 
 export { speedAt };
+export { bakeTextures } from './world.js';
 export const START_KG = 190;
 export const MIN_KG = 90;
 const { G, JUMP_V, ROOF } = PHYS;
@@ -44,7 +45,16 @@ const OLD_MODELS = ['tarpan_head', 'tarpan_car', 'elektrychka_head', 'elektrychk
 const SMALL = { signal: 'signal_dwarf', beam: 'catenary_low', buffer: 'buffer_stop', cart: 'cart' };
 
 export class Runner {
-  constructor({ canvas, park, items, heroes, reduced = false }) {
+  constructor(opts) { for (const _ of this.build(opts)); } // eslint-disable-line no-unused-vars
+
+  /** Те саме, що new Runner, але кроками build() з поступкою потоку між ними: не одна довга задача на старті. */
+  static async create(opts, pause) {
+    const r = Object.create(Runner.prototype);
+    for (const _ of r.build(opts)) await pause(); // eslint-disable-line no-unused-vars
+    return r;
+  }
+
+  *build({ canvas, park, items, heroes, reduced = false }) {
     this.reduced = reduced;
     this.park = park; this.items = items;
     this.listeners = {};
@@ -72,6 +82,7 @@ export class Runner {
     this.lens = Object.fromEntries([...new Set([...models, ...Object.keys(CAR_LEN)])].map((k) => [k, park.models[k]?.extras?.length ?? CAR_LEN[k] ?? 14]));
     // справжній верх моделі: глухий состав (електричка 4,86, 2ТЕ116 3,8, цистерна 4,5) вищий за дах 3,57 з плану траси
     this.heights = Object.fromEntries(Object.entries(park.models).map(([k, m]) => [k, m.box?.max.y ?? 0]));
+    yield;
 
     // пули
     this.pools = {};
@@ -89,6 +100,7 @@ export class Runner {
     // наклейки стрілок і вода під мостом — звичайні меші, по кілька
     this.decals = Array.from({ length: 4 }, () => { const m = this.props.switchDecal(); this.scene.add(m); return m; });
     this.water = this.props.water(); this.scene.add(this.water);
+    yield;
 
     // ореоли під бонусами: зелений — корисне, червоний — шкідливе, жовтий — сила
     const NH = 140;

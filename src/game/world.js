@@ -51,31 +51,51 @@ export const GLOW = glowTexture();
 
 const prng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 
-function gravelTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'); g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, 128, 128);
+// Щебінь і земля малюються на canvas ~0,1 с кожна на телефоні (CPU ×4) — це була більша частина конструктора Runner.
+// Малюємо генераторами шматками (yield): bakeTextures() пече їх наперед між задачами, поки вантажаться моделі,
+// а World бере готове полотно (не допечене — домальовує одразу). Порядок rnd той самий — пікселі ті самі.
+function* gravelDraw(g) {
+  g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, 128, 128);
   const rnd = prng(7);
   for (let i = 0; i < 700; i++) {
     const v = 95 + rnd() * 105 | 0, w = rnd() < 0.5 ? 8 : -5;
     const x = rnd() * 128, y = rnd() * 128, r = 1.2 + rnd() * 2.8;
     g.fillStyle = 'rgba(20,20,26,.55)'; g.beginPath(); g.ellipse(x + 0.8, y + 0.9, r, r * 0.75, 0, 0, 7); g.fill();
     g.fillStyle = `rgb(${v + w},${v},${v - w})`; g.beginPath(); g.ellipse(x, y, r, r * 0.75, rnd() * 3, 0, 7); g.fill();
+    if (i % 140 === 139) yield;
   }
-  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
 /** Земля у колеи: трава пятнами, утоптанные тропинки и тёмная полоса у насыпи (тень-подложка). Светлая: цвет задаёт палитра. */
-function groundTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-  const g = c.getContext('2d'); g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, 256, 256);
+function* groundDraw(g) {
+  g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, 256, 256);
   const rnd = prng(19);
   for (let i = 0; i < 260; i++) {
     const v = 150 + rnd() * 90 | 0, x = rnd() * 256, y = rnd() * 256, r = 6 + rnd() * 26;
     g.fillStyle = `rgba(${v},${v + 8},${v - 6},.35)`; g.beginPath(); g.ellipse(x, y, r, r * 0.5, rnd() * 3, 0, 7); g.fill();
+    if (i % 90 === 89) yield;
   }
-  for (let i = 0; i < 900; i++) { const v = 120 + rnd() * 110 | 0; g.fillStyle = `rgba(${v},${v + 14},${v - 10},.5)`; g.fillRect(rnd() * 256, rnd() * 256, 1.5, 3); }
-  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
+  for (let i = 0; i < 900; i++) {
+    const v = 120 + rnd() * 110 | 0; g.fillStyle = `rgba(${v},${v + 14},${v - 10},.5)`; g.fillRect(rnd() * 256, rnd() * 256, 1.5, 3);
+    if (i % 300 === 299) yield;
+  }
 }
+
+const GROUND = ['ground', 256, 256, groundDraw], GRAVEL = ['gravel', 128, 128, gravelDraw];
+const canvases = {};
+function canvasOf([key, w, h, draw]) {
+  if (!canvases[key]) { const c = document.createElement('canvas'); c.width = w; c.height = h; canvases[key] = { c, steps: draw(c.getContext('2d')) }; }
+  return canvases[key];
+}
+function baked(spec) { const e = canvasOf(spec); while (!e.steps.next().done); return e.c; }
+/** Спекти полотна землі наперед, по шматку на задачу. pause — поступка потоку між шматками. */
+export async function bakeTextures(pause) {
+  for (const spec of [GROUND, GRAVEL]) { const e = canvasOf(spec); while (!e.steps.next().done) await pause(); }
+}
+
+function repeatTex(c) { const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t; }
+const gravelTexture = () => repeatTex(baked(GRAVEL));
+const groundTexture = () => repeatTex(baked(GROUND));
 
 /** Поперечный градиент: тёмная середина, прозрачные края (тень-подложка вдоль насыпи). */
 function stripTexture() {
@@ -474,10 +494,10 @@ export class World {
       const platMat = new MeshLambertMaterial({ color: 0x3a3f4c });
       for (const sx of [-1, 1]) { const p = new Mesh(new BoxGeometry(5.2, 1.0, len), platMat); p.position.set(sx * 9.25, 0.2, 0); g.add(p); }
     }
+    // одна табличка на обидва боки: 1024×256 з текстом — ~50 мс на телефоні, а станція будується й посеред забігу
+    const signMat = new MeshBasicMaterial({ map: signTexture(S.name, idx === 0 ? 'Харківська обл.' : idx === STATIONS.length - 1 ? 'кінцева' : ''), toneMapped: false, fog: true });
     for (const sx of [-1, 1]) {
       const x = sx * (LANE * 1.5 + 4.3);
-      const tex = signTexture(S.name, idx === 0 ? 'Харківська обл.' : idx === STATIONS.length - 1 ? 'кінцева' : '');
-      const signMat = new MeshBasicMaterial({ map: tex, toneMapped: false, fog: true });
       for (const z of [-30, 30]) {
         const sign = new Mesh(new PlaneGeometry(5.2, 1.3), signMat);
         sign.position.set(x - sx * 0.4, 4.0, z); sign.rotation.y = sx > 0 ? -Math.PI / 2 + 0.25 : Math.PI / 2 - 0.25; g.add(sign);
