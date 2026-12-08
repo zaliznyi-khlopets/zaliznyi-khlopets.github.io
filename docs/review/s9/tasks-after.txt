@@ -1,0 +1,20 @@
+@120 65ms: V8.GC_HEAP_ENSURE_SWEEPING_COMPLETED 0 | V8.DeoptimizeCode 0 | V8.GC_TIME_TO_SAFEPOINT 0
+@364 132ms: Layout 54 | UpdateLayoutTree 38 | Paint 19 | PrePaint 6 | Layerize 4 | PaintImage 1 | Commit 1 | UpdateLayer 0
+@552 82ms: v8.evaluateModule(game-Ko17IXuB.js:1) 60 | UpdateLayoutTree 4 | RunMicrotasks 3 | ParseHTML 1 | v8.newInstance 1 | URLLoader::loadAsynchronously 0 | URLLoader::Context::Start 0 | ThrottlingURLLoader::Start 0
+@968 179ms: 
+@1280 67ms: RunMicrotasks 67 | V8.BytecodeBudgetInterrupt 1 | V8.StackGuard 0 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterruptWithStackCheck 0
+@1347 177ms: RunMicrotasks 175 | V8.StackGuard 1 | V8.BytecodeBudgetInterrupt 0 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterruptWithStackCheck 0 | V8.DeoptimizeCode 0
+@1527 139ms: RunMicrotasks 138 | MinorGC 11 | V8.GCScavenger 11 | V8.GC_SCAVENGER 11 | V8.GC_SCAVENGER_SCAVENGE 10 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 8 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL 8 | V8.StackGuard 0
+@2044 271ms: RunMicrotasks 264 | V8.StackGuard 3 | V8.HandleInterrupts 2 | V8.BytecodeBudgetInterrupt 2 | UpdateLayoutTree 1 | V8.BytecodeBudgetInterruptWithStackCheck 1 | V8.DeoptimizeCode 0 | Layout 0
+@2316 269ms: TimerFire() 263 | v8.callFunction 263 | RunMicrotasks 263 | MinorGC 16 | V8.GCScavenger 16 | V8.GC_SCAVENGER 14 | V8.GC_SCAVENGER_SCAVENGE 14 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 14
+@2623 76ms: RunMicrotasks 76 | V8.StackGuard 0 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterrupt 0
+@2770 172ms: TimerFire() 172 | v8.callFunction 172 | FunctionCall(three.module-CV1kARVl.js:n:4221) 20 | V8.StackGuard 0 | V8.HandleInterrupts 0
+@3113 74ms: TimerFire() 74 | v8.callFunction 74 | RunMicrotasks 74 | FunctionCall() 0
+@3982 59ms: FireAnimationFrame() 36 | v8.callFunction 36 | FunctionCall(three.module-CV1kARVl.js:i:1) 36 | UpdateLayoutTree 15 | PrePaint 1 | Commit 0 | Layerize 0
+@4098 89ms: TimerFire() 89 | v8.callFunction 89 | RunMicrotasks 89 | V8.BytecodeBudgetInterrupt 1 | V8.StackGuard 0 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterruptWithStackCheck 0 | v8.newInstance 0
+@5018 138ms: TimerFire() 137 | v8.callFunction 137 | RunMicrotasks 137 | V8.StackGuard 0 | V8.HandleInterrupts 0 | FunctionCall() 0 | V8.DeoptimizeCode 0 | V8.BytecodeBudgetInterrupt 0
+@5160 180ms: TimerFire() 180 | v8.callFunction 180 | RunMicrotasks 180 | V8.StackGuard 1 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterrupt 0 | V8.BytecodeBudgetInterruptWithStackCheck 0 | V8.DeoptimizeCode 0
+@5589 211ms: TimerFire() 211 | v8.callFunction 211 | RunMicrotasks 211 | Layout 28 | UpdateLayoutTree 8 | V8.DeoptimizeCode 0 | V8.StackGuard 0 | V8.HandleInterrupts 0
+@5869 598ms: FireAnimationFrame() 596 | v8.callFunction 596 | FunctionCall(three.module-CV1kARVl.js:i:1) 596 | Commit 1 | V8.StackGuard 0 | Layerize 0 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterrupt 0
+@6523 77ms: FireAnimationFrame() 64 | v8.callFunction 64 | FunctionCall(three.module-CV1kARVl.js:i:1) 64 | Commit 6 | PrePaint 2 | Layerize 1 | UpdateLayoutTree 0 | V8.StackGuard 0
+Σ(task−50) = 2106 ms
