@@ -72,8 +72,8 @@ export async function rpc(name, body = {}, { retryBusy = 0 } = {}) { // эксп
   return json;
 }
 
-function mapState(s) {
-  skew = new Date(s.server_time).getTime() - Date.now();
+function mapState(s, sync = true) {
+  if (sync) skew = new Date(s.server_time).getTime() - Date.now();
   const weighIns = (s.weights || []).map((w) => ({ episode: w.episode, kg: Number(w.weight_kg), airedOn: w.aired_on }));
   return {
     startKg: weighIns[0]?.kg ?? config.startKg,
@@ -87,6 +87,8 @@ function mapState(s) {
 }
 
 const live = {
+  /** Последнее табло из localStorage — показать вес сразу, до ответа сервера. Часы по кэшу не сверяем. */
+  cachedBoard() { const c = store.get('zk:state'); return c ? mapState(c, false) : null; },
   async getBoard() {
     try {
       const s = await rpc('get_state');
@@ -143,6 +145,7 @@ const slow = (ms) => wait(mockMode === 'slow' ? ms * 7 : ms);
 const failIfError = () => { if (mockMode === 'error') throw new DataError('network'); };
 
 const mock = {
+  cachedBoard: () => null,
   async getBoard() {
     await slow(500); failIfError();
     const n = mockMode === 'start' ? 1 : FAKE.length;

@@ -5,14 +5,18 @@ import { config } from './config.js';
 import { sound } from './sound.js';
 import { boardLoading, renderBoard, renderTracks, startCountdown, errorNotice, summarize } from './board.js';
 import { initForecast, setClosed } from './forecast.js';
-import { initRecords } from './records.js';
-import { initRoute, passData } from './route.js';
+// Маршрут и рекорды — ниже первого экрана: отдельные чанки, грузятся после первого кадра
+let routeMod = null;
 
 const $ = (s, r = document) => r.querySelector(s);
 let board = null;
+// Всё, что ниже первого экрана, — отдельными задачами после первого кадра: короче длинные задачи на загрузке (TBT)
+const later = (fn) => (window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: 2000 }) : setTimeout(fn, 50));
 
 // ---------- Иконки в разметке ----------
-document.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icons[el.dataset.icon] || ''; });
+const putIcons = (root) => root.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icons[el.dataset.icon] || ''; });
+putIcons($('.hero'));
+later(() => putIcons(document)); // ниже первого экрана — после первого кадра
 
 // ---------- Звук ----------
 const soundBtn = $('[data-sound]');
@@ -36,15 +40,15 @@ const io = new IntersectionObserver((es) => es.forEach((e) => {
   e.target.setAttribute('data-in', '');
   io.unobserve(e.target);
 }), { rootMargin: '0px 0px -12% 0px' });
-document.querySelectorAll('.reveal').forEach((el, i) => {
+later(() => document.querySelectorAll('.reveal').forEach((el) => {
   const siblings = el.parentElement.querySelectorAll(':scope > .reveal');
   el.style.setProperty('--d', `${[...siblings].indexOf(el) * 60}ms`);
   io.observe(el);
-});
+}));
 
 // ---------- Соцсети и поддержка ----------
-$('[data-socials]').innerHTML = config.socials.filter((s) => s.url).map((s) =>
-  `<li><a href="${s.url}" target="_blank" rel="noopener me">${icons[s.id]}<span>${s.label}${s.handle ? ` <span class="field__opt">${s.handle}</span>` : ''}</span></a></li>`).join('');
+later(() => $('[data-socials]').innerHTML = config.socials.filter((s) => s.url).map((s) =>
+  `<li><a href="${s.url}" target="_blank" rel="noopener me">${icons[s.id]}<span>${s.label}${s.handle ? ` <span class="field__opt">${s.handle}</span>` : ''}</span></a></li>`).join(''));
 
 // ---------- Табло ----------
 const stateKey = (b) => JSON.stringify([b.weighIns, b.finaleAt, b.forecastOpen, b.resultPublished, !!b.fromCache]);
@@ -54,10 +58,14 @@ function applyFinale(b) {
 }
 
 async function loadBoard() {
-  boardLoading();
+  // Повторный визит: вес с прошлого раза сразу, без «загружается»; свежий ответ перещёлкнет табло, если изменилось
+  const cached = !board && api.cachedBoard();
+  if (cached) renderBoard(cached); else if (!board) boardLoading();
   try {
-    board = await api.getBoard();
-    const s = renderBoard(board);
+    const b = await api.getBoard();
+    const same = cached && stateKey(b) === stateKey(cached);
+    board = b;
+    const s = same ? summarize(b) : renderBoard(b);
     applyFinale(board);
     return s;
   } catch {
@@ -69,8 +77,8 @@ async function loadBoard() {
 
 const boardReady = loadBoard();
 boardReady.then((s) => initForecast({ board: s ? { startKg: board.startKg, currentKg: s.last.kg } : null }));
-initRecords();
-initRoute();
+later(() => import('./records.js').then((m) => m.initRecords()));
+later(() => import('./route.js').then((m) => { routeMod = m; m.initRoute(); }));
 
 let rt = 0;
 addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board && renderTracks(board), 200); });
@@ -95,13 +103,22 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 // Аналитика (src/analytics.js): визит с источником, секции, ключевые клики
 trackPageOpen('home');
-watchSections({ tablo: '#tablo', forecast: '#prognoz', game: '#gra', route: '#marshrut', footer: '[data-footer]', avenue: '[data-avenue]' });
+later(() => watchSections({ tablo: '#tablo', forecast: '#prognoz', game: '#gra', route: '#marshrut', footer: '[data-footer]', avenue: '[data-avenue]' }));
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a');
   if (a?.closest('[data-socials]')) track('social_click', { s: new URL(a.href).hostname.replace(/^www\./, '') });
   if (a?.matches('[data-avenue-link]')) track('avenue_click', { where: 'footer' });
   const t = e.target.closest('[data-track]');
   if (t) track('cta_click', { id: t.dataset.track });
+});
+
+// ---------- Подвал: «Зроблено в депо» раскрывается по нажатию ----------
+const avenue = $('[data-avenue]'), avenueBtn = $('[data-avenue-toggle]');
+avenueBtn.addEventListener('click', () => {
+  const open = avenueBtn.getAttribute('aria-expanded') !== 'true';
+  avenueBtn.setAttribute('aria-expanded', open);
+  avenue.toggleAttribute('data-open', open);
+  if (open) track('cta_click', { id: 'avenue_open' });
 });
 
 // ---------- Картинки для сторис ----------
@@ -112,7 +129,7 @@ document.addEventListener('click', async (e) => {
   if (!btn) return;
   const kind = btn.dataset.story;
   if (kind === 'board' && !board) return;
-  const pass = kind === 'pass' ? passData() : null;
+  const pass = kind === 'pass' ? routeMod?.passData() : null;
   if (kind === 'pass' && !pass) return;
   btn.dataset.loading = '';
   try {
@@ -148,7 +165,7 @@ function toast(text) {
 addEventListener('offline', () => toast('Ти офлайн. Табло оновиться, коли повернеться зв’язок.'));
 
 // ---------- 3D-сцена перрона: лениво, если есть WebGL и не режим экономии ----------
-// Старт — первое касание, скролл, клавиша или движение мыши; до этого виден 2D-постер того же кадра.
+// Старт — первое касание, скролл, клавиша или движение мыши; до этого виден постер — кадр этой же сцены (scripts/poster.mjs).
 // Разбор three.js (~140 КБ gzip) и создание WebGL-контекста — длинные задачи, их не отдаём на загрузку.
 // Нет WebGL — WebGLRenderer бросит ошибку, остаётся постер.
 const sceneEl = $('[data-scene]');
@@ -156,9 +173,9 @@ if ('WebGLRenderingContext' in window && !navigator.connection?.saveData && !new
   const EVENTS = ['pointerdown', 'pointermove', 'scroll', 'keydown', 'touchstart'];
   const start = () => {
     EVENTS.forEach((e) => removeEventListener(e, start));
-    import('./scene/platform.js').then((m) => m.mountPlatform(sceneEl))
-      .then((p) => boardReady.then((s) => s && p.setWeight(s.last.kg))) // полнота 3D-Кирилла = вес на табло
-      .catch(() => { /* остаётся 2D-постер */ });
+    Promise.all([import('./scene/platform.js'), boardReady])
+      .then(([m, s]) => m.mountPlatform(sceneEl, s?.last.kg)) // полнота 3D-Кирилла = вес на табло
+      .catch(() => { /* остаётся постер */ });
   };
   EVENTS.forEach((e) => addEventListener(e, start, { passive: true }));
 }
