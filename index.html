@@ -151,8 +151,9 @@
             <p class="forecast__mine"><span data-mine-kg>—</span>&nbsp;<span class="board__unit">кг</span></p>
             <p class="forecast__mine-note" data-mine-note>Побачимось на&nbsp;фіналі. Якщо вгадаєш —&nbsp;потрапиш у&nbsp;топ-10.</p>
             <div class="ticket__perf" aria-hidden="true"></div>
-            <button class="btn btn--primary btn--block" type="button" data-story="forecast"><span data-icon="share"></span>Картинка для&nbsp;сторіс</button>
-            <p class="forecast__route">Квиток на&nbsp;фінал є. А&nbsp;на&nbsp;потяг? <a href="#marshrut" data-track="forecast_route">Маршрут до&nbsp;фіналу</a></p>
+            <p class="forecast__route">Квиток на&nbsp;фінал є. Тепер підштовхни «Тарпан»: кожна гривня в&nbsp;банку на&nbsp;моє нове життя.</p>
+            <button class="btn btn--primary btn--block" type="button" data-card-open="forecast"><span data-icon="heart"></span>Підтримати банку</button>
+            <button class="btn btn--secondary btn--block" type="button" data-story="forecast"><span data-icon="share"></span>Картинка для&nbsp;сторіс</button>
           </div>
 
           <div class="forecast__closed" data-forecast-closed hidden>
@@ -178,10 +179,10 @@
       <div class="wrap troute">
         <div class="section__head reveal">
           <h2 id="marshrut-title" class="h2">Маршрут до&nbsp;фіналу</h2>
-          <p class="lead"><b class="troute__name">На&nbsp;нове життя.</b> <span data-route-lost hidden>Кирило скинув уже <b>0</b> і&nbsp;не&nbsp;збирається сходити з&nbsp;колії. </span>Банка на&nbsp;життя після шоу, щоб результат залишився назавжди. Кожна гривня рухає «Тарпан» до&nbsp;фіналу і&nbsp;відкриває нове в&nbsp;грі для&nbsp;всіх.</p>
+          <p class="lead"><b class="troute__name">На&nbsp;нове життя.</b> <span data-route-lost hidden>Я&nbsp;вже скинув <b>0</b> і&nbsp;з&nbsp;колії не&nbsp;сходжу. </span>Ця банка на&nbsp;життя після шоу, щоб результат залишився зі&nbsp;мною назавжди. Старі штани вже тримаються на&nbsp;чесному слові, а&nbsp;футболки сидять як плащ. Кожна гривня штовхає «Тарпан» до&nbsp;фіналу і&nbsp;відкриває нове в&nbsp;грі для&nbsp;всіх.</p>
         </div>
 
-        <div class="troute__side">
+        <div class="troute__side" id="banka">
           <div class="tjar reveal">
             <div class="tjar__row"><span class="label">Банка «На&nbsp;нове життя»</span><span class="label tjar__state" data-route-state><i class="lamp-dot lamp-dot--amber"></i><span>Рахуємо</span></span></div>
             <div class="tjar__sum">
@@ -189,9 +190,10 @@
               <span class="board__unit">₴</span>
             </div>
             <div class="tjar__bar" aria-hidden="true"><i data-route-bar></i></div>
-            <p class="tjar__meta" data-route-meta>Ціль 100&nbsp;000&nbsp;₴ до&nbsp;фіналу</p>
-            <button class="btn btn--primary btn--block" type="button" data-board-open>Сісти на&nbsp;потяг <span data-icon="ticket"></span></button>
-            <p class="tjar__tiers">Від&nbsp;50&nbsp;₴: іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴: твій нік на&nbsp;борту вагона в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті видно тільки рівень.</p>
+            <p class="tjar__meta" data-route-meta>Ціль 50&nbsp;000&nbsp;₴ до&nbsp;фіналу</p>
+            <button class="btn btn--primary btn--block" type="button" data-card-open="jar"><span data-icon="heart"></span>Поповнити банку</button>
+            <button class="btn btn--secondary btn--block" type="button" data-board-open>Сісти на&nbsp;потяг: код для&nbsp;ніку <span data-icon="ticket"></span></button>
+            <p class="tjar__tiers">Переказ на&nbsp;картку банки з&nbsp;будь-якого банку. Від&nbsp;50&nbsp;₴: іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴: твій нік на&nbsp;борту вагона в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті видно тільки рівень.</p>
           </div>
           <div class="myticket reveal" data-myticket hidden aria-live="polite"></div>
         </div>
@@ -248,7 +250,7 @@
       <div>
         <p class="h3">Пиши, підписуйся, ганяй мене далі</p>
         <ul class="socials" data-socials></ul>
-        <p class="footer__route"><a href="#marshrut">Маршрут до&nbsp;фіналу: сісти на&nbsp;потяг</a></p>
+        <p class="footer__route"><a href="#banka" data-card-open="footer">Поповнити банку «На&nbsp;нове життя»</a></p>
       </div>
     </div>
     <div class="wrap">
@@ -260,7 +262,7 @@
         </button>
         <div class="avenue__panel" id="avenue-panel">
           <div class="avenue__body">
-            <p class="avenue__lead">Цей сайт і&nbsp;гру мені зробив брат, поки я&nbsp;боровся за&nbsp;кожен кілограм.</p>
+            <p class="avenue__lead">Цей сайт і&nbsp;гру мені зробив брат, поки я&nbsp;борюся за&nbsp;кожен кілограм.</p>
             <p class="avenue__text">А&nbsp;взагалі він робить преміальні сайти для&nbsp;бізнесу: живі, швидкі, з&nbsp;деталями, які запам'ятовують. Хочете такий собі? Пишіть йому.</p>
             <a class="btn btn--secondary avenue__cta" href="https://zapys-ua.github.io/?utm_source=zaliznyi&amp;utm_medium=footer&amp;utm_campaign=kirill" target="_blank" rel="noopener" data-avenue-link>Подивитися роботи брата <span data-icon="arrow"></span></a>
           </div>
@@ -294,7 +296,7 @@
         <button class="icon-btn" type="button" data-board-close aria-label="Закрити"><span data-icon="close"></span></button>
       </div>
       <form class="board-sheet__step" data-board-form novalidate>
-        <p class="board-sheet__text">Даємо код, ти&nbsp;донатиш у&nbsp;банку з&nbsp;цим кодом у&nbsp;коментарі, і&nbsp;за&nbsp;хвилину-дві тут з’явиться твій квиток із&nbsp;номером місця.</p>
+        <p class="board-sheet__text">Даємо код, ти&nbsp;переказуєш на&nbsp;картку банки з&nbsp;цим кодом у&nbsp;коментарі, і&nbsp;за&nbsp;хвилину-дві тут з’явиться твій квиток із&nbsp;номером місця.</p>
         <ul class="board-sheet__tiers">
           <li><b>від 50&nbsp;₴</b><span>квиток для&nbsp;сторіс і&nbsp;значок «Почесний пасажир» біля ніку в&nbsp;рекордах</span></li>
           <li><b>від 200&nbsp;₴</b><span>твій нік на&nbsp;борту вагона в&nbsp;грі (з&nbsp;Харкова)</span></li>
@@ -310,8 +312,8 @@
       <div class="board-sheet__step" data-board-code hidden>
         <p class="label label--shirt">Твій код</p>
         <p class="board-sheet__code"><span class="flaps flaps--big" data-flap="code" data-len="7" role="img"></span></p>
-        <p class="board-sheet__text" data-board-hint>Код уже в&nbsp;коментарі до&nbsp;переказу. Не&nbsp;стирай його&nbsp;— за&nbsp;ним ми&nbsp;знайдемо твій донат.</p>
-        <a class="btn btn--primary btn--block" href="#" target="_blank" rel="noopener" data-board-jar><span data-icon="heart"></span>Відкрити банку monobank</a>
+        <p class="board-sheet__text" data-board-hint>Код уже скопійовано. Встав його в&nbsp;коментар до&nbsp;переказу на&nbsp;картку банки: за&nbsp;ним ми&nbsp;знайдемо твій донат.</p>
+        <button class="btn btn--primary btn--block" type="button" data-board-jar><span data-icon="heart"></span>Поповнити банку</button>
         <button class="btn btn--secondary btn--block" type="button" data-board-copy><span data-icon="ticket"></span>Скопіювати код</button>
         <p class="sheet__hint" data-board-copied role="status"></p>
       </div>

@@ -6,7 +6,7 @@
 //   getTicket(code)   → { status: 'waiting'|'small'|'boarded', tier, seat, station, ... }
 //   myTicket          → квиток цього телефона в localStorage
 import { rpc, deviceId, mode, DataError } from './data.js';
-import { STATIONS, stationOpen, JAR } from '../supabase/functions/_shared/donate-route.js';
+import { STATIONS, stationOpen } from '../supabase/functions/_shared/donate-route.js';
 
 export { STATIONS, GOAL_UAH, TIERS, JAR, stationIndex, trainPos } from '../supabase/functions/_shared/donate-route.js';
 
@@ -53,7 +53,8 @@ export function isUnlocked(id, route = cachedRoute()) {
   return stationOpen(id, route?.totalUah || 0, nowMs());
 }
 
-export const jarUrl = (code) => `${JAR.url}${code ? `?t=${encodeURIComponent(code)}` : ''}`;
+/** Картка банки «На нове життя»: посилання send.monobank.ua не працює, переказ лише за номером (src/card.js). */
+export const CARD = '4874 1000 2330 5322';
 
 // ---------- Квиток ----------
 export const myTicket = {
@@ -91,7 +92,7 @@ const MOCK_NICKS = ['lozova_fan', 'Тарас', 'mama_kyryla', 'depo_kharkiv', '
 async function mockRoute() {
   await new Promise((r) => setTimeout(r, mockMode === 'slow' ? 3000 : 400));
   if (mockMode === 'error') throw new DataError('network');
-  const totalUah = Number(q.get('uah')) || ({ start: 0, full: 32450, many: 87300, final: 100000, closed: 61200 }[mockMode] ?? 32450);
+  const totalUah = Number(q.get('uah')) || ({ start: 0, full: 16225, many: 43650, final: 50000, closed: 30600 }[mockMode] ?? 16225);
   const n = q.has('pax') ? Number(q.get('pax')) * 3 : mockMode === 'start' ? 0 : mockMode === 'many' ? 180 : 23; // ?pax=N — N пасажирів рівня wagon
   const passengers = Array.from({ length: Math.min(n, 500) }, (_, i) => ({ nick: MOCK_NICKS[i % MOCK_NICKS.length] + (i >= MOCK_NICKS.length ? `_${i}` : ''), tier: i % 3 ? 'honor' : 'wagon', seat: i * 2 + 1 }));
   return { totalUah, count: n ? n * 2 + 7 : 0, linked: mockMode !== 'start', at: new Date().toISOString(), passengers };

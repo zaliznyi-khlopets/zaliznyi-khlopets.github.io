@@ -152,6 +152,7 @@
       <div class="gsheet__cta">
         <button class="btn btn--primary btn--block" type="button" id="resume">Їдемо далі <span data-icon="play"></span></button>
         <button class="btn btn--secondary btn--block" type="button" id="restart">Почати заново <span data-icon="retry"></span></button>
+        <button class="btn btn--secondary btn--block" type="button" data-card-open="game_pause"><span data-icon="heart"></span>Поповнити банку</button>
         <div class="gsheet__row">
           <a class="btn btn--secondary btn--sm" href="/">На головну</a>
           <button class="btn btn--secondary btn--sm" type="button" data-sound aria-pressed="false"><span data-icon="soundOff"></span><span data-sound-label>Звук вимкнено</span></button>
@@ -175,7 +176,8 @@
       <p class="endcard__rival" id="endRival" hidden></p>
       <div class="gsheet__cta">
         <button class="btn btn--primary btn--block" type="button" id="again">Ще раз <span class="btn__kbd" aria-hidden="true">Enter</span><span data-icon="retry"></span></button>
-        <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#marshrut" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
+        <button class="btn btn--secondary btn--block endcard__jar" type="button" data-card-open="game_end"><span data-icon="heart"></span>Поповнити банку</button>
+        <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#banka" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
         <div class="gsheet__row">
           <button class="btn btn--secondary btn--sm" type="button" id="shareCard"><span data-icon="share"></span>Карточка</button>
           <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Виклик другу</button>

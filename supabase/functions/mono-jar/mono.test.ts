@@ -17,15 +17,17 @@ test("код з коментаря: кирилиця, латиниця, трій
 });
 
 test("станції: сума або дата-запобіжник", () => {
-  assert.equal(stationOpen("kharkiv", 9999, BEFORE_FINAL), false);
-  assert.equal(stationOpen("kharkiv", 10000, BEFORE_FINAL), true);
+  assert.equal(stationOpen("kharkiv", 4999, BEFORE_FINAL), false);
+  assert.equal(stationOpen("kharkiv", 5000, BEFORE_FINAL), true);
+  assert.equal(stationOpen("kyiv", 49999, BEFORE_FINAL), false);
+  assert.equal(stationOpen("kyiv", 50000, BEFORE_FINAL), true);
   assert.equal(stationOpen("kyiv", 0, AFTER_FINAL), true);
   assert.equal(stationOpen("nope", 1e9, AFTER_FINAL), false);
   assert.equal(stationIndex(0, BEFORE_FINAL), 0);
-  assert.equal(stationIndex(26000, BEFORE_FINAL), 2);
+  assert.equal(stationIndex(13000, BEFORE_FINAL), 2);
   assert.equal(stationIndex(0, AFTER_FINAL), 7);
-  assert.equal(trainPos(5000, BEFORE_FINAL), 0.5);
-  assert.equal(trainPos(100000, BEFORE_FINAL), 7);
+  assert.equal(trainPos(2500, BEFORE_FINAL), 0.5);
+  assert.equal(trainPos(50000, BEFORE_FINAL), 7);
   assert.equal(trainPos(250000, BEFORE_FINAL), 7);
   assert.equal(trainPos(0, AFTER_FINAL), 7);
 });
@@ -48,7 +50,7 @@ test("виписка → операції: лише вхідні, за часо�
   assert.deepEqual(ops.map((o) => o.op_id), ["op1", "op2", "op3"]);
   assert.equal(ops[0].num, null);
   assert.equal(ops[2].num, "4821");
-  assert.equal(ops[2].station, "kharkiv"); // до донату в банці 10 000 ₴
+  assert.equal(ops[2].station, "kharkiv"); // до донату в банці 10 000 ₴: Харків (5 000), ще не Полтава (12 000)
   assert.equal(ops[1].station, "lozova");
   for (const o of ops) assert.deepEqual(Object.keys(o).sort(), ["amount_kop", "at", "balance_kop", "num", "op_id", "station"]);
 });

@@ -11,7 +11,7 @@ export function bindInput(target, onAction) {
   const onKey = (e) => {
     const a = KEYS[e.code];
     if (!a || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.target.closest?.('input, textarea')) return;                      // нік у формі рекорду
+    if (e.target.closest?.('input, textarea, dialog')) return;              // нік у формі рекорду; блок банки (Escape закриває його)
     if (e.code === 'Space' && e.target.closest?.('button, a')) return;      // пробіл натискає кнопку, а не стрибок
     e.preventDefault();
     onAction(a);

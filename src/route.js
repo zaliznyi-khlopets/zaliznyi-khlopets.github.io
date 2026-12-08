@@ -1,6 +1,6 @@
 // «Маршрут до фіналу» на головній: сума банки (флапи), карта станцій з «Тарпаном», пасажири, посадка й мій квиток.
 // Дані — src/donate.js, конфіг станцій — supabase/functions/_shared/donate-route.js.
-import { getRoute, isUnlocked, STATIONS, GOAL_UAH, trainPos, nowMs, createTicket, getTicket, myTicket, jarUrl, wagonOf, stationName } from './donate.js';
+import { getRoute, isUnlocked, STATIONS, GOAL_UAH, trainPos, nowMs, createTicket, getTicket, myTicket, wagonOf, stationName } from './donate.js';
 import { DataError } from './data.js';
 import { track } from './analytics.js';
 import { setFlaps, flapsLoading } from './flap.js';
@@ -12,6 +12,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const NB = ' ';
 const nf = new Intl.NumberFormat('uk-UA');
 const uah = (n) => nf.format(n).replace(/\s/g, NB);
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1); // «Сніг і гірлянди…» після двокрапки
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ddmm = (iso) => { const d = new Date(new Date(iso).getTime() + 2 * 3600e3); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; }; // shortcut: зима UTC+2, як у board.js
 const FALLBACK = '2026-12-27T23:59:00+02:00';
@@ -57,7 +58,7 @@ function load() {
 function renderJar(r) {
   if (!r.totalUah && !r.linked) { // сума банки прихована, а токена ще нема: не показуємо «0 ₴», поки не знаємо правди
     $('[data-route-state]').innerHTML = '<i class="lamp-dot lamp-dot--amber"></i><span>Підключаємо банку</span>';
-    $('[data-route-meta]').innerHTML = `Ціль ${uah(GOAL_UAH)}${NB}₴. Перша станція ${esc(STATIONS[1].name)} на${NB}${uah(STATIONS[1].uah)}${NB}₴`;
+    $('[data-route-meta]').innerHTML = `Ціль ${uah(GOAL_UAH)}${NB}₴ до${NB}фіналу. Перша станція ${esc(STATIONS[1].name)} на${NB}${uah(STATIONS[1].uah)}${NB}₴: ${esc(lower(STATIONS[1].text))}`;
     return;
   }
   setFlaps($('[data-flap="jar"]'), uah(r.totalUah).replace(new RegExp(NB, 'g'), ' '), { label: `${uah(r.totalUah)} гривень у банці` });
@@ -67,7 +68,7 @@ function renderJar(r) {
   st.innerHTML = r.fromCache ? '<i class="lamp-dot lamp-dot--amber"></i><span>Офлайн</span>' : '<i class="lamp-dot"></i><span>Наживо</span>';
   const next = STATIONS.find((s) => !isUnlocked(s.id, r));
   $('[data-route-meta]').innerHTML = next
-    ? `${Math.floor(pct * 100)}% від${NB}${uah(GOAL_UAH)}${NB}₴. До${NB}станції ${esc(next.name)} ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴`
+    ? `${Math.floor(pct * 100)}% від${NB}${uah(GOAL_UAH)}${NB}₴, до${NB}фіналу ще ${uah(Math.max(0, GOAL_UAH - r.totalUah))}${NB}₴.<br>Наступна станція ${esc(next.name)}, ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴: ${esc(lower(next.text))}`
     : `Доїхали до${NB}Києва! ${uah(r.totalUah)}${NB}₴. Дякую кожному пасажиру`;
 }
 
@@ -125,12 +126,8 @@ function bindBoarding() {
   const dlg = $('[data-board]'), form = $('[data-board-form]'), nick = $('[data-board-nick]'), err = $('[data-board-error]');
   $('[data-pax-more]').addEventListener('click', () => { paxAll = true; renderPax(route); });
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-board-open]')) return;
-    const t = myTicket.get();
-    nick.value = t?.nick || readNick();
-    showStep(t && t.status !== 'boarded' ? 'code' : 'form', t);
-    dlg.showModal();
-    track('train_click', { from: 'site' });
+    if (e.target.closest('[data-board-open]')) openBoard();
+    if (e.target.closest('[data-card-open]')) setTimeout(pollTicket, 60e3); // переказ іде хвилину-дві — перевіримо квиток
   });
   $('[data-board-close]').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
@@ -161,7 +158,16 @@ function bindBoarding() {
     }
   });
   $('[data-board-copy]').addEventListener('click', () => copy(myTicket.get()?.code));
-  $('[data-board-jar]').addEventListener('click', () => { track('jar_open', { from: 'code' }); setTimeout(pollTicket, 60e3); });
+  $('[data-board-jar]').addEventListener('click', () => { dlg.close(); import('./card.js').then((m) => m.openCard({ from: 'code', board: openBoard })); setTimeout(pollTicket, 60e3); });
+}
+
+/** Посадка: нік → код. Також із блоку «Поповнити банку», коли коду ще нема. */
+export function openBoard() {
+  const t = myTicket.get();
+  $('[data-board-nick]').value = t?.nick || readNick();
+  showStep(t && t.status !== 'boarded' ? 'code' : 'form', t);
+  $('[data-board]').showModal();
+  track('train_click', { from: 'site' });
 }
 
 function showStep(step, t) {
@@ -172,7 +178,6 @@ function showStep(step, t) {
     const f = $('[data-flap="code"]');
     f.dataset.len = t.code.length;
     setFlaps(f, t.code, { label: `Код ${t.code}` });
-    $('[data-board-jar]').href = jarUrl(t.code);
   }
 }
 
@@ -234,9 +239,8 @@ function renderMyTicket() {
       : linked === false
         ? `Квитки видаємо, щойно банку підключать до${NB}сайту. Код збережено на${NB}цьому телефоні, квиток з’явиться сам.`
         : `Квиток з’явиться тут за${NB}хвилину-дві після переказу. Код ${esc(t.code)} у${NB}коментарі.`}</p>
-    <a class="btn btn--secondary btn--sm" href="${jarUrl(t.code)}" target="_blank" rel="noopener" data-board-jar-again>${icons.heart}${t.status === 'small' ? 'Докинути' : 'Відкрити банку'}</a>
+    <button class="btn btn--secondary btn--sm" type="button" data-card-open="ticket">${icons.heart}${t.status === 'small' ? 'Докинути' : 'Поповнити банку'}</button>
   </div>`;
-  box.querySelector('[data-board-jar-again]').addEventListener('click', () => { track('jar_open', { from: 'ticket' }); setTimeout(pollTicket, 60e3); });
 }
 
 /** Дані для картинки-квитка (main.js → story.js). */
