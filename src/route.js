@@ -12,6 +12,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const NB = ' ';
 const nf = new Intl.NumberFormat('uk-UA');
 const uah = (n) => nf.format(n).replace(/\s/g, NB);
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1); // «Сніг і гірлянди…» після двокрапки
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ddmm = (iso) => { const d = new Date(new Date(iso).getTime() + 2 * 3600e3); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; }; // shortcut: зима UTC+2, як у board.js
 const FALLBACK = '2026-12-27T23:59:00+02:00';
@@ -57,7 +58,7 @@ function load() {
 function renderJar(r) {
   if (!r.totalUah && !r.linked) { // сума банки прихована, а токена ще нема: не показуємо «0 ₴», поки не знаємо правди
     $('[data-route-state]').innerHTML = '<i class="lamp-dot lamp-dot--amber"></i><span>Підключаємо банку</span>';
-    $('[data-route-meta]').innerHTML = `Ціль ${uah(GOAL_UAH)}${NB}₴. Перша станція ${esc(STATIONS[1].name)} на${NB}${uah(STATIONS[1].uah)}${NB}₴`;
+    $('[data-route-meta]').innerHTML = `Ціль ${uah(GOAL_UAH)}${NB}₴ до${NB}фіналу. Перша станція ${esc(STATIONS[1].name)} на${NB}${uah(STATIONS[1].uah)}${NB}₴: ${esc(lower(STATIONS[1].text))}`;
     return;
   }
   setFlaps($('[data-flap="jar"]'), uah(r.totalUah).replace(new RegExp(NB, 'g'), ' '), { label: `${uah(r.totalUah)} гривень у банці` });
@@ -67,7 +68,7 @@ function renderJar(r) {
   st.innerHTML = r.fromCache ? '<i class="lamp-dot lamp-dot--amber"></i><span>Офлайн</span>' : '<i class="lamp-dot"></i><span>Наживо</span>';
   const next = STATIONS.find((s) => !isUnlocked(s.id, r));
   $('[data-route-meta]').innerHTML = next
-    ? `${Math.floor(pct * 100)}% від${NB}${uah(GOAL_UAH)}${NB}₴. До${NB}станції ${esc(next.name)} ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴`
+    ? `${Math.floor(pct * 100)}% від${NB}${uah(GOAL_UAH)}${NB}₴, до${NB}фіналу ще ${uah(Math.max(0, GOAL_UAH - r.totalUah))}${NB}₴.<br>Наступна станція ${esc(next.name)}, ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴: ${esc(lower(next.text))}`
     : `Доїхали до${NB}Києва! ${uah(r.totalUah)}${NB}₴. Дякую кожному пасажиру`;
 }
 

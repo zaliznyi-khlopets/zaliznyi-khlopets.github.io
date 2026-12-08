@@ -214,11 +214,11 @@ test("/jar: сума, ціль, станція, статус прив'язки",
   const t = setup();
   await t.say(EDITOR, "/jar");
   const txt = t.last().body.text;
-  assert.match(txt, /12\s345 ₴<\/b> з 100\s000 ₴ \(12%\)/);
-  assert.match(txt, /Станція: Харків — «Вагон підтримки»/);
-  assert.match(txt, /Далі: Полтава — ще 12\s655 ₴/);
+  assert.match(txt, /12\s345 ₴<\/b> з 50\s000 ₴ \(24%\)/);
+  assert.match(txt, /Станція: Полтава — «Зимовий рейс»/);
+  assert.match(txt, /Далі: Миргород — ще 7\s655 ₴/);
   assert.match(txt, /Квитки чекають/);
-  t.db.jar = { ...t.db.jar, jar_kop: 10_000_000, token_ok: true, synced_at: "2026-12-03T09:59:00Z", count: 300 };
+  t.db.jar = { ...t.db.jar, jar_kop: 5_000_000, token_ok: true, synced_at: "2026-12-03T09:59:00Z", count: 300 };
   await t.say(OWNER, "/jar");
   assert.match(t.last().body.text, /Кінцева: Київ/);
   assert.match(t.last().body.text, /прив'язуються ✅/);
