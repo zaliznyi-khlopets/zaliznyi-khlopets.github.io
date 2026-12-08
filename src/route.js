@@ -28,13 +28,13 @@ let route = null;
 let paxAll = false;
 
 export function initRoute() {
-  renderStops(null);
   flapsLoading($('[data-flap="jar"]'));
   bindBoarding();
   // Аналітика: відкриття маршруту рахує watchSections({ route: '#marshrut' }) у src/analytics.js (гілка аналітики).
   // Тут лише track('train_click' | 'ticket_code' | 'jar_open' | 'ticket_issued' | 'ticket_share').
   // Дані — коли секція близько (або одразу, якщо є квиток, що чекає донату)
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '600px' });
+  // Станції малюємо теж лише біля екрана: placeTrain міряє точки, і в прихованій секції (content-visibility) це змушує її розкладку на старті
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); if (!route) renderStops(null); load(); } }, { rootMargin: '600px' });
   io.observe($('[data-route]'));
   if (myTicket.get() || location.hash === '#marshrut') load();
   renderMyTicket();

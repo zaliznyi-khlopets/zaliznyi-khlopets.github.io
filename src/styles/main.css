@@ -411,7 +411,9 @@ button { cursor: pointer; }
 .avenue__toggle > .ico { flex: none; color: var(--ink-500); transition: transform var(--t-short) var(--ease-out), color var(--t-fast); }
 .avenue__toggle:hover > .ico { color: var(--ink-100); }
 .avenue__toggle[aria-expanded='true'] > .ico { transform: rotate(180deg); }
-.avenue__body { display: grid; gap: var(--s3); padding: 0 var(--s5) var(--s5); min-width: 0; }
+.avenue__body { display: grid; gap: var(--s3); padding: 0 var(--s5); min-width: 0; }
+/* нижний отступ — полем последнего элемента: свёрнутая панель (0fr) схлопывается в ноль, padding бы остался */
+.avenue__body > :last-child { margin-bottom: var(--s5); }
 .avenue__lead { font: 600 clamp(19px, .6vw + 17px, 22px)/1.35 var(--font-text); color: var(--ink-100); text-wrap: balance; max-width: 34ch; }
 .avenue__text { color: var(--ink-300); max-width: 52ch; text-wrap: pretty; }
 .avenue__cta { justify-self: start; max-width: 100%; margin-top: var(--s2); white-space: normal; text-align: center; }
@@ -421,7 +423,8 @@ button { cursor: pointer; }
 @media (min-width: 1024px) {
   .avenue__toggle { min-height: 80px; padding: var(--s4) var(--s7); gap: var(--s5); }
   .avenue__logo { height: 36px; }
-  .avenue__body { padding: 0 var(--s7) var(--s7); }
+  .avenue__body { padding: 0 var(--s7); }
+  .avenue__body > :last-child { margin-bottom: var(--s7); }
 }
 /* Розкриття: висота через grid-rows 0fr → 1fr; згорнуте — visibility: hidden, щоб посилання не ловило фокус */
 .js .avenue__panel { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--t-mid) var(--ease-out), visibility 0s linear var(--t-mid); }

@@ -5,8 +5,8 @@ import { config } from './config.js';
 import { sound } from './sound.js';
 import { boardLoading, renderBoard, renderTracks, startCountdown, errorNotice, summarize } from './board.js';
 import { initForecast, setClosed } from './forecast.js';
-import { initRecords } from './records.js';
-import { initRoute, passData } from './route.js';
+// Маршрут и рекорды — ниже первого экрана: отдельные чанки, грузятся после первого кадра
+let routeMod = null;
 
 const $ = (s, r = document) => r.querySelector(s);
 let board = null;
@@ -14,7 +14,9 @@ let board = null;
 const later = (fn) => (window.requestIdleCallback ? requestIdleCallback(() => fn(), { timeout: 2000 }) : setTimeout(fn, 50));
 
 // ---------- Иконки в разметке ----------
-document.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icons[el.dataset.icon] || ''; });
+const putIcons = (root) => root.querySelectorAll('[data-icon]').forEach((el) => { el.outerHTML = icons[el.dataset.icon] || ''; });
+putIcons($('.hero'));
+later(() => putIcons(document)); // ниже первого экрана — после первого кадра
 
 // ---------- Звук ----------
 const soundBtn = $('[data-sound]');
@@ -75,8 +77,8 @@ async function loadBoard() {
 
 const boardReady = loadBoard();
 boardReady.then((s) => initForecast({ board: s ? { startKg: board.startKg, currentKg: s.last.kg } : null }));
-later(initRecords);
-later(initRoute);
+later(() => import('./records.js').then((m) => m.initRecords()));
+later(() => import('./route.js').then((m) => { routeMod = m; m.initRoute(); }));
 
 let rt = 0;
 addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board && renderTracks(board), 200); });
@@ -127,7 +129,7 @@ document.addEventListener('click', async (e) => {
   if (!btn) return;
   const kind = btn.dataset.story;
   if (kind === 'board' && !board) return;
-  const pass = kind === 'pass' ? passData() : null;
+  const pass = kind === 'pass' ? routeMod?.passData() : null;
   if (kind === 'pass' && !pass) return;
   btn.dataset.loading = '';
   try {
