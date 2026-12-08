@@ -38,6 +38,13 @@ function show(id) {
   if (focus && !touch) setTimeout(() => focus.focus({ preventScroll: true }), 60);
 }
 
+// ---------------------------------------------------------------- банка: той самий блок, що на сайті, поверх гри
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-card-open]');
+  if (!b) return;
+  import('../card.js').then((m) => m.openCard({ from: b.dataset.cardOpen }));
+});
+
 // ---------------------------------------------------------------- звук
 function paintSound() {
   const on = sfx.enabled;
@@ -349,6 +356,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   $('resume').addEventListener('click', () => runner.pause(false));
   $('restart').addEventListener('click', () => { runner.pause(false); again(); });
   addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return; // Escape закриває блок банки, а не паузу; Enter не перезапускає
     if (e.code === 'Escape' && openScreen === 'pause') { e.preventDefault(); runner.pause(false); }
     // миттєвий рестарт з екрана результату: Enter, R або пробіл (не в полі ніку і не на іншій кнопці)
     if (openScreen === 'end' && ['Enter', 'KeyR', 'Space', 'NumpadEnter'].includes(e.code) && !e.target.closest?.('input, a, button:not(#again)')) { e.preventDefault(); again(); }

@@ -443,7 +443,7 @@ button { cursor: pointer; }
 
 /* ---------- Тост и шторка ---------- */
 .toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--s5) + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 2 * var(--pad)); padding: 14px 18px; border-radius: var(--r-ctl); background: var(--night-800); border: 1px solid var(--night-600); box-shadow: var(--shadow-deep); font-weight: 600; font-size: var(--fs-small); }
-.sheet { width: min(440px, 100% - 2 * var(--pad)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--night-700); border-radius: var(--r-card); background: var(--night-900); color: var(--ink-100); box-shadow: 0 40px 100px #000; overflow: auto; }
+.sheet { margin: auto; /* «* { margin: 0 }» знімав центрування <dialog> */ width: min(440px, 100% - 2 * var(--pad)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--night-700); border-radius: var(--r-card); background: var(--night-900); color: var(--ink-100); box-shadow: 0 40px 100px #000; overflow: auto; }
 .sheet::backdrop { background: #02040acc; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .sheet[open] { animation: sheet-in var(--t-mid) var(--ease-out); }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(24px) scale(.98); } }
@@ -452,6 +452,30 @@ button { cursor: pointer; }
 .sheet__img { width: 100%; height: auto; aspect-ratio: 9 / 16; max-height: 56dvh; object-fit: contain; border-radius: 14px; background: var(--night-950); }
 .sheet__hint { color: var(--ink-500); font-size: 13px; text-align: center; }
 .sheet__actions { display: grid; gap: var(--s3); }
+
+/* «Поповнити банку»: картка банки (src/card.js) — сайт і гра */
+.card-sheet .sheet__inner { gap: var(--s4); }
+.card-sheet .sheet__inner > * { min-width: 0; }
+.card-sheet__lead { color: var(--ink-300); padding: 0 var(--s2); font-size: var(--fs-small); }
+.card-num { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-card); background: linear-gradient(160deg, #1a1405 0, #0b0e18 70%); border: 1px solid #ffd23f40; }
+.card-num__digits { font: 800 clamp(20px, 6.2vw, 32px)/1.1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--ink-100); white-space: nowrap; user-select: all; -webkit-user-select: all; }
+.card-num__digits i { display: inline-block; width: .32em; }
+.card-sums { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.card-sums li { display: grid; gap: 2px; padding: var(--s3); border-radius: var(--r-ctl); background: var(--night-800); border: 1px solid var(--night-700); font-size: 13px; color: var(--ink-300); line-height: 1.25; }
+.card-sums b { font: 800 19px/1.1 var(--font-display); color: var(--ink-100); white-space: nowrap; }
+.card-sums__hot { border-color: #ffd23f80 !important; }
+.card-sums__hot b { color: var(--shirt); }
+.card-steps { list-style: none; counter-reset: st; padding: 0; display: grid; gap: var(--s3); }
+.card-steps li { counter-increment: st; position: relative; padding-left: 40px; min-height: 28px; color: var(--ink-100); font-size: var(--fs-small); line-height: 1.4; }
+.card-steps li::before { content: counter(st); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--night-800); border: 1px solid var(--night-600); font: 800 14px/1 var(--font-display); color: var(--shirt); }
+.card-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s2); }
+.card-code b { font: 800 22px/1 var(--font-display); letter-spacing: .06em; color: var(--shirt); }
+.card-link { color: var(--shirt); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.card-sheet__honest { text-align: left; padding: 0 var(--s2); }
+.card-toast { position: sticky; bottom: 0; justify-self: center; padding: 10px 16px; border-radius: var(--r-ctl); background: var(--signal-green); color: var(--night-950); font-weight: 700; font-size: var(--fs-small); text-align: center; opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--t-fast), transform var(--t-short) var(--ease-out); }
+.card-toast:empty { display: none; }
+.card-toast[data-on] { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .card-toast { transition: none; } }
 
 /* ---------- Ночь финала: итог и топ-10 ---------- */
 .finale { list-style: none; padding: 0; margin: 0; border-radius: var(--r-ctl); background: #050914aa; border: 1px solid var(--night-700); overflow: hidden; }

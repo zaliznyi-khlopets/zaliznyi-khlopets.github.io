@@ -6,7 +6,7 @@
 //   getTicket(code)   → { status: 'waiting'|'small'|'boarded', tier, seat, station, ... }
 //   myTicket          → квиток цього телефона в localStorage
 import { rpc, deviceId, mode, DataError } from './data.js';
-import { STATIONS, stationOpen, JAR } from '../supabase/functions/_shared/donate-route.js';
+import { STATIONS, stationOpen } from '../supabase/functions/_shared/donate-route.js';
 
 export { STATIONS, GOAL_UAH, TIERS, JAR, stationIndex, trainPos } from '../supabase/functions/_shared/donate-route.js';
 
@@ -53,7 +53,8 @@ export function isUnlocked(id, route = cachedRoute()) {
   return stationOpen(id, route?.totalUah || 0, nowMs());
 }
 
-export const jarUrl = (code) => `${JAR.url}${code ? `?t=${encodeURIComponent(code)}` : ''}`;
+/** Картка банки «На нове життя»: посилання send.monobank.ua не працює, переказ лише за номером (src/card.js). */
+export const CARD = '4874 1000 2330 5322';
 
 // ---------- Квиток ----------
 export const myTicket = {

@@ -112,6 +112,14 @@ document.addEventListener('click', (e) => {
   if (t) track('cta_click', { id: t.dataset.track });
 });
 
+// ---------- Поповнити банку: картка банки (src/card.js), модуль — на першому натисканні ----------
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-card-open]');
+  if (!b) return;
+  e.preventDefault();
+  import('./card.js').then((m) => m.openCard({ from: b.dataset.cardOpen, board: routeMod ? routeMod.openBoard : () => { location.hash = 'banka'; } }));
+});
+
 // ---------- Подвал: «Зроблено в депо» раскрывается по нажатию ----------
 const avenue = $('[data-avenue]'), avenueBtn = $('[data-avenue-toggle]');
 avenueBtn.addEventListener('click', () => {

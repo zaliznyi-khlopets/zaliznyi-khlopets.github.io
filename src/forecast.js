@@ -127,7 +127,8 @@ function showDone(focus) {
     : 'Побачимось на&nbsp;фіналі. Квиток збережено на&nbsp;цьому телефоні.';
   $('[data-ticket-no]').textContent = `Квиток № ${String(Math.abs(hash(mine.at)) % 100000).padStart(5, '0')}`;
   highlightMine(mine.kg);
-  if (focus) done.focus();
+  // без preventScroll фокус перекручував сторінку: квиток стрибав під шапку, а «Підтримати банку» виїжджала з-під пальця
+  if (focus) { done.focus({ preventScroll: true }); done.querySelector('[data-card-open]')?.scrollIntoView({ block: 'nearest' }); } // видно — не крутимо
 }
 
 export function setClosed({ resultPublished = false } = {}) {
