@@ -164,7 +164,7 @@ function pass(ctx, t) {
     ctx.font = font(D, i === 2 ? 52 : 64); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'left';
     ctx.fillText(truncate(ctx, v, i === 2 ? W - 150 - x : 220), x, cut + 325);
   });
-  label(ctx, t.tier === 'wagon' ? 'Почесний пасажир · мій нік на вагоні в грі' : 'Почесний пасажир', 150, cut + 380, '#35E08B', 'left', 24);
+  label(ctx, t.tier === 'wagon' ? 'Почесний пасажир · мій нік над коліями в грі' : 'Почесний пасажир', 150, cut + 380, '#35E08B', 'left', 24);
 
   ctx.font = font(D, 56); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'center';
   ctx.fillText('Сідай і ти', W / 2, 1490);
