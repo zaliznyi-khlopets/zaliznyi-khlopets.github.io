@@ -16,6 +16,7 @@ import { prewarm } from './prewarm.js';
 const routeP = getRoute().catch(() => null);
 
 const $ = (id) => document.getElementById(id);
+const nextTask = () => new Promise((r) => setTimeout(r, 0));
 const q = new URLSearchParams(location.search);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -62,7 +63,7 @@ flushQueue();
 trackPageOpen('game');
 
 // ---------------------------------------------------------------- нет WebGL
-// Отдельный пробный контекст не создаём (на SwiftShader это ~0,4 с главного потока): нет WebGL — new Runner бросит, см. start()
+// Отдельный пробный контекст не создаём (на SwiftShader это ~0,4 с главного потока): нет WebGL — Runner.create бросит, см. start()
 function noGl() {
   $('loader').hidden = true; show('nogl');
   const st = document.querySelector('[data-word="status"]');
@@ -92,7 +93,9 @@ async function boot() {
   try {
     mods = await Promise.all([import('./runner.js'), import('./kit.js'), import('./hero.js'), import('./input.js')]);
     js = 1; paint();
-    const [, kit, hero] = mods;
+    const [runnerMod, kit, hero] = mods;
+    // земля й щебінь для світу — шматками, поки мережа везе моделі (потік тут здебільшого чекає)
+    runnerMod.bakeTextures(nextTask).catch((e) => console.warn('bakeTextures', e));
     assets = await Promise.all([
       kit.loadKit('/models/trains/park.glb', { onProgress: track('park') }),
       kit.loadKit('/models/items.glb', { onProgress: track('items') }),
@@ -128,12 +131,12 @@ fetch('/audio/kirill/manifest.json').then((r) => (r.ok ? r.json() : null)).then(
 async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const canvas = $('c');
   let runner;
-  try { runner = new Runner({ canvas, park, items, heroes, reduced }); } catch (e) { console.error(e); noGl(); return; }
+  try { runner = await Runner.create({ canvas, park, items, heroes, reduced }, nextTask); } catch (e) { console.error(e); noGl(); return; }
   window.__zkGame = { runner, hooks }; // для автотестів і консолі
   const daySeedV = seed;
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [];
   const rival = readChallenge();
-  await new Promise((r) => setTimeout(r, 0)); // конструктор і reset — дві задачі, а не одна довга
+  await nextTask(); // конструктор і reset — різні задачі, а не одна довга
   runner.reset(runSeed);
   let warm = false;
   const warmed = prewarm(runner).then((done) => (done ? runner.draw() : runner.warm())).then(() => { warm = true; });
