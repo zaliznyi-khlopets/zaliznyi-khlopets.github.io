@@ -54,7 +54,8 @@ export async function loadKit(url, { onProgress, materials = kitMaterials() } = 
     gltf.scene.updateMatrixWorld(true);
     const parts = meshes.map((m) => ({ geometry: m.geometry, glow: m.material.name === 'M_Glow', matrix: m.matrixWorld.clone() }));
     const box = new Box3();
-    parts.forEach((p) => { p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox.clone().applyMatrix4(p.matrix)); });
+    // рамку GLTFLoader уже взял из min/max аксессора — пересчёт по всем вершинам стоил ~0,8 с на загрузке
+    parts.forEach((p) => { if (!p.geometry.boundingBox) p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox.clone().applyMatrix4(p.matrix)); });
     models[node.name] = { parts, extras: { ...node.userData }, box };
   }
   return {

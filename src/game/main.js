@@ -10,6 +10,7 @@ import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 import { getRoute } from '../donate.js';
+import { prewarm } from './prewarm.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
@@ -61,18 +62,16 @@ flushQueue();
 trackPageOpen('game');
 
 // ---------------------------------------------------------------- нет WebGL
-function hasWebGL() {
-  if (q.get('nogl') === '1') return false;
-  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
-}
-if (!hasWebGL()) {
+// Отдельный пробный контекст не создаём (на SwiftShader это ~0,4 с главного потока): нет WebGL — new Runner бросит, см. start()
+function noGl() {
   $('loader').hidden = true; show('nogl');
   const st = document.querySelector('[data-word="status"]');
   const words = ['ЗАТРИМКА', 'НЕ ЇДЕ', 'ЧЕКАЄМО'];
   let i = 0; setFlaps(st, words[0], { animate: false });
   if (!reduced) setInterval(() => { if (!document.hidden) setFlaps(st, words[++i % words.length]); }, 3200);
   track('game_nogl');
-} else boot();
+}
+if (q.get('nogl') === '1' || !window.WebGLRenderingContext) noGl(); else boot();
 
 // ---------------------------------------------------------------- загрузка
 async function boot() {
@@ -128,15 +127,19 @@ fetch('/audio/kirill/manifest.json').then((r) => (r.ok ? r.json() : null)).then(
 
 function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const canvas = $('c');
-  const runner = new Runner({ canvas, park, items, heroes, reduced });
+  let runner;
+  try { runner = new Runner({ canvas, park, items, heroes, reduced }); } catch (e) { console.error(e); noGl(); return; }
   window.__zkGame = { runner, hooks }; // для автотестів і консолі
   const daySeedV = seed;
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [];
   const rival = readChallenge();
   runner.reset(runSeed);
   let warm = false;
-  const warmed = runner.warm().then(() => { warm = true; });
-  sfx.prepare();
+  const warmed = prewarm(runner).then(() => runner.warm()).then(() => { warm = true; });
+  // AudioContext на Windows открывается до секунды — создаём на первом движении/касании, а не на загрузке
+  const PREP = ['pointermove', 'pointerdown', 'keydown', 'touchstart'];
+  const prep = () => { PREP.forEach((e) => removeEventListener(e, prep, true)); sfx.prepare(); };
+  PREP.forEach((e) => addEventListener(e, prep, { capture: true, passive: true }));
   // «Вагон підтримки»: ніки від 200 ₴ на растяжках над коліями, одразу і за порядком місць у черзі
   let boards = null;
   routeP.then(async (r) => {
