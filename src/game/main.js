@@ -135,7 +135,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const rival = readChallenge();
   runner.reset(runSeed);
   let warm = false;
-  const warmed = prewarm(runner).then(() => runner.warm()).then(() => { warm = true; });
+  const warmed = prewarm(runner).then((done) => (done ? runner.draw() : runner.warm())).then(() => { warm = true; });
   // AudioContext на Windows открывается до секунды — создаём на первом движении/касании, а не на загрузке
   const PREP = ['pointermove', 'pointerdown', 'keydown', 'touchstart'];
   const prep = () => { PREP.forEach((e) => removeEventListener(e, prep, true)); sfx.prepare(); };

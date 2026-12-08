@@ -48,10 +48,11 @@ export function distantMaterials() {
 export async function loadKit(url, { onProgress, materials = kitMaterials() } = {}) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, onProgress);
   const models = {};
+  // геометрия квантована (KHR_mesh_quantization): масштаб/сдвиг деквантизации живут в матрице узла — несём её с собой.
+  // Матрицы считаем один раз до цикла (в цикле это был пересчёт всей сцены на каждый узел парка).
+  gltf.scene.updateMatrixWorld(true);
   for (const node of gltf.scene.children) {
     const meshes = node.isMesh ? [node] : node.children.filter((c) => c.isMesh);
-    // геометрия квантована (KHR_mesh_quantization): масштаб/сдвиг деквантизации живут в матрице узла — несём её с собой
-    gltf.scene.updateMatrixWorld(true);
     const parts = meshes.map((m) => ({ geometry: m.geometry, glow: m.material.name === 'M_Glow', matrix: m.matrixWorld.clone() }));
     const box = new Box3();
     // рамку GLTFLoader уже взял из min/max аксессора — пересчёт по всем вершинам стоил ~0,8 с на загрузке

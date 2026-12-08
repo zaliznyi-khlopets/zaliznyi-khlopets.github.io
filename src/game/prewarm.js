@@ -3,8 +3,10 @@
 // Без розширення compileAsync у three резолвиться одразу, і перший синхронний GL-виклик (getProgramInfoLog у
 // onFirstUse) стоїть, доки GPU-процес не скомпілює й не злінкує ВСЮ чергу — задачі по 2–10 с (docs/review/s9).
 // Тут кожен меш компілюється і малюється окремо, а між кроками чекаємо fenceSync неблокувальним опитуванням:
-// потік вільний, поки GPU працює. Після цього runner.warm() лише перевикористовує готові програми.
+// потік вільний, поки GPU працює. Потім буфери й текстури вантажаться пачками по BATCH мешів — кожна в окремій задачі.
+// Повертає true, якщо прогріто тут (тоді runner.warm() не потрібен: він рендерив усю сцену на кожен меш, O(n²)).
 const tick = () => new Promise((r) => setTimeout(r, 16));
+const BATCH = 6;
 
 async function gpuIdle(gl) {
   const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -17,7 +19,7 @@ async function gpuIdle(gl) {
 
 export async function prewarm({ renderer, scene, camera }) {
   const gl = renderer.getContext();
-  if (!gl.fenceSync || renderer.extensions.has('KHR_parallel_shader_compile')) return; // з розширенням не блокує й так
+  if (!gl.fenceSync || renderer.extensions.has('KHR_parallel_shader_compile')) return false; // з розширенням не блокує й так — warm()
   const hidden = [];
   scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   const units = [];
@@ -34,8 +36,17 @@ export async function prewarm({ renderer, scene, camera }) {
       renderer.render(scene, camera);
       await gpuIdle(gl);
     }
+    // буфери геометрії й текстури: перший рендер кожного меша, пачками
+    for (let i = 0; i < units.length; i += BATCH) {
+      const batch = units.slice(i, i + BATCH);
+      units.forEach((x) => { x.visible = batch.includes(x); });
+      batch.forEach((x) => { x.frustumCulled = false; });
+      renderer.render(scene, camera);
+      await gpuIdle(gl);
+    }
   } finally {
     units.forEach((x, i) => { x.visible = true; x.frustumCulled = cull[i]; });
     hidden.forEach((o) => { o.visible = false; });
   }
+  return true;
 }
