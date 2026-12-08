@@ -17,6 +17,7 @@
 | `src/game/world.js` | мир: шпалы/рельсы (инстансы), контактная сеть, фонари, город, небо, палитры станций |
 | `src/game/post.js` | FXAA-проход поверх готового кадра (вместо MSAA на Intel) |
 | `src/game/kit.js` | загрузка `park.glb`/`items.glb`, материалы, пулы `InstancedModel` |
+| `src/game/prewarm.js` | прогрев шейдеров и буферов без блокировки потока там, где нет `KHR_parallel_shader_compile` (ожидание `fenceSync`); иначе — `runner.warm()` (docs/review/s9) |
 | `src/game/consists.js` | сборка составов из вагонов (`CONSISTS`) |
 | `src/game/hero.js` | Кирилл (морф `heavy` от веса, клипы) и тренер (клон скелета, своя форма, кепка и свисток) |
 | `src/game/input.js` | клавиши и свайпы: один свайп — одно действие, прыжок всегда полный |

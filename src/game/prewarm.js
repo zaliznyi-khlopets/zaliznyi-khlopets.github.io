@@ -6,7 +6,7 @@
 // потік вільний, поки GPU працює. Потім буфери й текстури вантажаться пачками по BATCH мешів — кожна в окремій задачі.
 // Повертає true, якщо прогріто тут (тоді runner.warm() не потрібен: він рендерив усю сцену на кожен меш, O(n²)).
 const tick = () => new Promise((r) => setTimeout(r, 16));
-const BATCH = 6;
+const BATCH = 3;
 
 async function gpuIdle(gl) {
   const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -17,7 +17,7 @@ async function gpuIdle(gl) {
   gl.deleteSync(s);
 }
 
-export async function prewarm({ renderer, scene, camera }) {
+export async function prewarm({ renderer, scene, camera, fxaa }) {
   const gl = renderer.getContext();
   if (!gl.fenceSync || renderer.extensions.has('KHR_parallel_shader_compile')) return false; // з розширенням не блокує й так — warm()
   const hidden = [];
@@ -36,6 +36,7 @@ export async function prewarm({ renderer, scene, camera }) {
       renderer.render(scene, camera);
       await gpuIdle(gl);
     }
+    if (fxaa) { renderer.compile(fxaa.scene, fxaa.cam); await gpuIdle(gl); } // прохід FXAA (runner.draw) — теж наперед
     // буфери геометрії й текстури: перший рендер кожного меша, пачками
     for (let i = 0; i < units.length; i += BATCH) {
       const batch = units.slice(i, i + BATCH);

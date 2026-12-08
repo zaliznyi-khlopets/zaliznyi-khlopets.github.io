@@ -125,7 +125,7 @@ const CRASH = ['Вагон не поступився. Вагони взагал�
 const voice = { list: null, el: null };
 fetch('/audio/kirill/manifest.json').then((r) => (r.ok ? r.json() : null)).then((l) => { voice.list = Array.isArray(l) ? l : null; }).catch(() => {});
 
-function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
+async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const canvas = $('c');
   let runner;
   try { runner = new Runner({ canvas, park, items, heroes, reduced }); } catch (e) { console.error(e); noGl(); return; }
@@ -133,6 +133,7 @@ function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed }) {
   const daySeedV = seed;
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [];
   const rival = readChallenge();
+  await new Promise((r) => setTimeout(r, 0)); // конструктор і reset — дві задачі, а не одна довга
   runner.reset(runSeed);
   let warm = false;
   const warmed = prewarm(runner).then((done) => (done ? runner.draw() : runner.warm())).then(() => { warm = true; });
