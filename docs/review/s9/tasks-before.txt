@@ -1,0 +1,22 @@
+@142 57ms: DocumentLoader::CommitNavigation 42 | DocumentLoader::StartLoadingResponse 37 | DocumentLoader::CreateParserPostCommit 37 | NavigationBodyLoader::StartLoadingBody 16 | LocalWindowProxy::Initialize 16 | NavigationBodyLoader::OnReadable 16 | NavigationBodyLoader::ReadFromDataPipe 16 | DocumentLoader::BodyDataReceivedImpl 16
+@341 213ms: Layout 121 | UpdateLayoutTree 47 | Paint 22 | PrePaint 6 | Layerize 4 | PaintImage 1 | Commit 1 | UpdateLayer 0
+@595 676ms: v8.evaluateModule(game-BgP2zqUo.js:1) 653 | RunMicrotasks 3 | UpdateLayoutTree 3 | ParseHTML 2 | v8.newInstance 1 | URLLoader::loadAsynchronously 1 | URLLoader::Context::Start 1 | ThrottlingURLLoader::Start 0
+@2088 53ms: v8.evaluateModule(kit-rnLWvM_I.js:1) 31 | ScriptCatchup 1 | RunMicrotasks 1 | V8.BytecodeBudgetInterruptWithStackCheck 0 | V8.BytecodeBudgetInterrupt 0 | V8.StackGuard 0 | ModuleEvaluated 0 | V8.HandleInterrupts 0
+@2174 60ms: v8.evaluateModule(runner-XTJhNgUy.js:1) 16 | ScriptCatchup 2 | V8.BytecodeBudgetInterrupt 0 | V8.StackGuard 0 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterruptWithStackCheck 0 | RunMicrotasks 0 | ModuleEvaluated 0
+@2359 105ms: RunMicrotasks 105 | V8.StackGuard 1 | V8.HandleInterrupts 1 | V8.BytecodeBudgetInterrupt 0 | V8.BytecodeBudgetInterruptWithStackCheck 0
+@2466 228ms: RunMicrotasks 227 | MinorGC 13 | V8.GCScavenger 12 | V8.GC_SCAVENGER 12 | V8.GC_SCAVENGER_SCAVENGE 12 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 10 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL 8 | V8.GC_SCAVENGER_SCAVENGE_ROOTS 1
+@2696 195ms: RunMicrotasks 194 | MinorGC 16 | V8.GCScavenger 16 | V8.GC_SCAVENGER 15 | V8.GC_SCAVENGER_SCAVENGE 15 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 15 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL 8 | V8.GCPhantomHandleProcessingCallback 1
+@3844 53ms: HandlePostMessage 53 | v8.callFunction 53 | RunMicrotasks 53 | V8.StackGuard 1 | V8.HandleInterrupts 1 | V8.BytecodeBudgetInterrupt 1 | V8.DeoptimizeCode 0 | V8.BytecodeBudgetInterruptWithStackCheck 0
+@4038 2012ms: v8.callFunction 2005 | HandlePostMessage 2005 | RunMicrotasks 2005 | MinorGC 21 | V8.GCScavenger 21 | V8.GC_SCAVENGER 20 | V8.GC_SCAVENGER_SCAVENGE 20 | V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE 19
+@6099 51ms: RunMicrotasks 51 | V8.BytecodeBudgetInterrupt 0 | V8.StackGuard 0 | V8.HandleInterrupts 0
+@6339 197ms: MajorGC 197 | V8.GCFinalizeMC 197 | V8.GC_MARK_COMPACTOR 196 | V8.GC_MC_MARK 182 | V8.GC_MC_MARK_FULL_CLOSURE_PARALLEL 182 | V8.GC_MC_EVACUATE 7 | V8.GC_MC_EVACUATE_COPY 5 | V8.GC_MC_EVACUATE_COPY_PARALLEL 5
+@7163 89ms: TimerFire() 89 | v8.callFunction 89 | RunMicrotasks 89 | FunctionCall() 0
+@7756 108ms: TimerFire() 108 | v8.callFunction 108 | RunMicrotasks 108 | V8.BytecodeBudgetInterrupt 1 | V8.StackGuard 0 | V8.BytecodeBudgetInterruptWithStackCheck 0 | V8.HandleInterrupts 0 | V8.DeoptimizeCode 0
+@7910 99ms: TimerFire() 99 | v8.callFunction 99 | RunMicrotasks 99 | V8.StackGuard 1 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterrupt 0 | V8.BytecodeBudgetInterruptWithStackCheck 0 | FunctionCall() 0
+@8893 211ms: TimerFire() 211 | v8.callFunction 211 | RunMicrotasks 211 | V8.StackGuard 0 | V8.HandleInterrupts 0 | V8.DeoptimizeCode 0 | V8.BytecodeBudgetInterrupt 0 | FunctionCall() 0
+@9110 251ms: TimerFire() 251 | v8.callFunction 251 | RunMicrotasks 251 | V8.StackGuard 0 | V8.HandleInterrupts 0 | V8.BytecodeBudgetInterrupt 0 | V8.DeoptimizeCode 0 | V8.BytecodeBudgetInterruptWithStackCheck 0
+@9616 320ms: TimerFire() 320 | v8.callFunction 320 | RunMicrotasks 320 | Layout 39 | UpdateLayoutTree 8 | V8.StackGuard 0 | V8.DeoptimizeCode 0 | V8.HandleInterrupts 0
+@10368 505ms: FireAnimationFrame() 485 | v8.callFunction 485 | FunctionCall(three.module-CV1kARVl.js:i:1) 485 | Commit 4 | HitTest 2 | UpdateLayoutTree 1 | Layerize 0 | PrePaint 0
+@10912 97ms: FireAnimationFrame() 88 | v8.callFunction 88 | FunctionCall(three.module-CV1kARVl.js:i:1) 88 | UpdateLayoutTree 0 | Commit 0 | Layerize 0 | V8.StackGuard 0 | PrePaint 0
+@11031 54ms: FireAnimationFrame() 49 | v8.callFunction 48 | FunctionCall(three.module-CV1kARVl.js:i:1) 48 | V8.StackGuard 15 | V8.HandleInterrupts 15 | Commit 5 | Layerize 0 | PrePaint 0
+Σ(task−50) = 4586 ms
