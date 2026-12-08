@@ -115,8 +115,8 @@ function renderPax(r) {
   }
   const LIMIT = 40;
   const shown = paxAll ? p : p.slice(-LIMIT).reverse(); // останні сіли — першими
-  list.innerHTML = shown.map((x) => `<li class="pax__item${x.tier === 'wagon' ? ' pax__item--wagon' : ''}" title="${esc(x.nick)}${x.tier === 'wagon' ? ': нік на вагоні в грі' : ''}">
-    <span class="pax__seat">№${x.seat}</span><span class="pax__nick">${esc(x.nick)}</span>${x.tier === 'wagon' ? `<span class="pax__tag">${icons.train}<span class="sr-only">нік на вагоні</span></span>` : ''}</li>`).join('');
+  list.innerHTML = shown.map((x) => `<li class="pax__item${x.tier === 'wagon' ? ' pax__item--wagon' : ''}" title="${esc(x.nick)}${x.tier === 'wagon' ? ': нік на розтяжці над коліями в грі' : ''}">
+    <span class="pax__seat">№${x.seat}</span><span class="pax__nick">${esc(x.nick)}</span>${x.tier === 'wagon' ? `<span class="pax__tag">${icons.train}<span class="sr-only">нік на розтяжці в грі</span></span>` : ''}</li>`).join('');
   more.hidden = paxAll || p.length <= LIMIT;
   more.textContent = `Показати всіх (${nf.format(p.length)})`;
 }
@@ -224,7 +224,7 @@ function renderMyTicket() {
       <p class="pass__seat"><b>${t.seat}</b><span>-й пасажир</span></p>
       <p class="pass__nick" title="${esc(t.nick)}">${esc(t.nick)}</p>
       <dl class="pass__grid"><div><dt class="label">Вагон</dt><dd>${wagon}</dd></div><div><dt class="label">Місце</dt><dd>${place}</dd></div><div><dt class="label">Посадка</dt><dd>${esc(stationName(t.station))}</dd></div></dl>
-      <p class="pass__tier">${icons.train}<span>${t.tier === 'wagon' ? `Почесний пасажир. Твій нік на${NB}борту вагона в${NB}грі` : 'Почесний пасажир'}</span></p>
+      <p class="pass__tier">${icons.train}<span>${t.tier === 'wagon' ? `Почесний пасажир. Твій нік на${NB}розтяжці над коліями в${NB}грі` : 'Почесний пасажир'}</span></p>
       <div class="ticket__perf" aria-hidden="true"></div>
       <button class="btn btn--primary btn--block" type="button" data-story="pass">${icons.share}Поділитися квитком</button>
     </div>`;

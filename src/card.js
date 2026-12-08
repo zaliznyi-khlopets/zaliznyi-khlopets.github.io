@@ -41,7 +41,7 @@ function build() {
       <li class="card-sums__hot"><b>${TIERS.wagon}${NB}₴</b><span>твій нік у${NB}грі</span></li>
       <li><b>500${NB}₴</b><span>«Тарпан» швидше</span></li>
     </ul>
-    <p class="sheet__hint">Сума будь-яка. Від${NB}${TIERS.wagon}${NB}₴ разом з${NB}одним кодом твій нік їде на${NB}вагоні в${NB}грі.</p>
+    <p class="sheet__hint">Сума будь-яка. Від${NB}${TIERS.wagon}${NB}₴ разом з${NB}одним кодом твій нік висить на${NB}розтяжці над коліями в${NB}грі.</p>
     <ol class="card-steps">
       <li>Скопіюй номер картки.</li>
       <li>Зроби переказ на${NB}картку у${NB}своєму банку.</li>
