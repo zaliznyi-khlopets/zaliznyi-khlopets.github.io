@@ -37,9 +37,9 @@ async function flipOnce(el, next) {
   fb.style.transform = 'rotateX(90deg)';
   el.append(ft, fb);
   sound.click();
-  await done(ft.animate([{ transform: 'rotateX(0)' }, { transform: 'rotateX(-90deg)', filter: 'brightness(.6)' }], { duration: HALF, easing: 'cubic-bezier(.5,0,1,.6)' }));
+  await done(ft.animate([{ transform: 'rotateX(0)' }, { transform: 'rotateX(-90deg)' }], { duration: HALF, easing: 'cubic-bezier(.5,0,1,.6)' }));
   ft.remove();
-  await done(fb.animate([{ transform: 'rotateX(90deg)', filter: 'brightness(1.4)' }, { transform: 'rotateX(0)' }], { duration: HALF, easing: 'cubic-bezier(0,.4,.5,1)' }));
+  await done(fb.animate([{ transform: 'rotateX(90deg)' }, { transform: 'rotateX(0)' }], { duration: HALF, easing: 'cubic-bezier(0,.4,.5,1)' }));
   bottom.firstChild.textContent = next;
   fb.remove();
   el._ch = next;

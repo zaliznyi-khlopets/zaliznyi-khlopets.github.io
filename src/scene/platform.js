@@ -1,6 +1,7 @@
 // Ночной перрон «Лозова» на Three.js. Грузится лениво после первой отрисовки.
 // Бюджет: Intel HD 520 — без теней и постобработки; свечения — аддитивные спрайты, пятна света — декали.
-// Место под Кирилла: mountPlatform() возвращает { setHero(object3D) } — S3 подставит GLB вместо силуэта.
+// Сцена показывается (data-ready) только вместе с GLB-Кириллом: постер на главной — кадр этой же сцены (scripts/poster.mjs),
+// подмена без «скелетов». Капсульный силуэт — запасной, если GLB не загрузился.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, FogExp2, Color, Group, Mesh, InstancedMesh, Object3D,
   BoxGeometry, PlaneGeometry, CylinderGeometry, CapsuleGeometry, SphereGeometry, ConeGeometry,
@@ -183,7 +184,12 @@ function buildTrain(glowTex) {
 // Отдаём поток браузеру между этапами сборки: нет длинных задач (TBT)
 const breathe = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 120 }) : setTimeout(r, 16)));
 
-export async function mountPlatform(host) {
+// ?poster — кадр для постера: время стоит на первом кадре прибытия (scripts/poster.mjs)
+const posterShot = new URLSearchParams(location.search).has('poster');
+
+export async function mountPlatform(host, kg = 190) {
+  // GLB Кирилла качается параллельно со сборкой перрона; без него сцену не показываем
+  const kirill = import('./kirill.js').then((m) => m.loadKirill('/models/kirill.glb', kg)).catch(() => null);
   const renderer = new WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'high-performance', alpha: false });
   let dpr = Math.min(devicePixelRatio, 1.5);
   renderer.setPixelRatio(dpr);
@@ -299,8 +305,8 @@ export async function mountPlatform(host) {
   train.position.set(4.11, -1.05, reduced ? STOP_Z : START_Z);
   scene.add(train);
 
-  // Герой (силуэт до GLB из S3)
-  let hero = buildHero();
+  // Герой: GLB-Кирилл, силуэт — только если GLB не загрузился
+  const hero = (await kirill) || buildHero();
   hero.position.set(0.5, 0, -5.2); hero.rotation.y = 2.05; // стоит вполоборота и ждёт свой поезд
   scene.add(hero);
 
@@ -328,6 +334,7 @@ export async function mountPlatform(host) {
   const ease = (x) => 1 - Math.pow(1 - x, 3.2);
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    if (posterShot) now = arriveStart;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const t = (now - t0) / 1000;
     // адаптивное качество: держим ~50+ fps на слабом железе
@@ -362,22 +369,16 @@ export async function mountPlatform(host) {
   await breathe();
   if (renderer.compileAsync) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera);
   await breathe();
+  t0 = performance.now(); arriveStart = t0 + 200; // поезд начинает прибывать, когда сцена проявляется поверх постера
   play();
   requestAnimationFrame(() => host.setAttribute('data-ready', ''));
 
-  let kg = null;
   const api = {
-    setHero(obj) {
-      scene.remove(hero); obj.position.copy(hero.position); obj.rotation.copy(hero.rotation); hero = obj; scene.add(obj);
-      if (kg !== null) obj.userData.setWeight?.(kg);
-    },
-    /** Последний вес с табло -> полнота 3D-Кирилла (до загрузки GLB запоминается). */
-    setWeight(v) { kg = v; hero.userData.setWeight?.(v); },
+    /** Новый вес с табло -> полнота 3D-Кирилла. */
+    setWeight(v) { hero.userData.setWeight?.(v); },
     scene, camera, renderer,
   };
   window.__zkPlatform = api;
-  // 3D-Кирилл вместо силуэта: после первого кадра сцены, отдельным чанком; не загрузился — остаётся силуэт
-  import('./kirill.js').then((m) => m.loadKirill('/models/kirill.glb', kg ?? 190)).then((k) => api.setHero(k)).catch(() => {});
   return api;
 }
 

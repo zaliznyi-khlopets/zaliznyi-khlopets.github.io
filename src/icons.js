@@ -4,6 +4,7 @@ const p = (d, extra = '') => `<svg class="ico" viewBox="0 0 24 24" width="24" he
 export const icons = {
   arrow: p('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   down: p('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  chevron: p('<path d="M6 9l6 6 6-6"/>'),
   play: p('<path d="M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5Z"/>'),
   ticket: p('<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2Z"/><path d="M15 6v12" stroke-dasharray="2 2.5"/>'),
   download: p('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
