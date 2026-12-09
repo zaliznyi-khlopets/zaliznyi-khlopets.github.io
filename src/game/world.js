@@ -246,7 +246,7 @@ export class World {
       const b = new BoxGeometry(0.09, 0.15, VIEW + 60); b.translate(x + dx, -0.075, -(VIEW + 60) / 2 + 40); rails.push(b);
       const f = new BoxGeometry(0.16, 0.04, VIEW + 60); f.translate(x + dx, -0.13, -(VIEW + 60) / 2 + 40); rails.push(f);
     }
-    this.rails = new Mesh(mergeGeometries(rails), new MeshStandardMaterial({ color: 0xaab0bb, metalness: 0.7, roughness: 0.3 }));
+    this.rails = new Mesh(mergeGeometries(rails), new MeshStandardMaterial({ color: 0xb8c0d0, metalness: 0.82, roughness: 0.22 }));
     this.rails.frustumCulled = false;
     this.track = new Group(); this.track.add(this.sleepers, this.rails); this.root.add(this.track);
   }
@@ -298,7 +298,13 @@ export class World {
     for (let i = 0; i < pos.length; i += 3) { const p = pool.clone(); p.translate(pos[i] * 0.62, -0.2, pos[i + 2]); pools.push(p); }
     this.lampGroup.add(new Mesh(mergeGeometries(pools), this.poolMat)); // одним вызовом вместо десятка
     this.lampGroup.children.at(-1).frustumCulled = false;
-    this.root.add(this.lampGroup);
+    // пилинки у повітрі під ліхтарями — глибина простору на 0,1 мс CPU
+    const dp = [], dr = prng(53);
+    for (let i = 0; i < 160; i++) dp.push((dr() - 0.5) * 26, 0.5 + dr() * 6.5, 40 - dr() * (VIEW + 80));
+    const dg = new BufferGeometry(); dg.setAttribute('position', new Float32BufferAttribute(dp, 3));
+    this.dustMat = new PointsMaterial({ map: GLOW, color: 0xffdca8, size: 0.22, transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending });
+    this.dust = new Points(dg, this.dustMat); this.dust.frustumCulled = false;
+    this.root.add(this.lampGroup, this.dust);
   }
 
   // ---------------------------------------------------------------- коридор
@@ -427,6 +433,7 @@ export class World {
     this.haloMat.color.copy(c.lamp); this.poolMat.color.copy(c.lamp);
     const night = 1 - sun;
     this.haloMat.opacity = 0.85 * night; this.poolMat.opacity = 0.42 * night;
+    if (this.dustMat) this.dustMat.opacity = 0.14 + 0.26 * night;
     this.starMat.opacity = L(A.stars, B.stars, t);
     this.wireMat.color.copy(c.skyTop).multiplyScalar(0.5);
     RIM.color.copy(c.rim).multiplyScalar(L(A.rim[1], B.rim[1], t));
@@ -450,6 +457,7 @@ export class World {
     this.catenary.position.z = snap(this.mastPeriod);
     this.wires.position.z = snap(this.mastPeriod);
     this.lampGroup.position.z = snap(this.lampPeriod);
+    if (this.dust) this.dust.position.z = snap(40);
     this.ground.position.z = snap(16) - VIEW / 2 + 30;
     this.bed.position.z = snap(2.5) - (VIEW + 60) / 2 + 40;
     this.sky.position.copy(camera.position); this.stars.position.copy(camera.position);

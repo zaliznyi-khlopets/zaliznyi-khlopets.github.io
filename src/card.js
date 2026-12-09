@@ -5,7 +5,7 @@ import { CARD, TIERS, myTicket } from './donate.js';
 import { track } from './analytics.js';
 import { icons } from './icons.js';
 
-const NB = ' ';
+const NB = '\u00A0';
 const groups = CARD.replace(/\D/g, '').match(/.{1,4}/g).join(' ');
 let dlg = null;
 

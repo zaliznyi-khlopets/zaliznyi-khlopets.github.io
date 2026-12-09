@@ -11,6 +11,7 @@ import { checkRun, dailyTasks, addToDaily } from './achievements.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 import { getRoute } from '../donate.js';
 import { prewarm } from './prewarm.js';
+import { installCutscene } from './cutscene.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
@@ -83,7 +84,7 @@ if (q.get('nogl') === '1' || !window.WebGLRenderingContext) noGl(); else boot();
 
 // ---------------------------------------------------------------- загрузка
 async function boot() {
-  const bytes = { kirill: [0, 868e3], park: [0, 244e3], items: [0, 35e3] };
+  const bytes = { kirill: [0, 951e3], park: [0, 527e3], items: [0, 35e3] };
   let js = 0;
   const paint = () => {
     const b = Object.values(bytes);
@@ -144,6 +145,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [];
   const rival = readChallenge();
   await nextTask(); // конструктор і reset — різні задачі, а не одна довга
+  installCutscene({ runner, hooks });
   runner.reset(runSeed);
   let warm = false;
   const warmed = prewarm(runner).then((done) => (done ? runner.draw() : runner.warm())).then(() => { warm = true; });
@@ -350,9 +352,29 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     }, SEG_IDS.includes(id) ? 2600 : 2000);
   }
 
+  // --- підказка керування на першому забігу
+  const hintEl = $('swipeHint');
+  let hintTimer = 0, hintShown = false;
+  try { hintShown = localStorage.getItem('zk:hint') === '1'; } catch { /* приватний режим */ }
+  const hideHint = () => {
+    clearTimeout(hintTimer);
+    if (!hintEl.hidden) hintEl.hidden = true;
+    if (!hintShown) { hintShown = true; try { localStorage.setItem('zk:hint', '1'); } catch { /* приватний режим */ } }
+  };
+  runner.on('run', () => {
+    if (hintShown) return;
+    hintEl.innerHTML = touch
+      ? '<b>← →</b> колія &nbsp;·&nbsp; <b>↑</b> стрибок &nbsp;·&nbsp; <b>↓</b> підкат'
+      : '<b>← →</b> колія &nbsp;·&nbsp; <b>↑ / Пробіл</b> стрибок &nbsp;·&nbsp; <b>↓</b> підкат';
+    hintEl.hidden = false;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(hideHint, 4500);
+  });
+
   // --- ввід
   bindInput($('stage'), (a) => {
     if (openScreen === 'start' && a === 'jump') return;
+    if (runner.state === 'run' && a !== 'pause') hideHint();
     runner.action(a);
   });
   $('pauseBtn').addEventListener('click', () => runner.pause(true));
@@ -451,7 +473,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('endStamp').textContent = finish ? 'ФІНІШ!' : result.reason === 'coach' ? 'СПІЙМАВ!' : 'БАХ!';
     $('end-title').textContent = finish ? 'Нове життя!' : result.reason === 'coach' ? 'Спіймав!' : 'Врізався';
     $('endLabel').textContent = finish ? 'Кінцева · Нове життя' : mode === 'day' ? `Рейс дня · ${dayLabel(runSeed)}` : 'Вільний забіг';
-    $('endText').textContent = finish ? 'Добіг до кінцевої! Фінал у кабіні «Тарпана» — вже скоро.'
+    $('endText').textContent = finish ? 'Добіг до кінцевої! Потяг у депо «Нове життя».'
       : result.reason === 'coach' ? r3(CAUGHT) : r3(CRASH);
     const kgEl2 = $('endKg');
     kgEl2.textContent = gained ? `+${fmtKg(result.weight - 190)} кг` : `−${fmtKg(result.kg)} кг`;
@@ -519,7 +541,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if (r === 'shared' || r === 'downloaded') track('share', { k: 'card' });
     if (r === 'downloaded' && touch) showCard(blob);
     msg.dataset.tone = 'ok';
-    msg.textContent = r === 'shared' ? 'Надіслано!' : r === 'downloaded' ? (touch ? 'Затисни картинку, щоб зберегти' : 'Карточку збережено — кидай у сторіс') : '';
+    msg.textContent = r === 'shared' ? 'Надіслано!' : r === 'downloaded' ? (touch ? 'Затисни картинку, щоб зберегти' : 'Картку збережено: кидай у сторіс') : '';
   });
   $('shareLink').addEventListener('click', async () => {
     if (!lastResult) return;
@@ -527,11 +549,11 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const r = await shareLink({ text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Поб'єш?`, url });
     if (r === 'shared' || r === 'copied') track('share', { k: 'link' });
     const msg = $('shareMsg'); msg.dataset.tone = r === 'fail' ? 'err' : 'ok';
-    msg.textContent = r === 'copied' ? 'Посилання скопійовано — кидай другу' : r === 'shared' ? 'Надіслано!' : r === 'fail' ? 'Не вийшло скопіювати' : '';
+    msg.textContent = r === 'copied' ? 'Посилання скопійовано: кидай другу' : r === 'shared' ? 'Надіслано!' : r === 'fail' ? 'Не вийшло скопіювати' : '';
   });
   // у вбудованих браузерах Instagram/TikTok завантаження часто не працює — показуємо картинку на весь екран
   function showCard(blob) {
-    const box = document.createElement('div'); box.className = 'cardview'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Карточка для сторіс');
+    const box = document.createElement('div'); box.className = 'cardview'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Картка для сторіс');
     const img = new Image(); img.src = URL.createObjectURL(blob); img.alt = `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг`;
     const close = document.createElement('button'); close.className = 'icon-btn cardview__close'; close.type = 'button'; close.setAttribute('aria-label', 'Закрити'); close.innerHTML = icons.close;
     const tip = document.createElement('p'); tip.textContent = 'Затисни картинку, щоб зберегти';
@@ -557,11 +579,11 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       const code = err.code;
       btn.disabled = false;
       if (code in NICK_ERRORS) { input.setAttribute('aria-invalid', 'true'); sayMsg(NICK_ERRORS[code], 'err'); input.focus(); }
-      else if (code === 'queued') { nick.set(name); sayMsg('Немає мережі — рекорд у черзі, надішлемо сам.', 'ok'); btn.hidden = true; }
+      else if (code === 'queued') { nick.set(name); sayMsg('Немає мережі: рекорд у черзі, надішлемо сам.', 'ok'); btn.hidden = true; }
       else sayMsg({
-        implausible: 'Цей забіг не схожий на справжній — рекорд не прийнято.', bad_values: 'Цей забіг не схожий на справжній — рекорд не прийнято.',
-        bad_seed: 'Рейс дня вже змінився — цей забіг не зарахуємо.', too_fast: 'Зачекай кілька секунд і спробуй ще.',
-        rate_limited: 'На сьогодні рекордів досить — повертайся завтра.',
+        implausible: 'Цей забіг не схожий на справжній: рекорд не прийнято.', bad_values: 'Цей забіг не схожий на справжній: рекорд не прийнято.',
+        bad_seed: 'Рейс дня вже змінився: цей забіг не зарахуємо.', too_fast: 'Зачекай кілька секунд і спробуй ще.',
+        rate_limited: 'На сьогодні рекордів досить. Повертайся завтра.',
       }[code] || 'Щось пішло не так. Спробуй ще раз.', 'err');
     } finally { btn.removeAttribute('data-loading'); }
   });
@@ -605,8 +627,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   function controls() {
     const arrow = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const list = touch
-      ? [[arrow('<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>'), 'Свайп — колія'], [arrow('<path d="M12 20V4M7 9l5-5 5 5"/>'), 'Вгору — стрибок'],
-        [arrow('<path d="M12 4v16M7 15l5 5 5-5"/>'), 'Вниз — підкат'], [arrow('<path d="M9 6v12M15 6v12"/>'), 'Пауза — вгорі']]
+      ? [[arrow('<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>'), 'Свайп: колія'], [arrow('<path d="M12 20V4M7 9l5-5 5 5"/>'), 'Вгору: стрибок'],
+        [arrow('<path d="M12 4v16M7 15l5 5 5-5"/>'), 'Вниз: підкат'], [arrow('<path d="M9 6v12M15 6v12"/>'), 'Пауза: вгорі']]
       : [['<kbd>←</kbd>', '<kbd>→</kbd> або A D'], ['<kbd>↑</kbd>', 'стрибок, W або пробіл'], ['<kbd>↓</kbd>', 'підкат, S'], ['<kbd>Esc</kbd>', 'пауза']];
     $('controls').innerHTML = list.map(([i, t]) => `<li>${i}<span>${t}</span></li>`).join('');
   }

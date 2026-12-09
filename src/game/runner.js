@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
   AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight,
-  Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture,
+  Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
 } from 'three';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
@@ -110,6 +110,23 @@ export class Runner {
     this.halos = new Points(hg, new PointsMaterial({ map: GLOW, size: 2.3, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.75 }));
     this.halos.frustumCulled = false; this.scene.add(this.halos);
 
+    // пул частинок: збір предметів, приземлення, підкат, іскри «Тарпана» (0 алокацій у кадрі)
+    const NF = 128;
+    this.fxN = NF;
+    this.fxPos = new Float32Array(NF * 3); this.fxCol = new Float32Array(NF * 3); this.fxBase = new Float32Array(NF * 3);
+    this.fxVel = new Float32Array(NF * 3); this.fxLife = new Float32Array(NF); this.fxMax = new Float32Array(NF);
+    this.fxPos.fill(-999); this.fxCursor = 0; this.fxTmpC = new Color();
+    const fg = new BufferGeometry();
+    fg.setAttribute('position', new BufferAttribute(this.fxPos, 3)); fg.setAttribute('color', new BufferAttribute(this.fxCol, 3));
+    this.fxPoints = new Points(fg, new PointsMaterial({ map: GLOW, size: 0.44, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.95 }));
+    this.fxPoints.frustumCulled = false; this.scene.add(this.fxPoints);
+
+    // фари зустрічних потягів: пул із 6 спрайтів (по 2 на потяг)
+    this.headlightFree = Array.from({ length: 6 }, () => {
+      const sp = new Sprite(new SpriteMaterial({ map: GLOW, color: 0xfff0cc, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
+      sp.scale.setScalar(2.4); sp.visible = false; this.scene.add(sp); return sp;
+    });
+
     this.kirill = heroes.kirill; this.coach = heroes.coach;
     this.scene.add(this.kirill.object, this.kirill.shadow, this.coach.object, this.coach.shadow);
 
@@ -177,6 +194,7 @@ export class Runner {
     this.world.goTo(0, true);
     this.world.station(0, this.park);
     this.boostTrain.visible = false; this.water.visible = false;
+    if (this.fxLife) { this.fxLife.fill(0); this.fxPos.fill(-999); this.fxCol.fill(0); }
     this.kirill.object.rotation.set(0, 0, 0);
     this.kirill.setWeight(START_KG); this.kirill.play('Idle', { fade: 0 });
     this.coach.play('Idle', { fade: 0 }); this.coach.object.visible = false;
@@ -244,6 +262,7 @@ export class Runner {
     this.p.slideT = SLIDE_T; this.p.airSlide = false;
     this.kirill.play('Slide', { fade: 0.06, timeScale: 1.3 / (SLIDE_T + 0.12) });
     sfx.slide();
+    this.burst(this.p.x, this.p.y + 0.15, -this.d, 0xc8b89a, 8, 2.5, 2.2);
   }
 
   /** Чи стоїть щось у колії на рівні гравця просто зараз (для бокового удару). */
@@ -323,7 +342,7 @@ export class Runner {
 
   spawnObstacle(o) {
     const a = { o, kind: o.kind, lane: o.lane, m: o.d, s: o.s, len: o.len, top: o.top, runnable: o.runnable, dNear: o.d, dFar: o.d + o.len,
-      slots: [], hit: false, flee: false, fleeT: 0, solid: true, decal: null, to: o.to, crossed: false };
+      slots: [], hit: false, flee: false, fleeT: 0, solid: true, decal: null, to: o.to, crossed: false, lights: null };
     if (o.kind === 'train') {
       const L = consists.layout(this.park, o.cars);
       for (const c of L.cars) {
@@ -331,6 +350,7 @@ export class Runner {
         if (idx === null) { console.warn('пул вичерпано', c.name); continue; } // колізія лишається: краще без кількох вагонів, ніж невидима стіна
         a.slots.push({ name: c.name, idx, dz: -c.z, flip: c.flip });
       }
+      if (o.s < 0 && this.headlightFree.length >= 2) a.lights = [this.headlightFree.pop(), this.headlightFree.pop()];
       // по глухому не бігають: зіткнення за справжньою висотою, інакше з даху Кирило «проходив» крізь кузов
       if (!o.runnable) for (const c of L.cars) a.top = Math.max(a.top, this.heights[c.name] ?? 0);
     } else if (o.kind === 'ramp') this.slot(a, 'ramp', 3.5);
@@ -367,10 +387,16 @@ export class Runner {
       const yaw = (s.flip ? Math.PI : 0) + (a.kind === 'train' ? 0 : rot);
       this.pools[s.name].set(s.idx, x, 0, -(a.dNear + s.dz), yaw);
     }
+    if (a.lights) {
+      a.lights[0].visible = a.lights[1].visible = true;
+      a.lights[0].position.set(x - 0.72, 1.55, -a.dNear + 0.35);
+      a.lights[1].position.set(x + 0.72, 1.55, -a.dNear + 0.35);
+    }
   }
   freeObstacle(a) {
     for (const s of a.slots) { const pl = this.pools[s.name]; pl.release(s.idx); if (!pl.used) pl.object.visible = false; }
     a.slots.length = 0;
+    if (a.lights) { for (const sp of a.lights) { sp.visible = false; this.headlightFree.push(sp); } a.lights = null; }
     if (a.decal) { a.decal.visible = false; a.decal = null; }
     if (this.waterFor === a) { this.water.visible = false; this.waterFor = null; }
   }
@@ -412,6 +438,7 @@ export class Runner {
       else if (this.state === 'dead' || this.state === 'finish') this.updateEnd(dt);
       this.kirill.update(dt); this.coach.update(dt); this.coach.updateProps?.();
       this.animatePickups(dt);
+      this.updateFx(dt);
       this.world.update(dt, -this.d, this.camera);
       this.updateCamera(dt);
     }
@@ -470,7 +497,7 @@ export class Runner {
       p.y = ground; p.vy = 0; p.ground = true;
       if (wasAir) {
         p.landK = Math.min(1, impact / 22);
-        if (impact > 8) { sfx.land(Math.min(1, impact / 20)); vibrate(10); }
+        if (impact > 8) { sfx.land(Math.min(1, impact / 20)); vibrate(10); this.burst(p.x, p.y + 0.1, -d, 0xc8b89a, 8, 2.8, 2.6); }
         if (p.jumpBuf > 0) this.doJump();
         else if (p.airSlide) this.startSlide();
         else if (p.boostT <= 0) this.kirill.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.14 });
@@ -495,6 +522,7 @@ export class Runner {
     if (p.magnetT > 0) { p.magnetT -= dt; pw.kind = 'magnet'; pw.left = Math.max(0, p.magnetT / MAGNET_T); this.emit('power', pw); }
     if (boost) {
       p.boostT -= dt; pw.kind = 'boost'; pw.left = Math.max(0, p.boostT / BOOST_T); this.emit('power', pw);
+      if (!this.reduced) this.burst(p.x + (Math.random() < 0.5 ? -0.7 : 0.7), ROOF - 0.1, -d + 1.5, Math.random() < 0.5 ? 0xffd23f : 0xff9f43, 2, 1.8, 2.0);
       if (p.boostT <= 0) this.endBoost();
     }
 
@@ -612,7 +640,9 @@ export class Runner {
   take(it) {
     const def = ITEMS[it.kind], p = this.p;
     this.freePickup(it);
+    const px = p.x, py = p.y + 1.0, pz = -this.d;
     if (def.power) {
+      this.burst(px, py, pz, 0xffd23f, 22, 4.4, 5.2);
       this.stats.powers++;
       if (def.power === 'shield') { p.shieldT = SHIELD_T; sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Кросівки!', kind: 'power', label: 'один удар не рахується' }); }
       else if (def.power === 'boost') this.startBoost();
@@ -623,6 +653,7 @@ export class Runner {
     }
     this.stats[it.kind]++;
     if (def.good) {
+      this.burst(px, py, pz, 0x35e08b, 14, 3.4, 4.2);
       this.combo++; this.stats.good++;
       if (this.combo > this.stats.maxCombo) this.stats.maxCombo = this.combo;
       let m = 1; for (const [n, k] of COMBO) if (this.combo >= n) m = k;
@@ -633,6 +664,7 @@ export class Runner {
       sfx.good(this.mult); vibrate(10);
       this.emit('popup', { text: fmtDelta(kg), kg, kind: 'good', label: def.label });
     } else {
+      this.burst(px, py, pz, 0xff5544, 14, 3.4, 3.6);
       this.stats.bad++; this.stats.junk++; if (it.kind === 'burger') this.stats.burgers++;
       this.breakCombo();
       this.addKg(def.kg, true);
@@ -806,8 +838,8 @@ export class Runner {
     this.fill.intensity = (1 - k) * 1.8 + this.camEnd * 1.2;
     this.fill.position.set(1.5, 3.2, -this.d - 7); this.fill.target.position.set(0, 1.2, -this.d);
     if (k < 1) {
-      const hx = portrait ? 0.9 : -1.0, hy = portrait ? 2.3 : 2.5, hz = -this.d - (portrait ? 6.2 : 7.6);
-      const tx2 = portrait ? 0.2 : -2.9, ty2 = portrait ? -0.7 : 1.35, tz2 = -this.d;
+      const hx = portrait ? 0.55 : -1.0, hy = portrait ? 2.05 : 2.5, hz = -this.d - (portrait ? 5.6 : 7.6);
+      const tx2 = portrait ? 0.08 : -2.9, ty2 = portrait ? -1.45 : 1.35, tz2 = -this.d;
       cam.position.set(MathUtils.lerp(hx, cam.position.x, k), MathUtils.lerp(hy, cam.position.y, k), MathUtils.lerp(hz, cam.position.z, k));
       cam.position.x += Math.sin(k * Math.PI) * 3.2;
       lx = MathUtils.lerp(tx2, lx, k); ly = MathUtils.lerp(ty2, ly, k); lz = MathUtils.lerp(tz2, lz, k);
@@ -919,6 +951,54 @@ export class Runner {
   }
 
   draw() { if (this.fxaa) this.fxaa.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
+
+  burst(x, y, z, hex, count = 14, spread = 3.2, up = 4.2) {
+    if (this.reduced || !this.fxPoints) return;
+    const c = this.fxTmpC.setHex(hex), N = this.fxN;
+    for (let k = 0; k < count; k++) {
+      const i = this.fxCursor;
+      this.fxCursor = (i + 1) % N;
+      const i3 = i * 3, ang = Math.random() * Math.PI * 2, sp = (0.35 + Math.random() * 0.65) * spread;
+      this.fxPos[i3] = x + (Math.random() - 0.5) * 0.35;
+      this.fxPos[i3 + 1] = y + (Math.random() - 0.5) * 0.25;
+      this.fxPos[i3 + 2] = z + (Math.random() - 0.5) * 0.35;
+      this.fxVel[i3] = Math.cos(ang) * sp;
+      this.fxVel[i3 + 1] = (0.4 + Math.random() * 0.6) * up;
+      this.fxVel[i3 + 2] = Math.sin(ang) * sp;
+      this.fxBase[i3] = c.r; this.fxBase[i3 + 1] = c.g; this.fxBase[i3 + 2] = c.b;
+      this.fxCol[i3] = c.r; this.fxCol[i3 + 1] = c.g; this.fxCol[i3 + 2] = c.b;
+      this.fxLife[i] = this.fxMax[i] = 0.42 + Math.random() * 0.25;
+    }
+  }
+
+  updateFx(dt) {
+    if (!this.fxPoints) return;
+    let active = false;
+    for (let i = 0; i < this.fxN; i++) {
+      if (this.fxLife[i] <= 0) continue;
+      active = true;
+      this.fxLife[i] -= dt;
+      const i3 = i * 3;
+      if (this.fxLife[i] <= 0) {
+        this.fxPos[i3 + 1] = -999;
+        this.fxCol[i3] = this.fxCol[i3 + 1] = this.fxCol[i3 + 2] = 0;
+        continue;
+      }
+      this.fxVel[i3 + 1] -= 11 * dt;
+      this.fxPos[i3] += this.fxVel[i3] * dt;
+      this.fxPos[i3 + 1] += this.fxVel[i3 + 1] * dt;
+      this.fxPos[i3 + 2] += this.fxVel[i3 + 2] * dt;
+      const k = this.fxLife[i] / this.fxMax[i];
+      this.fxCol[i3] = this.fxBase[i3] * k;
+      this.fxCol[i3 + 1] = this.fxBase[i3 + 1] * k;
+      this.fxCol[i3 + 2] = this.fxBase[i3 + 2] * k;
+    }
+    if (active) {
+      const g = this.fxPoints.geometry;
+      g.attributes.position.needsUpdate = true;
+      g.attributes.color.needsUpdate = true;
+    }
+  }
 
   dispose() { this.renderer.setAnimationLoop(null); this.renderer.dispose(); }
 }

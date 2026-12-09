@@ -63,9 +63,9 @@ export function renderBoard(b) {
   onceVisible(tablo, run);
 
   $('[data-tablo-note]').textContent = s.onlyStart
-    ? 'Поки на табло лише старт. Перше зважування з’явиться тут після ефіру — заглядай у неділю після ефіру.'
+    ? 'Поки на табло лише старт. Перше зважування з’явиться тут після ефіру, заглядай у неділю ввечері.'
     : s.week > 0
-      ? 'Цього тижня стрілка пішла вгору. Буває. Залізо гартують і так — наступна станція все одно попереду.'
+      ? 'Цього тижня стрілка пішла вгору. Буває. Залізо гартують і так: наступна станція все одно попереду.'
       : '';
   $('[data-updated]').textContent = s.onlyStart ? 'Оновлюється після кожного ефіру' : `Оновлено після ефіру ${s.last.episode}`;
 
@@ -186,7 +186,7 @@ export function plural(n, one, few, many) {
 export function errorNotice(target, onRetry, title = 'Табло не відповідає') {
   target.innerHTML = `<div class="notice" role="alert"><i class="lamp-dot lamp-dot--red"></i>
     <p class="notice__title">${title}</p>
-    <p class="notice__text">${navigator.onLine ? 'Зв’язок із сервером обірвався. Таке буває на перегонах.' : 'Схоже, ти офлайн. Як тільки зв’язок повернеться — оновимо.'}</p>
+    <p class="notice__text">${navigator.onLine ? 'Зв’язок із сервером обірвався. Таке буває на перегонах.' : 'Схоже, ти офлайн. Щойно зв’язок повернеться, оновимо.'}</p>
     <button class="btn btn--secondary btn--sm" type="button">${icons.retry}Спробувати ще</button></div>`;
   target.querySelector('button').addEventListener('click', onRetry, { once: true });
 }

@@ -14,11 +14,11 @@ let currentKg = config.startKg;
 
 // Коды ошибок — docs/DATA.md (S2). У каждого свой текст.
 const ERR = {
-  closed: 'Каса вже зачинена — фінальний ефір почався.',
-  already_submitted: 'З цього телефона квиток уже закомпостовано — ось він.',
+  closed: 'Каса вже зачинена, фінальний ефір почався.',
+  already_submitted: 'З цього телефона квиток уже закомпостовано, ось він.',
   nick_rejected: 'Цей нік не підійде, спробуй інший.',
   nick_chars: 'Цей нік не підійде, спробуй інший.',
-  nick_too_long: 'Нік — до 20 символів.',
+  nick_too_long: 'Нік має бути до 20 символів.',
   nick_empty: 'Нік порожній. Напиши хоч щось або зітри поле.',
   bad_weight: 'Вага має бути від 60 до 250 кг.',
   bad_device: 'Не вдалося впізнати телефон. Онови сторінку і спробуй ще.',
@@ -43,7 +43,7 @@ export function initForecast({ board }) {
     const diff = startKg - kg;
     $('[data-forecast-hint]').textContent = kg > currentKg
       ? `Більше, ніж зараз (${fmtKg(currentKg)}${NBSP}кг). Сміливо.`
-      : `Мінус ${diff}${NBSP}кг від старту${kg <= config.goalKg ? ' — ціль виконано!' : ''}`;
+      : `Мінус ${diff}${NBSP}кг від старту${kg <= config.goalKg ? '. Ціль виконано!' : ''}`;
     highlightMine(kg);
   };
   show(Number(range.value), false);
@@ -123,7 +123,7 @@ function showDone(focus) {
   done.hidden = false;
   $('[data-mine-kg]').textContent = mine.kg;
   $('[data-mine-note]').innerHTML = mine.nick
-    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі. Вгадаєш —&nbsp;потрапиш у&nbsp;топ-10.`
+    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі. Вгадаєш, потрапиш у&nbsp;топ-10.`
     : 'Побачимось на&nbsp;фіналі. Квиток збережено на&nbsp;цьому телефоні.';
   $('[data-ticket-no]').textContent = `Квиток № ${String(Math.abs(hash(mine.at)) % 100000).padStart(5, '0')}`;
   highlightMine(mine.kg);
@@ -149,7 +149,7 @@ async function showFinale() {
     box.innerHTML = `<p class="label label--shirt">Фінал. Табло зупинилось</p>
       <p class="forecast__mine">${fmtKg(f.resultKg)}&nbsp;<span class="board__unit">кг</span></p>
       <p class="lead">Мінус ${fmtKg(startKg - f.resultKg)}&nbsp;кг від старту. ${f.total.toLocaleString('uk-UA')} ${plural(f.total, 'квиток', 'квитки', 'квитків')} у&nbsp;народному прогнозі.</p>
-      ${f.top.length ? `<p class="label">Топ-${f.top.length} угадавших</p><ol class="finale">${f.top.map((x) => row(x)).join('')}</ol>` : ''}
+      ${f.top.length ? `<p class="label">Топ-${f.top.length} найточніших</p><ol class="finale">${f.top.map((x) => row(x)).join('')}</ol>` : ''}
       ${f.me ? `<p class="label">Твій квиток</p><ol class="finale">${row(f.me, true)}</ol>` : ''}`;
   } catch { /* остаётся «Дивимось фінал на СТБ» */ }
 }
@@ -182,12 +182,15 @@ function drawHisto(histo, meta) {
   // Свой прогноз сразу виден, даже если сервер ещё не пересчитал
   const bars = [];
   for (let kg = 70; kg <= 170; kg += 2) bars.push({ kg, n: byKg.get(kg) || 0 });
-  if (mine && !stats.count) bars.find((b) => mine.kg >= b.kg && mine.kg < b.kg + 2 || b.kg === 170 && mine.kg >= 170).n = 1;
+  if (mine && !stats.count) {
+    const slot = bars.find((b) => mine.kg >= b.kg && mine.kg < b.kg + 2 || b.kg === 170 && mine.kg >= 170);
+    if (slot) slot.n = 1;
+  }
   const max = Math.max(1, ...bars.map((b) => b.n));
   const count = stats.count || (mine ? 1 : 0);
   if (!count) {
     histo.innerHTML = bars.map(() => '<span class="histo__bar" style="--h:0"></span>').join('') +
-      '<p class="histo__empty">Ти перший у&nbsp;черзі до&nbsp;каси. Постав свою вагу —&nbsp;гістограма почнеться з&nbsp;тебе.</p>';
+      '<p class="histo__empty">Ти перший у&nbsp;черзі до&nbsp;каси. Постав свою вагу, і&nbsp;гістограма почнеться з&nbsp;тебе.</p>';
     meta.textContent = 'Ще жодного квитка';
     return;
   }

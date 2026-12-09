@@ -2,9 +2,9 @@
 <html lang="uk">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>Гра «Залізний хлопець» — втікай від тренера по коліях</title>
-  <meta name="description" content="Зіграй за Кирила: втеча від тренера по коліях і дахах потягів. Вага замість очок, «Рейс дня» — одна траса на всіх.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Гра «Залізний хлопець»: втікай від тренера по коліях</title>
+  <meta name="description" content="Зіграй за Кирила: втеча від тренера по коліях і дахах потягів. Вага замість очок, «Рейс дня»: одна траса на всіх.">
   <meta name="theme-color" content="#050914">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
@@ -19,7 +19,7 @@
   <meta property="og:locale" content="uk_UA">
   <meta property="og:site_name" content="Залізний хлопець">
   <meta property="og:title" content="Зіграй за Кирила: втеча від тренера по коліях">
-  <meta property="og:description" content="Вага замість очок. Брокколі — мінус, бургер — плюс і тренер ближче. Одна траса на всіх щодня.">
+  <meta property="og:description" content="Броколі: мінус, бургер: плюс, і тренер ближче. Одна траса на всіх щодня.">
   <meta property="og:url" content="https://zaliznyi-khlopets.github.io/game/">
   <meta property="og:image" content="https://zaliznyi-khlopets.github.io/og/game.png">
   <meta property="og:image:width" content="1200">
@@ -50,7 +50,7 @@
     <div class="route" aria-hidden="true">
       <div class="route__rail"><i class="route__done" id="routeDone"></i><b class="route__train" id="routeTrain"></b></div>
       <div class="route__stops" id="routeStops"></div>
-      <span class="route__next" id="routeNext">До Харкова 1000&nbsp;м</span>
+      <span class="route__next" id="routeNext">До Харкова 750&nbsp;м</span>
     </div>
     <div class="hud__side">
       <div class="coach" id="coach" aria-hidden="true"><span class="label">Тренер</span><span class="coach__pips"><i></i><i></i><i></i><i></i><i></i></span></div>
@@ -63,6 +63,7 @@
   <div class="torch" id="torch" aria-hidden="true"></div>
   <div class="speedlines" id="speedlines" aria-hidden="true"></div>
   <div class="popups" id="popups" aria-live="polite"></div>
+  <div class="swipe-hint" id="swipeHint" aria-hidden="true" hidden></div>
   <div class="bubble" id="bubble" aria-live="assertive" hidden></div>
   <div class="bubble bubble--kirill" id="say" aria-live="polite" hidden></div>
   <div class="event" id="event" aria-live="polite" hidden><span class="label label--shirt" id="eventLabel">Перегін</span><b id="eventTitle"></b><span id="eventText"></span></div>
@@ -123,7 +124,7 @@
     <div class="gsheet">
       <p class="label label--shirt">Гра за&nbsp;Кирила</p>
       <h1 class="gsheet__title" id="start-title">Тікай від тренера</h1>
-      <p class="gsheet__lead">Брокколі й&nbsp;вода — мінус кілограми. Бургери — плюс, і&nbsp;тренер ближче. Добіжи до&nbsp;«Нового життя».</p>
+      <p class="gsheet__lead">Броколі й&nbsp;вода: мінус кілограми. Бургери: плюс, і&nbsp;тренер ближче. Добіжи до&nbsp;«Нового життя».</p>
       <p class="rival-call" id="rivalCall" hidden></p>
       <div class="ticket ticket--run">
         <div class="modes" role="group" aria-label="Режим">
@@ -179,7 +180,7 @@
         <button class="btn btn--secondary btn--block endcard__jar" type="button" data-card-open="game_end"><span data-icon="heart"></span>Поповнити банку</button>
         <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#banka" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
         <div class="gsheet__row">
-          <button class="btn btn--secondary btn--sm" type="button" id="shareCard"><span data-icon="share"></span>Карточка</button>
+          <button class="btn btn--secondary btn--sm" type="button" id="shareCard"><span data-icon="share"></span>Картка</button>
           <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Виклик другу</button>
         </div>
         <p class="record__msg" id="shareMsg" role="status"></p>
@@ -188,13 +189,13 @@
       <ul class="tasks tasks--end" id="endTasks" aria-label="Завдання дня"></ul>
       <form class="record" id="record" novalidate>
         <label class="field">
-          <span class="field__label">Нік для рекордів <span class="field__opt">— до&nbsp;20&nbsp;символів</span></span>
+          <span class="field__label">Нік для рекордів <span class="field__opt">(до&nbsp;20&nbsp;символів)</span></span>
           <input class="field__input" id="nick" name="nick" maxlength="20" autocomplete="nickname" enterkeyhint="send" placeholder="Як тебе підписати?" aria-describedby="recordMsg">
         </label>
         <button class="btn btn--secondary btn--block" type="submit" id="recordBtn">Записати в&nbsp;рекорди дня <span data-icon="ticket"></span></button>
         <p class="record__msg" id="recordMsg" role="status"></p>
       </form>
-      <p class="record__msg" id="freeNote" hidden>Рекорди дня — лише в&nbsp;«Рейсі дня»: там траса однакова для&nbsp;всіх.</p>
+      <p class="record__msg" id="freeNote" hidden>Рекорди дня доступні лише в&nbsp;«Рейсі дня», бо там траса однакова для&nbsp;всіх.</p>
       <div class="gsheet__row">
         <a class="btn btn--secondary btn--sm" href="/">На головну</a>
         <a class="btn btn--secondary btn--sm" href="/#rekordy">Рекорди</a>
@@ -222,7 +223,7 @@
       </div>
       <p class="label label--shirt">Гра за&nbsp;Кирила</p>
       <h1 class="gsheet__title" id="nogl-title">Цей потяг не&nbsp;їде твоїм браузером</h1>
-      <p class="gsheet__lead">Для гри потрібне 3D (WebGL), а&nbsp;тут його вимкнено. Відкрий сайт у&nbsp;Chrome чи&nbsp;Safari — а&nbsp;поки вгадай, скільки я&nbsp;важитиму у&nbsp;фіналі.</p>
+      <p class="gsheet__lead">Для гри потрібне 3D (WebGL), а&nbsp;тут його вимкнено. Відкрий сайт у&nbsp;Chrome чи&nbsp;Safari, а&nbsp;поки вгадай, скільки я&nbsp;важитиму у&nbsp;фіналі.</p>
       <div class="gsheet__cta">
         <a class="btn btn--primary btn--block" href="/#prognoz">Вгадати вагу у&nbsp;фіналі <span data-icon="arrow"></span></a>
         <a class="btn btn--secondary btn--block" href="/">На головну</a>

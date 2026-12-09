@@ -29,13 +29,11 @@ export const STATIONS = [
   { id: 'kyiv', name: 'Київ', uah: 50000, title: 'Мрія машиніста', text: 'Фінальна катсцена і ніки всіх пасажирів на фінальному поїзді.' },
 ];
 
-const at = (s) => Date.parse(s.at || FALLBACK_AT);
-
-/** Чи відкрита станція за сумою (₴) і моментом часу (мс). */
+/** Чи відкрита станція за сумою (₴) і моментом часу (мс, лише якщо станція має явну дату s.at). */
 export function stationOpen(id, totalUah, nowMs) {
   const s = STATIONS.find((x) => x.id === id);
   if (!s) return false;
-  return totalUah >= s.uah || nowMs >= at(s);
+  return totalUah >= s.uah || (s.at ? nowMs >= Date.parse(s.at) : false);
 }
 
 /** Поточна станція: остання відкрита по порядку маршруту. */
