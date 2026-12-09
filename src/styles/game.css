@@ -114,6 +114,7 @@
 .run__leader { font-size: var(--fs-small); color: var(--ink-100); }
 .run__leader b, .run__best b { color: var(--signal-green); font-weight: 600; }
 .run__best { font-size: var(--fs-small); color: var(--ink-300); margin-top: 2px; }
+.run__mission { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: #ffd23f16; border: 1px solid #ffd23f44; font: 600 13px/1.3 var(--font-text); color: var(--shirt); }
 .controls { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
 .controls li { display: grid; justify-items: center; gap: 6px; padding: var(--s2) 4px; border-radius: 12px; background: #0a1228b3; border: 1px solid var(--night-700); font: 600 12px/1.2 var(--font-text); color: var(--ink-300); text-align: center; }
 .controls kbd { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; background: var(--flap); color: var(--flap-ink); font: 800 15px/1 var(--font-display); box-shadow: 0 2px 0 #000, inset 0 0 0 1px #ffffff12; }

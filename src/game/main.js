@@ -10,11 +10,19 @@ import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 import { getRoute } from '../donate.js';
+import { api } from '../data.js';
 import { prewarm } from './prewarm.js';
 import { installCutscene } from './cutscene.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
+const boardP = api.getBoard().catch(() => null);
+const MISSIONS = [
+  'Скинь 15+ кг у «Рейсі дня»',
+  'Зроби 3 увороти «Ледь не зачепив!»',
+  'Дістанься «Нового життя» і вийди в Експрес',
+  'Пробіжи без жодного бургера до Києва',
+];
 
 const $ = (id) => document.getElementById(id);
 const nextTask = () => new Promise((r) => setTimeout(r, 0));
@@ -194,15 +202,17 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('routeTrain').style.transform = `translateX(${f * railW}px)`;
     $('routeDone').style.transform = `scaleX(${f.toFixed(4)})`;
     const nextI = STATIONS.findIndex(({ at }) => at > d);
-    const txt = nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI].gen} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI].at - d) / 10) * 10))} м`;
+    const txt = d >= FINISH
+      ? `Експрес · +${nf.format(Math.floor((d - FINISH) / 10) * 10)} м`
+      : nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI].gen} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI].at - d) / 10) * 10))} м`;
     if (txt !== lastNext) { $('routeNext').textContent = txt; lastNext = txt; stopEls.forEach((s, i) => s.toggleAttribute('data-on', STATIONS[i].at <= d)); }
   });
   const pips = [...document.querySelectorAll('.coach__pips i')];
   let coachKey = '';
   runner.on('coach', ({ gap }) => {
     const n = gap < 17 ? Math.ceil(((17 - gap) / 16) * 5) : 0;
-    const v = (Math.round(Math.max(0, Math.min(1, (9 - gap) / 7)) * 20) / 20).toFixed(2);
-    const torch = (Math.round(Math.max(0, Math.min(1, (15 - gap) / 10)) * 20) / 20).toFixed(2);
+    const v = (Math.round(Math.max(0, Math.min(1, (10 - gap) / 6)) * 20) / 20).toFixed(2);
+    const torch = (Math.round(Math.max(0, Math.min(1, (16 - gap) / 10)) * 20) / 20).toFixed(2);
     const key = `${n}|${gap < 6}|${v}|${torch}`;
     if (key === coachKey) return;
     coachKey = key;
@@ -235,7 +245,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   runner.on('combo', ({ n, mult, up, lost }) => {
     if (!n) {
       comboEl.hidden = true;
-      if (lost >= 12) popup({ text: `Комбо ${lost} — обнулилось`, kind: 'bad' });
+      if (lost >= 12) popup({ text: `Комбо ${lost}: обнулилось`, kind: 'bad' });
       return;
     }
     comboEl.hidden = false;
@@ -467,20 +477,21 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       $('hud').hidden = true;
       try { await hooks.finale(result, { runner, scene: runner.scene, camera: runner.camera, renderer: runner.renderer }); } catch (e) { console.error('finale', e); }
     }
-    const finish = result.reason === 'finish', gained = result.weight > 190;
+    const finish = result.reachedFinish, gained = result.weight > 190;
     const end = $('end');
-    end.dataset.reason = result.reason;
-    $('endStamp').textContent = finish ? 'ФІНІШ!' : result.reason === 'coach' ? 'СПІЙМАВ!' : 'БАХ!';
-    $('end-title').textContent = finish ? 'Нове життя!' : result.reason === 'coach' ? 'Спіймав!' : 'Врізався';
+    end.dataset.reason = finish ? 'finish' : result.reason;
+    $('endStamp').textContent = result.express ? 'ЕКСПРЕС!' : finish ? 'ФІНІШ!' : result.reason === 'coach' ? 'СПІЙМАВ!' : 'БАХ!';
+    $('end-title').textContent = finish ? 'Нове життя пройдено!' : result.reason === 'coach' ? 'Спіймав!' : 'Врізався';
     $('endLabel').textContent = finish ? 'Кінцева · Нове життя' : mode === 'day' ? `Рейс дня · ${dayLabel(runSeed)}` : 'Вільний забіг';
-    $('endText').textContent = finish ? 'Добіг до кінцевої! Потяг у депо «Нове життя».'
+    $('endText').textContent = result.express ? 'Нове життя позаду, ти рвонув у Експрес на рекорд!'
+      : finish ? 'Добіг до кінцевої! Потяг у депо «Нове життя».'
       : result.reason === 'coach' ? r3(CAUGHT) : r3(CRASH);
     const kgEl2 = $('endKg');
     kgEl2.textContent = gained ? `+${fmtKg(result.weight - 190)} кг` : `−${fmtKg(result.kg)} кг`;
     kgEl2.toggleAttribute('data-bad', gained);
     document.querySelector('.result__pre').textContent = gained ? 'Кирило набрав' : 'Я скинув за Кирила';
     const st = STATIONS[result.station];
-    $('endMeta').textContent = `${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}${result.stats.maxCombo >= 3 ? ` · комбо ${result.stats.maxCombo}` : ''}`;
+    $('endMeta').textContent = `${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}${result.stats.maxCombo >= 3 ? ` · комбо ${result.stats.maxCombo}` : ''}${result.stats.nearMisses >= 2 ? ` · уворотів ${result.stats.nearMisses}` : ''}`;
     // друг
     const er = $('endRival');
     if (rival) {
@@ -602,6 +613,13 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       rc.textContent = `${rival.nick ? `«${rival.nick}»` : 'Друг'} скинув за Кирила ${fmtKg(rival.kg)} кг. Твоя черга!`;
     }
     paintTasks($('tasks'), dailyTasks(daySeedV));
+    boardP.then((board) => {
+      const ep = board?.weighIns?.at(-1)?.episode;
+      if (!ep) return;
+      const mEl = $('mission');
+      mEl.textContent = `Місія ефіру №${ep}: ${MISSIONS[(ep - 1) % MISSIONS.length]}`;
+      mEl.hidden = false;
+    });
     controls();
     const el = $('leader');
     if (!day) { el.textContent = 'Тренування без рекордів — для розминки й завдань дня'; return; }

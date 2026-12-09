@@ -20,7 +20,7 @@ export const PHYS = {
   DECK: 1.62,       // платформи зі шпалами
   CLEAR: 0.8,       // мінімальна висота ніг над низькою перешкодою (світлофор, шлагбаум, дрезина)
 };
-export const speedAt = (d) => 10.5 + 10.5 * (1 - Math.exp(-d / 1500));
+export const speedAt = (d) => 12.2 + 13.8 * (1 - Math.exp(-d / 1450));
 /** Важчий Кирило стрибає нижче й перебудовується повільніше: 90 кг → 1,04, 190 → 0,99, 250 → 0,92. */
 export const heavyK = (kg) => Math.min(1.04, Math.max(0.9, 1.04 - (kg - 150) * 0.0012));
 const K_MIN = heavyK(250);
@@ -542,11 +542,33 @@ export const BLOCKS = {
     b.event(d - 40, 'stall', 'Нічний ларьок', 'Бургери пахнуть. Тримайся!');
     return 36;
   } },
+  slideJump: { w: 1.6, min: 0.22, hard: 3, seg: [0.9, 1.3, 1.6], fn(b, d, r, t) {
+    const blockL = r.chance(0.5) ? 0 : 2, A = 1, B = 2 - blockL;
+    b.train(r.pick(TRAINS_LONG), blockL, d - 2);
+    b.beam(A, d); b.item('broccoli', A, d, 0.45);
+    b.signal(A, d + 15); b.arc(A, d + 15, t);
+    b.signal(B, d + 8);
+    return 24;
+  } },
+  doubleOncoming: { w: 1.8, min: 0.36, hard: 3, seg: [0.7, 1.8, 1.2], fn(b, d, r, t) {
+    const safe = b.lane(d + 2, d + 30);
+    const ls = L3.filter((l) => l !== safe);
+    b.mover('erShort', ls[0], d + 20, -(0.5 + 0.25 * t));
+    b.mover('tarpan', ls[1], d + 38, -(0.55 + 0.25 * t));
+    b.goodLine(safe, d + 4, 6, t);
+    return 44;
+  } },
+  fastfoodBait: { w: 1.5, min: 0.14, hard: 2, seg: [1.1, 1.2, 1.1], fn(b, d, r, t) {
+    const junkL = b.lane(d - 2, d + 20), goodL = b.lane(d + 2, d + 26, [junkL]);
+    for (let i = 0; i < 3; i++) b.item(JUNK[(i + r.int(4)) % 4], junkL, d + 3 + i * 4.5);
+    b.beam(goodL, d + 6); b.item('broccoli', goodL, d + 6, 0.45); b.line('dumbbell', goodL, d + 14, 2, 3);
+    return 24;
+  } },
   greenWave: { w: 0.7, min: 0.15, hard: 0, fn(b, d) {
     // «Зелена хвиля»: перепочинок із довгою лінією корисного
     const l = b.lane(d - 2, d + 32);
     for (let i = 0; i < 12; i++) b.item(i % 4 === 3 ? 'dumbbell' : 'broccoli', l, d + i * 2.6);
-    b.event(d - 30, 'green', 'Зелена хвиля', 'Усі світлофори зелені — збирай!');
+    b.event(d - 30, 'green', 'Зелена хвиля', 'Усі світлофори зелені: збирай!');
     return 34;
   } },
   // --- тунелі й мости
@@ -556,7 +578,7 @@ export const BLOCKS = {
     const l = b.lane(d + 14, d + 22); b.beam(l, d + 18);
     const s = b.lane(d + 36, d + 44, [l]); b.signal(s, d + 40); b.arc(s, d + 40, t);
     b.goodLine(3 - l - s, d + 10, 8, t);
-    b.event(d - 50, 'tunnel', 'Тунель', 'Злазь із даху — стеля низька');
+    b.event(d - 50, 'tunnel', 'Тунель', 'Злазь із даху: стеля низька');
     return len + 4;
   } },
   bridge: { w: 0.7, min: 0.08, hard: 2, seg: [1, 1.2, 1], once: 2, fn(b, d, r, t) {
@@ -564,7 +586,7 @@ export const BLOCKS = {
     b.bridge(d, len);
     const l = b.lane(d + 28, d + 110); b.cart(l, d + 30, -0.4); b.goodLine(b.opt(d + 10, d + 32, [l]), d + 10, 8, t);
     if (t > 0.3) { const o = b.freeLanes(d + 68, d + 190).filter((x) => x !== l); if (o.length) b.mover('erShort', r.pick(o), d + 70, -0.5); }
-    b.event(d - 40, 'bridge', 'Міст', 'Під ногами — річка. Не дивись униз');
+    b.event(d - 40, 'bridge', 'Міст', 'Під ногами річка. Не дивись униз');
     return len;
   } },
 };
@@ -651,15 +673,15 @@ export function buildTrack(seed, { lens = CAR_LEN, rakes = null } = {}) {
     const B = BLOCKS[name];
     hardRun = B && B.hard >= 2 ? hardRun + 1 : 0;
     last2 = last; last = name;
-    // сила: раз на 380–520 м, у вільній колії одразу за блоком
-    if (d - lastPower > 380 + r.int(140)) {
+    // сила: раз на 440–600 м, у вільній колії одразу за блоком
+    if (d - lastPower > 440 + r.int(160)) {
       const kind = pickPower(r, d, T);
       const at = d + placed + 6;
       const lanes = b.freeLanes(at - 3, at + 3);
       if (lanes.length) { tryPlace(() => { b.item(kind, r.pick(lanes), at, 0.9); return 0; }); lastPower = d; }
     }
     // пауза між блоками: час на реакцію, коротшає з дистанцією, після важких — довша
-    const gap = v * (1.3 - 0.75 * t) * (B && B.hard >= 3 ? 1.3 : 1) + 4;
+    const gap = v * (1.05 - 0.62 * t) * (B && B.hard >= 3 ? 1.15 : 1) + 3;
     d += placed + gap;
   }
   // фінішна пряма до «Нового життя» — тільки корисне
