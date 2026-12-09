@@ -26,7 +26,7 @@ export const supa = { url: URL_, key: KEY }; // для analytics.js (batch + kee
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* приватный режим */ } },
+  set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* приватный режим */ } },
 };
 
 // ---------- Устройство: один прогноз с устройства ----------
@@ -156,8 +156,9 @@ const mock = {
   },
   async getForecastStats() {
     await slow(700); failIfError();
-    const total = { start: 0, many: 10000 }[mockMode] ?? 1284;
-    return { count: total, median: total ? 108 : null, buckets: total ? fakeBuckets(total) : [] };
+    if (mockMode !== 'final') return { count: 0, median: null, buckets: [] };
+    const total = 1284;
+    return { count: total, median: 108, buckets: fakeBuckets(total) };
   },
   async submitForecast({ kg, nick }) {
     await wait(900); failIfError();

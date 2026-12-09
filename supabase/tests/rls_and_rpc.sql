@@ -79,7 +79,7 @@ begin
   assert r->>'found' = 'true' and r->'result' = 'null'::jsonb, 'get_my_forecast: найден, итога ещё нет';
   assert public.get_my_forecast('unknown-device-1')->>'found' = 'false', 'get_my_forecast: чужое устройство не найдено';
   r := public.get_forecast_stats();
-  assert (r->>'total')::int = 2 and jsonb_array_length(r->'bins') = 2, 'гистограмма: 2 прогноза, 2 корзины: ' || r;
+  assert r->>'result_published' = 'false' and (r->>'total')::int = 0 and jsonb_array_length(r->'bins') = 0, 'до финала гистограмма и статистика скрыты: ' || r;
   assert public.get_finale(dev1)->>'result_published' = 'false', 'итог не опубликован';
 
   -- ===== рекорды =====
@@ -137,6 +137,8 @@ begin
   assert r->'top'->0->>'nick' is null and (r->'top'->0->>'diff_kg')::numeric = 0.5, 'топ-10: ближайший первый, скрытый ник (/del) не показан: ' || r;
   assert r->'me'->>'pos' = '1', 'me в топе';
   assert public.get_my_forecast(dev1)->'result'->>'rank' = '1', 'get_my_forecast показывает место после раскрытия';
+  r := public.get_forecast_stats();
+  assert r->>'result_published' = 'true' and (r->>'total')::int = 2 and jsonb_array_length(r->'bins') = 2, 'после финала гистограмма раскрыта (2 прогноза, 2 корзины): ' || r;
   reset role;
 end $$;
 
