@@ -1,15 +1,13 @@
-// Запис реальних 9:16 кліпів із локального preview сайту й 3D-гри через CDP Page.startScreencast → ffconcat (1080×1920, 30 fps).
-// Використання: node capture.mjs http://127.0.0.1:4178
+// Детермінований запис 9:16 кліпів із локального preview на точних 30 fps без пропусків кадрів (virtual clock rAF + image2pipe).
+// Використання: node promo/capture.mjs http://127.0.0.1:4178
 import { chromium } from 'playwright';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const base = process.argv[2] || 'http://127.0.0.1:4178';
 const OUT = join(import.meta.dirname, 'public', 'clips');
-const RAW = join(import.meta.dirname, 'raw');
 mkdirSync(OUT, { recursive: true });
-mkdirSync(RAW, { recursive: true });
 
 const swArgs = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist'] })
@@ -23,168 +21,240 @@ function attachErrorGuard(page) {
   };
 }
 
-async function captureScreencast(page, name, durationMs, tickFn) {
-  const rawDir = join(RAW, name);
-  rmSync(rawDir, { recursive: true, force: true });
-  mkdirSync(rawDir, { recursive: true });
-
-  const cdp = await page.context().newCDPSession(page);
-  const frames = [];
-  let active = true;
-
-  cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-    if (!active) return;
-    const idx = frames.length + 1;
-    const filename = `f_${String(idx).padStart(5, '0')}.jpg`;
-    writeFileSync(join(rawDir, filename), Buffer.from(data, 'base64'));
-    frames.push({
-      file: filename,
-      t: metadata?.timestamp || Date.now() / 1000,
-    });
-    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+function startPipe(dst) {
+  const ff = spawn('ffmpeg', [
+    '-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', '30', '-i', '-',
+    '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,format=yuv420p',
+    '-color_range', 'tv', '-c:v', 'libx264', '-preset', 'fast', '-crf', '17', '-pix_fmt', 'yuv420p', '-an', dst,
+  ], { stdio: ['pipe', 'ignore', 'pipe'] });
+  let stderr = '';
+  ff.stderr.on('data', (c) => { stderr += c.toString(); });
+  const done = new Promise((resolve, reject) => {
+    ff.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(-800)}`))));
   });
-
-  await cdp.send('Page.startScreencast', {
-    format: 'jpeg',
-    quality: 92,
-    maxWidth: 1080,
-    maxHeight: 1920,
-    everyNthFrame: 1,
-  });
-
-  const start = Date.now();
-  while (Date.now() - start < durationMs) {
-    if (tickFn) await tickFn(Date.now() - start);
-    await page.waitForTimeout(80);
-  }
-
-  active = false;
-  await cdp.send('Page.stopScreencast').catch(() => {});
-  await cdp.detach().catch(() => {});
-
-  if (frames.length < 10) {
-    throw new Error(`${name}: captured only ${frames.length} frames (< 10)`);
-  }
-
-  const targetSec = durationMs / 1000;
-  const t0 = frames[0].t;
-  const lines = ['ffconcat version 1.0'];
-  let covered = 0;
-
-  for (let i = 0; i < frames.length; i++) {
-    let dur;
-    if (i < frames.length - 1) {
-      dur = Math.max(0.016, Math.min(0.6, frames[i + 1].t - frames[i].t));
-    } else {
-      const lastRel = frames[i].t - t0;
-      const rem = Math.max(targetSec - Math.max(covered, lastRel), 0.033);
-      dur = Math.max(0.033, Math.min(0.6, rem));
-    }
-    covered += dur;
-    lines.push(`file '${frames[i].file}'`);
-    lines.push(`duration ${dur.toFixed(4)}`);
-  }
-  lines.push(`file '${frames[frames.length - 1].file}'`);
-
-  writeFileSync(join(rawDir, 'list.ffconcat'), `${lines.join('\n')}\n`);
-
-  const dst = join(OUT, `${name}.mp4`);
-  const res = spawnSync('ffmpeg', [
-    '-y', '-f', 'concat', '-safe', '0', '-i', 'list.ffconcat',
-    '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,format=yuv420p',
-    '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-an', dst,
-  ], { cwd: rawDir, encoding: 'utf8' });
-
-  if (res.status !== 0) {
-    throw new Error(`ffmpeg failed for ${name}: ${res.stderr}`);
-  }
-  console.log(`captured ${dst}: ${frames.length} screencast frames, timeline ~${covered.toFixed(2)}s`);
+  return {
+    write: (buf) => new Promise((r) => (ff.stdin.write(buf) ? r() : ff.stdin.once('drain', r))),
+    close: async () => { ff.stdin.end(); await done; },
+  };
 }
 
-// 1. Катсцена (?intro=1): 9,3 с
+function installVirtualClock() {
+  const realRAF = window.requestAnimationFrame.bind(window);
+  const realCAF = window.cancelAnimationFrame.bind(window);
+  const realPerfNow = performance.now.bind(performance);
+  const realDateNow = Date.now.bind(Date);
+  let locked = false;
+  let vTime = 0;
+  let dateOffset = 0;
+  let nextId = 1;
+  const pending = new Map();
+
+  performance.now = () => (locked ? vTime : realPerfNow());
+  Date.now = () => (locked ? Math.round(vTime + dateOffset) : realDateNow());
+
+  window.requestAnimationFrame = (cb) => {
+    const id = nextId++;
+    if (!locked) {
+      const realId = realRAF((ts) => {
+        pending.delete(id);
+        cb(locked ? vTime : ts);
+      });
+      pending.set(id, { cb, realId });
+    } else {
+      pending.set(id, { cb, realId: 0 });
+    }
+    return id;
+  };
+
+  window.cancelAnimationFrame = (id) => {
+    const entry = pending.get(id);
+    if (entry?.realId) realCAF(entry.realId);
+    pending.delete(id);
+  };
+
+  window.__lockClock = () => {
+    if (locked) return;
+    vTime = realPerfNow();
+    dateOffset = realDateNow() - vTime;
+    locked = true;
+    for (const entry of pending.values()) {
+      if (entry.realId) realCAF(entry.realId);
+      entry.realId = 0;
+    }
+  };
+
+  window.__stepFrame = (ms) => {
+    vTime += ms;
+    try {
+      for (const a of document.getAnimations()) {
+        if (a.playState === 'finished') continue;
+        if (a.playState === 'running') a.pause();
+        const ct = typeof a.currentTime === 'number' ? a.currentTime : 0;
+        const next = ct + ms;
+        const end = a.effect?.getComputedTiming?.().endTime;
+        if (typeof end === 'number' && Number.isFinite(end) && next >= end) a.finish();
+        else a.currentTime = next;
+      }
+    } catch { /* ignore Web Animations edge */ }
+    const batch = [...pending.entries()];
+    pending.clear();
+    for (const [, entry] of batch) {
+      entry.cb(vTime);
+    }
+    return new Promise((resolve) => realRAF(() => resolve()));
+  };
+}
+
+// 1. Катсцена (?intro=1): 279 кадрів = рівно 9,30 с на 30 fps
 {
   const ctx = await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2, hasTouch: true });
+  await ctx.addInitScript(installVirtualClock);
   const page = await ctx.newPage();
   const assertNoErrors = attachErrorGuard(page);
+
   await page.goto(`${base}/game/?intro=1`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForSelector('#start:not([hidden])', { timeout: 120000 });
+  await page.addStyleTag({ content: '.cut__skip { display: none !important; }' });
   await page.click('#go');
   await page.waitForSelector('.cut[data-on]', { timeout: 15000 });
-  await captureScreencast(page, 'cutscene', 9300, null);
+  await page.waitForFunction(() => (document.querySelector('[data-k="time"]')?.children.length || 0) > 0, { timeout: 15000 });
+  await page.evaluate(() => window.__lockClock());
+
+  const dst = join(OUT, 'cutscene.mp4');
+  const pipe = startPipe(dst);
+  const FRAMES = 279;
+  for (let f = 0; f < FRAMES; f++) {
+    await page.evaluate((dtMs) => window.__stepFrame(dtMs), 1000 / 30);
+    await pipe.write(await page.screenshot({ type: 'jpeg', quality: 92 }));
+  }
+  await pipe.close();
   assertNoErrors();
+  console.log(`captured ${dst}: ${FRAMES} exact frames (9.30s @ 30fps)`);
   await ctx.close();
 }
 
-// 2. Живий геймплей: біг, маневри, частинки, буст «Тарпан»
+// 2. Живий геймплей: 255 кадрів = рівно 8,50 с на 30 fps (підказку вимкнено, уворот + підбір, «Тарпан» на 4,60 с)
 {
   const ctx = await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2, hasTouch: true });
+  await ctx.addInitScript(() => {
+    try {
+      localStorage.setItem('zk:hint', '1');
+      localStorage.setItem('zk:intro', '1');
+    } catch { /* ignore opaque origin */ }
+  });
+  await ctx.addInitScript(installVirtualClock);
   const page = await ctx.newPage();
   const assertNoErrors = attachErrorGuard(page);
+
   await page.goto(`${base}/game/`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForSelector('#start:not([hidden])', { timeout: 120000 });
-  await page.evaluate(() => { try { localStorage.setItem('zk:hint', '1'); } catch {} });
   await page.click('#go');
-  await page.waitForTimeout(1300);
+  await page.waitForFunction(() => window.__zkGame?.runner?.state === 'run', { timeout: 15000 });
+  await page.evaluate(() => window.__lockClock());
 
-  let boosted = false;
-  let lastMove = 0;
-  await captureScreencast(page, 'gameplay', 8500, async (elapsed) => {
-    if (!boosted && elapsed > 4500) {
-      boosted = true;
-      await page.evaluate(() => { const r = window.__zkGame?.runner; if (r?.state === 'run') r.startBoost(); });
-    }
-    if (elapsed - lastMove > 420) {
-      lastMove = elapsed;
+  const dst = join(OUT, 'gameplay.mp4');
+  const pipe = startPipe(dst);
+  const FRAMES = 255;
+  for (let f = 0; f < FRAMES; f++) {
+    if (f === 138) {
+      await page.evaluate(() => {
+        const r = window.__zkGame?.runner;
+        if (r?.state === 'run') r.startBoost();
+      });
+    } else if (f % 6 === 0 && f < 138) {
       await page.evaluate(() => {
         const r = window.__zkGame?.runner;
         if (!r || r.state !== 'run') return;
-        const laneObs = r.obstacles.filter((o) => o.solid && !o.hit && o.dNear > r.d && o.dNear < r.d + 24);
-        if (laneObs.some((o) => o.lane === r.p.lane)) {
-          const free = [0, 1, 2].find((l) => !laneObs.some((o) => o.lane === l));
-          if (free !== undefined && free !== r.p.lane) r.action(free > r.p.lane ? 'right' : 'left');
-          else r.action('jump');
-        } else {
-          const good = r.pickups.find((p) => !p.taken && p.good && p.d > r.d + 2 && p.d < r.d + 16);
-          if (good && good.lane !== r.p.lane && !laneObs.some((o) => o.lane === good.lane)) r.action(good.lane > r.p.lane ? 'right' : 'left');
+        const ahead = r.obstacles.filter((o) => o.solid && !o.hit && o.dFar > r.d - 1 && o.dNear < r.d + 28);
+        const curObs = ahead.filter((o) => o.lane === r.p.lane);
+        if (curObs.length) {
+          if (curObs.every((o) => o.kind === 'overhead')) {
+            r.action('slide');
+            return;
+          }
+          const free = [0, 1, 2].find((l) => !ahead.some((o) => o.lane === l));
+          if (free !== undefined && free !== r.p.lane) {
+            r.action(free > r.p.lane ? 'right' : 'left');
+          } else {
+            r.action('jump');
+          }
+          return;
+        }
+        const good = r.pickups.find((p) => !p.taken && p.good && p.d > r.d + 3 && p.d < r.d + 18);
+        if (good && good.lane !== r.p.lane && !ahead.some((o) => o.lane === good.lane)) {
+          r.action(good.lane > r.p.lane ? 'right' : 'left');
         }
       });
     }
-  });
+    await page.evaluate((dtMs) => window.__stepFrame(dtMs), 1000 / 30);
+    await pipe.write(await page.screenshot({ type: 'jpeg', quality: 92 }));
+  }
+  await pipe.close();
+
+  const endState = await page.evaluate(() => window.__zkGame?.runner?.state);
+  if (endState !== 'run') {
+    throw new Error(`gameplay ended early in state "${endState}"`);
+  }
   assertNoErrors();
+  console.log(`captured ${dst}: ${FRAMES} exact frames (8.50s @ 30fps), state=${endState}`);
   await ctx.close();
 }
 
-// 3. Живий сайт (390×844 @2x = 780×1688): табло 150 кг, колія, повзунок прогнозу
+// 3. Живий сайт (390×844 @2x): 186 кадрів = рівно 6,20 с на 30 fps (hero → #tablo → #prognoz + повзунок)
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
   const page = await ctx.newPage();
   const assertNoErrors = attachErrorGuard(page);
-  await page.goto(`${base}/`, { waitUntil: 'load', timeout: 60000 });
-  await page.waitForTimeout(600);
-  await page.keyboard.press('Shift');
 
-  let scrolledTablo = false, scrolledPrognoz = false, sliderStep = 0;
-  const sliderVals = [108, 104, 100, 96, 94];
-  await captureScreencast(page, 'site', 6200, async (elapsed) => {
-    if (!scrolledTablo && elapsed > 1700) {
-      scrolledTablo = true;
-      await page.evaluate(() => document.querySelector('#tablo')?.scrollIntoView({ behavior: 'smooth' }));
+  await page.goto(`${base}/`, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForTimeout(900);
+
+  const { tabloY, prognozY } = await page.evaluate(() => ({
+    tabloY: Math.max(0, Math.round((document.querySelector('#tablo')?.getBoundingClientRect().top || 0) + window.scrollY - 24)),
+    prognozY: Math.max(0, Math.round((document.querySelector('#prognoz')?.getBoundingClientRect().top || 0) + window.scrollY - 24)),
+  }));
+
+  const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2);
+  const dst = join(OUT, 'site.mp4');
+  const pipe = startPipe(dst);
+  const FRAMES = 186;
+  let lastVal = -1;
+
+  for (let f = 0; f < FRAMES; f++) {
+    let y = 0;
+    if (f <= 35) y = 0;
+    else if (f <= 65) y = tabloY * easeIO((f - 35) / 30);
+    else if (f <= 104) y = tabloY;
+    else if (f <= 134) y = tabloY + (prognozY - tabloY) * easeIO((f - 104) / 30);
+    else y = prognozY;
+
+    let sliderVal = null;
+    if (f >= 135) {
+      const k = Math.min(1, (f - 135) / 42);
+      const rounded = Math.round(110 - 18 * k);
+      if (rounded !== lastVal) {
+        lastVal = rounded;
+        sliderVal = rounded;
+      }
     }
-    if (!scrolledPrognoz && elapsed > 3400) {
-      scrolledPrognoz = true;
-      await page.evaluate(() => document.querySelector('#prognoz')?.scrollIntoView({ behavior: 'smooth' }));
-    }
-    if (elapsed > 4400 && sliderStep < sliderVals.length && elapsed > 4400 + sliderStep * 280) {
-      const val = sliderVals[sliderStep++];
-      await page.evaluate((v) => {
+
+    await page.evaluate(({ scrollY, val }) => {
+      window.scrollTo(0, scrollY);
+      if (val !== null) {
         const el = document.querySelector('[data-forecast-range]');
-        if (!el) return;
-        el.value = String(v);
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      }, val);
-    }
-  });
+        if (el) {
+          el.value = String(val);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+      return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    }, { scrollY: Math.round(y), val: sliderVal });
+
+    await pipe.write(await page.screenshot({ type: 'jpeg', quality: 92 }));
+  }
+  await pipe.close();
   assertNoErrors();
+  console.log(`captured ${dst}: ${FRAMES} exact frames (6.20s @ 30fps)`);
   await ctx.close();
 }
 
