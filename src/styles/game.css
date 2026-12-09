@@ -288,6 +288,9 @@
 .cut__bubble[data-who='coach']::after { border-top-color: var(--signal-red); }
 .cut__who { font: 700 10px/1 var(--font-text); letter-spacing: .12em; text-transform: uppercase; opacity: .78; }
 .cut__panel { position: fixed; inset: 0; display: grid; place-items: center; align-items: end; padding-bottom: 18vh; z-index: 25; pointer-events: none; }
+.cut__lines { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .65;
+  background: repeating-conic-gradient(from 0deg at 50% 45%, #ffd23f00 0 4deg, #ffd23f26 4.4deg, #ffd23f00 5deg 11deg);
+  -webkit-mask: radial-gradient(circle at 50% 45%, #0000 28%, #000 72%); mask: radial-gradient(circle at 50% 45%, #0000 28%, #000 72%); }
 .cut__stamp { padding: 10px 22px; border: 5px solid var(--signal-red); border-radius: 16px; outline: 2px solid var(--signal-red); outline-offset: -11px;
   color: var(--signal-red); background: #050914e6; font: 800 clamp(34px, 7vw, 54px)/1 var(--font-display); letter-spacing: .04em;
   transform: rotate(-10deg); box-shadow: 0 18px 40px #000c; }
@@ -303,4 +306,33 @@
 @media (prefers-reduced-motion: reduce) {
   .swipe-hint { animation: none; }
   .cut__bar, .cut__title { transition: none; }
+}
+
+/* ---------- GTA-фінал («СПІЙМАВ!» / «ВРІЗАВСЯ!») ---------- */
+.game[data-gta='coach'] .stage canvas { filter: saturate(0.16) contrast(1.28) brightness(0.84); transition: filter .5s var(--ease-out); }
+.game[data-gta='crash'] .stage canvas { filter: saturate(0.12) contrast(1.32) brightness(0.80) sepia(0.16) hue-rotate(-26deg); transition: filter .5s var(--ease-out); }
+.gta { position: fixed; inset: 0; z-index: 18; pointer-events: auto; overflow: hidden; cursor: pointer;
+  background: radial-gradient(circle at 50% 44%, #0000 32%, #0009 76%, #000d 100%); }
+.gta__flash { position: fixed; inset: 0; background: #fff4e0; opacity: 0; pointer-events: none; }
+.gta__bar { position: fixed; left: 0; right: 0; height: clamp(28px, 5.5vh, 52px); background: #02040a; pointer-events: none;
+  transition: transform .42s var(--ease-out); }
+.gta__bar--top { top: 0; transform: translateY(-100%); }
+.gta__bar--bottom { bottom: 0; transform: translateY(100%); }
+.gta[data-on] .gta__bar { transform: translateY(0); }
+.gta__band { position: fixed; left: 0; right: 0; bottom: clamp(86px, 14vh, 140px); display: grid; justify-items: center; gap: 6px;
+  padding: clamp(14px, 2.4vh, 22px) max(var(--pad), 16px); text-align: center; pointer-events: none;
+  background: linear-gradient(90deg, #02040a00 0%, #02040ae0 12%, #02040af2 50%, #02040ae0 88%, #02040a00 100%);
+  border-block: 1px solid #ffffff1c; }
+.gta__word { font: 800 clamp(40px, 11vw, 80px)/.95 var(--font-display); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--signal-red); text-shadow: 0 4px 26px #ff554477, 0 3px 0 #000; }
+.gta__sub { font: 600 clamp(14px, 3.6vw, 20px)/1.25 var(--font-text); color: var(--shirt); letter-spacing: .02em; text-wrap: balance; }
+.gta__skip { position: fixed; left: 50%; bottom: calc(clamp(28px, 5.5vh, 52px) + 12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); font: 600 12px/1 var(--font-text); letter-spacing: .06em; text-transform: uppercase;
+  color: #ffffff88; pointer-events: none; white-space: nowrap; }
+@media (min-width: 1024px) {
+  .gta__band { bottom: 72px; padding-block: 12px; }
+  .gta__word { font-size: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game[data-gta] .stage canvas, .gta__bar { transition: none; }
 }

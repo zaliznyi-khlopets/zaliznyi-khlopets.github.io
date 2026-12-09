@@ -184,6 +184,8 @@ export class Runner {
     this.d = 0; this.kg = START_KG; this.shownKg = START_KG; this.time = 0;
     this.coachGap = 9; this.state = 'idle'; this.stationNext = 1; this.paused = false; this.shoutT = 0; this.clackD = 0;
     this.endSent = false; this.endT = 0; this.shake = 0; this.crashO = null; this.coachX = 0; this.speed = 0; this.endReason = '';
+    this.coachCommanded = false; this.squatStarted = false; this.camEnd = 0;
+    this.camera.up.set(0, 1, 0);
     this.camTunnel = 0; this.nearMissCd = 0; this.express = false; this.expressLap = 0; this.expressEnd = FINISH_AT;
     this.combo = 0; this.mult = 1;
     this.said = {};
@@ -198,6 +200,7 @@ export class Runner {
     if (this.fxLife) { this.fxLife.fill(0); this.fxPos.fill(-999); this.fxCol.fill(0); }
     this.kirill.object.rotation.set(0, 0, 0);
     this.kirill.setWeight(START_KG); this.kirill.play('Idle', { fade: 0 });
+    this.coach.object.rotation.set(0, 0, 0);
     this.coach.play('Idle', { fade: 0 }); this.coach.object.visible = false;
     this.spawn();
     this.placeHeroes(0);
@@ -436,17 +439,26 @@ export class Runner {
   frame(dt, render = true) {
     dt = Math.min(dt, 1 / 20);
     if (!this.paused) {
+      let slowK = 1;
+      if (this.state === 'dead' && !this.reduced) {
+        if (this.endReason === 'coach') {
+          slowK = this.endT < 0.52 ? 0.22 : this.endT < 1.15 ? MathUtils.lerp(0.22, 0.78, (this.endT - 0.52) / 0.63) : 0.82;
+        } else {
+          slowK = this.endT < 0.55 ? 0.20 : 0.38;
+        }
+      }
+      const simDt = dt * slowK;
       if (this.state === 'intro') this.updateIntro(dt);
       else if (this.state === 'run') this.updateRun(dt);
-      else if (this.state === 'dead' || this.state === 'finish') this.updateEnd(dt);
-      this.kirill.update(dt); this.coach.update(dt); this.coach.updateProps?.();
-      this.animatePickups(dt);
-      this.updateFx(dt);
-      this.world.update(dt, -this.d, this.camera);
+      else if (this.state === 'dead' || this.state === 'finish') this.updateEnd(dt, simDt);
+      this.kirill.update(simDt); this.coach.update(simDt); this.coach.updateProps?.();
+      this.animatePickups(simDt);
+      this.updateFx(simDt);
+      this.world.update(simDt, -this.d, this.camera);
       this.updateCamera(dt);
     }
     if (!render) return;
-    const still = this.paused || (this.endSent && this.endT > 2.5);
+    const still = this.paused || (this.endSent && this.endT > 3.4);
     if (!still || !this.pausedDrawn) this.draw();
     this.pausedDrawn = still;
     this.adaptQuality(dt);
@@ -860,9 +872,13 @@ export class Runner {
     const show = this.coachGap < 17 || this.state === 'dead';
     c.object.visible = show && this.state !== 'idle';
     if (show) {
-      this.coachX = MathUtils.lerp(this.coachX ?? p.x, p.x, Math.min(1, dt * 2.5));
-      c.object.position.set(this.coachX, 0, -this.d + Math.max(0.9, this.coachGap));
-      c.shadow.position.set(this.coachX, 0.02, c.object.position.z);
+      const gtaDead = this.state === 'dead';
+      const gtaCoach = gtaDead && this.endReason === 'coach';
+      if (!gtaDead) this.coachX = MathUtils.lerp(this.coachX ?? p.x, p.x, Math.min(1, dt * 2.5));
+      const cy = gtaCoach && p.ground && p.y > 0.2 ? p.y : 0;
+      const minGap = gtaCoach ? 0.75 : gtaDead ? 1.45 : 0.9;
+      c.object.position.set(this.coachX, cy, -this.d + Math.max(minGap, this.coachGap));
+      c.shadow.position.set(this.coachX, cy + 0.02, c.object.position.z);
       c.shadow.visible = c.object.visible;
     } else c.shadow.visible = false;
     const near = this.state === 'run' || this.state === 'dead' ? MathUtils.clamp((15 - this.coachGap) / 10, 0, 1) : 0;
@@ -886,18 +902,68 @@ export class Runner {
     const p = this.p, cam = this.camera;
     const boost = p.boostT > 0 ? 1 : 0;
     this.camBoost = MathUtils.lerp(this.camBoost || 0, boost, snap ? 1 : Math.min(1, dt * 2));
-    // «Спіймав»: камера наїжджає ближче й нижче — тренер у кадрі поруч з Кирилом
-    const caught = this.state === 'dead' && !snap ? Math.min(1, this.endT / 0.9) : 0;
-    this.camEnd = snap ? 0 : MathUtils.lerp(this.camEnd || 0, caught, Math.min(1, dt * 3));
+    const portrait = cam.aspect < 0.8;
+    const fov0 = portrait ? 66 : 58;
+
+    if (snap || this.state !== 'dead' || this.reduced) cam.up.set(0, 1, 0);
+
+    // «СПІЙМАВ!» / «ВРІЗАВСЯ!»: кінематографічний низький GTA-обліт з голландським нахилом і зумом
+    if (this.state === 'dead' && !snap) {
+      const ge = easeInOut(Math.min(1, this.endT / 0.78));
+      this.camEnd = ge;
+      const sideSign = p.lane === 2 ? -1 : p.lane === 0 ? 1 : (p.x > 0 ? -1 : 1);
+      if (this.endReason === 'coach') {
+        const cx = this.coachX ?? p.x;
+        const cz = -this.d + Math.max(0.75, this.coachGap);
+        const midX = (p.x + cx) * 0.5, midY = p.y + (portrait ? 1.02 : 0.84), midZ = (-this.d + cz) * 0.5;
+        const startX = this.camX ?? p.x * 0.8, startY = (this.camY ?? p.y) + (portrait ? 5.0 : 4.9), startZ = -this.d + (portrait ? 8.8 : 8.6);
+        const drift = this.endT * 0.22;
+        const dstX = midX + sideSign * ((portrait ? 0.95 : 1.75) + drift * 0.35);
+        const dstY = Math.max(p.y + 1.2, p.y + (portrait ? 1.52 : 1.38));
+        const dstZ = -this.d - (portrait ? 4.05 : 3.25) - drift * 0.35;
+        cam.position.set(MathUtils.lerp(startX, dstX, ge), MathUtils.lerp(startY, dstY, ge), MathUtils.lerp(startZ, dstZ, ge));
+        if (!this.reduced) {
+          const roll = ge * 0.095 * sideSign;
+          cam.up.set(Math.sin(roll), Math.cos(roll), 0);
+        }
+        cam.lookAt(MathUtils.lerp(p.x * 0.6, midX, ge), MathUtils.lerp((this.camY ?? p.y) + 1.1, midY, ge), MathUtils.lerp(-this.d - 12, midZ, ge));
+        this.fill.intensity = 1.65 * ge;
+        this.fill.color.set(0xffe4bd);
+        this.fill.position.set(dstX, dstY + 1.6, dstZ - 0.8);
+        this.fill.target.position.set(midX, midY, midZ);
+      } else {
+        const startX = this.camX ?? p.x * 0.8, startY = (this.camY ?? p.y) + (portrait ? 5.0 : 4.9), startZ = -this.d + (portrait ? 8.8 : 8.6);
+        const dstX = p.x + sideSign * ((portrait ? 1.9 : 2.1) + this.endT * 0.28);
+        const dstY = Math.max(p.y + 1.25, p.y + 1.65 + this.endT * 0.25);
+        const dstZ = -this.d + (portrait ? 4.8 : 4.2);
+        cam.position.set(MathUtils.lerp(startX, dstX, ge), MathUtils.lerp(startY, dstY, ge), MathUtils.lerp(startZ, dstZ, ge));
+        if (!this.reduced) {
+          const roll = -ge * 0.085;
+          cam.up.set(Math.sin(roll), Math.cos(roll), 0);
+        }
+        cam.lookAt(MathUtils.lerp(p.x * 0.6, p.x, ge), MathUtils.lerp((this.camY ?? p.y) + 1.1, p.y + 0.78, ge), MathUtils.lerp(-this.d - 12, -this.d, ge));
+        this.fill.intensity = 1.35 * ge;
+        this.fill.position.set(dstX, dstY + 1.4, dstZ + 1);
+        this.fill.target.position.set(p.x, p.y + 0.78, -this.d);
+      }
+      if (!this.reduced && this.shake > 0) {
+        this.shake -= dt; const s = this.shake * 0.45;
+        cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s;
+      }
+      cam.fov = fov0 - ge * 8;
+      cam.updateProjectionMatrix();
+      return;
+    }
+
+    this.camEnd = snap ? 0 : MathUtils.lerp(this.camEnd || 0, 0, Math.min(1, dt * 3));
     let inTun = 0;
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
       if (o.kind === 'tunnel' && this.d >= o.dNear - 14 && this.d <= o.dFar + 14) { inTun = 1; break; }
     }
     this.camTunnel = snap ? inTun : MathUtils.lerp(this.camTunnel || 0, inTun, Math.min(1, dt * 4.5));
-    const portrait = cam.aspect < 0.8;
-    const back = (portrait ? 8.8 : 8.6) + this.camBoost * 2.5 - this.camEnd * 3.4 - this.camTunnel * 1.1;
-    const up = (portrait ? 5.0 : 4.9) + this.camBoost * 1.6 - this.camEnd * 2.2 - this.camTunnel * 1.25;
+    const back = (portrait ? 8.8 : 8.6) + this.camBoost * 2.5 - this.camTunnel * 1.1;
+    const up = (portrait ? 5.0 : 4.9) + this.camBoost * 1.6 - this.camTunnel * 1.25;
     // у стрибку камера тримається поверхні під ногами — стрибок видно на всю висоту
     const ty = (p.ground ? p.y : Math.min(p.y, this.shadowY(p))) * 0.75;
     this.camY = snap ? ty : MathUtils.lerp(this.camY ?? ty, ty, Math.min(1, dt * 5));
@@ -905,10 +971,10 @@ export class Runner {
     this.camX = snap ? tx : MathUtils.lerp(this.camX ?? tx, tx, Math.min(1, dt * 7));
     const rawY = this.camY + up - p.landK * 0.25;
     const camPosY = this.camTunnel > 0.05 ? Math.min(rawY, MathUtils.lerp(9.0, 4.95, this.camTunnel)) : rawY;
-    cam.position.set(this.camX + this.camEnd * 2.2, camPosY, -this.d + back);
-    let lx = p.x * 0.6, ly = this.camY + (portrait ? 0.9 : 1.2) - this.camEnd * 0.4, lz = -this.d - 12 + this.camEnd * 11;
+    cam.position.set(this.camX, camPosY, -this.d + back);
+    let lx = p.x * 0.6, ly = this.camY + (portrait ? 0.9 : 1.2), lz = -this.d - 12;
     const k = this.state === 'idle' ? 0 : this.state === 'intro' && !this.reduced ? easeInOut(Math.min(1, this.introT / 1.05)) : 1;
-    this.fill.intensity = (1 - k) * 1.8 + this.camEnd * 1.2;
+    this.fill.intensity = (1 - k) * 1.8;
     this.fill.position.set(1.5, 3.2, -this.d - 7); this.fill.target.position.set(0, 1.2, -this.d);
     if (k < 1) {
       const hx = portrait ? 0.55 : -1.0, hy = portrait ? 2.05 : 2.5, hz = -this.d - (portrait ? 5.6 : 7.6);
@@ -924,19 +990,20 @@ export class Runner {
     }
     cam.lookAt(lx, ly, lz);
     if (this.wireMat) { const a = MathUtils.clamp((6.3 - cam.position.y) / 0.9, 0, 1); this.wireMat.opacity = a; this.world.wires.visible = a > 0.02; }
-    const fov0 = portrait ? 66 : 58;
-    cam.fov = fov0 + this.camBoost * (this.reduced ? 0 : 8) + (this.state === 'run' && !this.reduced ? Math.min(4, (this.speed || 0) - 12) * 0.5 : 0) - this.camEnd * 6;
+    cam.fov = fov0 + this.camBoost * (this.reduced ? 0 : 8) + (this.state === 'run' && !this.reduced ? Math.min(4, (this.speed || 0) - 12) * 0.5 : 0);
     cam.updateProjectionMatrix();
   }
 
   // ---------------------------------------------------------------- фінали
   crash(o) {
     this.state = 'dead'; this.endT = 0; this.endReason = 'crash'; this.crashO = o;
+    this.coachCommanded = false; this.squatStarted = false;
     this.p.slideT = 0; this.p.stumbleT = 0;
     this.kirill.play('Fall', { fade: 0.08 });
-    this.shake = 0.6; sfx.crash(); vibrate([80, 40, 120]);
+    this.shake = 0.6; sfx.crash(); sfx.busted('crash'); vibrate([80, 40, 120]);
     sfx.rumble(0);
-    this.emit('crash', { obstacle: o.kind });
+    this.emit('busted', { reason: 'crash', obstacle: o?.kind });
+    this.emit('crash', { obstacle: o?.kind });
   }
 
   caught() {
@@ -952,10 +1019,18 @@ export class Runner {
       return;
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'coach';
-    p.stumbleT = 0;
-    this.kirill.play('Caught', { fade: 0.15 });
-    sfx.caught(); sfx.whistle(); vibrate([60, 40, 60]); sfx.rumble(0);
-    this.emit('shout', { text: 'СПІЙМАВ!' });
+    this.coachCommanded = false; this.squatStarted = false;
+    p.stumbleT = 0; p.slideT = 0;
+    this.kirill.play('Caught', { fade: 0.12 });
+    this.shake = 0.32;
+    sfx.busted('coach'); sfx.whistle(); vibrate([70, 40, 90]); sfx.rumble(0);
+    this.emit('busted', { reason: 'coach' });
+  }
+
+  skipEnd() {
+    if ((this.state !== 'dead' && this.state !== 'finish') || this.endSent || this.endT < 0.45) return;
+    this.endSent = true;
+    this.emit('end', { ...this.result, reason: this.state === 'finish' ? 'finish' : this.endReason });
   }
 
   finish() {
@@ -965,7 +1040,7 @@ export class Runner {
     this.emit('arrive', this.result);
   }
 
-  updateEnd(dt) {
+  updateEnd(dt, simDt = dt) {
     this.endT += dt;
     const p = this.p;
     if (this.state === 'dead') {
@@ -973,19 +1048,43 @@ export class Runner {
         // вдарився згори об кузов — лишається на ньому, а не падає крізь вагон на землю
         const o = this.crashO, top = o?.kind === 'train' && this.d > o.dNear + 0.3 && this.d < o.dFar ? this.topAt(o, this.d) : 0;
         const floor = Math.max(p.y > top - 1.3 ? top : 0, this.groundAt(p.lane, this.d, p.y));
-        p.vy -= G * dt; p.y = Math.max(floor, p.y + p.vy * dt);
-        if (p.y <= floor) { p.ground = true; p.vy = 0; } // камера тримається його висоти, а не землі під вагоном
+        const fallDt = dt * 0.55;
+        p.vy -= G * fallDt; p.y = Math.max(floor, p.y + p.vy * fallDt);
+        if (p.y <= floor) { p.ground = true; p.vy = 0; }
       }
-      this.coachGap = Math.max(1.1, this.coachGap - dt * 9);
-      if (this.coachGap <= 1.15 && this.coach.current !== this.coach.actions.Wave) this.coach.play('Wave', { fade: 0.3 });
-      if (this.endT > 1.9 && !this.endSent) { this.endSent = true; this.emit('end', { ...this.result, reason: this.endReason }); }
+      if (this.endReason === 'coach') {
+        const sideSign = p.lane === 2 ? -1 : p.lane === 0 ? 1 : (p.x > 0 ? -1 : 1);
+        const targetCoachX = p.x + sideSign * 0.95;
+        this.coachGap = Math.max(0.75, this.coachGap - dt * 11);
+        this.coachX = MathUtils.lerp(this.coachX ?? p.x, targetCoachX, Math.min(1, dt * 5.5));
+        if (this.endT >= 0.48 && !this.coachCommanded) {
+          this.coachCommanded = true;
+          this.coach.play('Wave', { fade: 0.2 });
+        }
+        if (this.endT >= 1.05 && !this.squatStarted) {
+          this.squatStarted = true;
+          this.kirill.play('Squat', { fade: 0.2, timeScale: 1.15 });
+        }
+      } else {
+        const sideSign = p.lane === 2 ? -1 : p.lane === 0 ? 1 : (p.x > 0 ? -1 : 1);
+        this.coachGap = Math.max(1.45, this.coachGap - dt * 9);
+        this.coachX = MathUtils.lerp(this.coachX ?? p.x, p.x + sideSign * 1.05, Math.min(1, dt * 4.5));
+        if (this.coachGap <= 1.5 && this.coach.current !== this.coach.actions.Wave) this.coach.play('Wave', { fade: 0.3 });
+      }
+      p.landK = 0; p.vx = 0;
+      this.placeHeroes(simDt);
+      const sideSign = p.lane === 2 ? -1 : p.lane === 0 ? 1 : (p.x > 0 ? -1 : 1);
+      this.coach.object.rotation.y = faceYaw(p.x - this.coachX, -this.coachGap);
+      if (this.endReason === 'coach' && this.squatStarted) this.kirill.object.rotation.y = faceYaw(sideSign * 0.55, -1.15);
+      const dur = this.reduced ? 1.5 : (this.endReason === 'coach' ? 2.85 : 2.35);
+      if (this.endT > dur && !this.endSent) { this.endSent = true; this.emit('end', { ...this.result, reason: this.endReason }); }
     } else {
       const v = Math.max(0, speedAt(this.d) * (1 - this.endT / 1.2));
       this.d += v * dt; this.coachGap += dt * 12;
       if (this.endT > 1.6 && !this.endSent) { this.endSent = true; this.emit('end', { ...this.result, reason: 'finish' }); }
+      p.landK = 0; p.vx = 0;
+      this.placeHeroes(simDt);
     }
-    p.landK = 0; p.vx = 0;
-    this.placeHeroes(dt);
   }
 
   adaptQuality(dt) {
@@ -1104,6 +1203,7 @@ function weakGpu() {
 }
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const faceYaw = (dx, dz) => Math.atan2(-dx, -dz);
 const HALO = { good: [0.21, 0.88, 0.55], bad: [1.0, 0.33, 0.27], power: [1.0, 0.82, 0.25] };
 const r3 = (a) => a[Math.floor(Math.random() * a.length)];
 export const fmtDelta = (kg) => `${kg < 0 ? '−' : '+'}${Math.abs(kg).toFixed(1).replace('.', ',')} кг`;
