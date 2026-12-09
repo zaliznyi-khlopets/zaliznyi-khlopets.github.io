@@ -101,10 +101,10 @@ function renderRail(b, s) {
     const goal = kg === b.goalKg;
     const showLabel = W > 600 || (b.startKg - kg) % 20 === 0;
     stations += `<g><circle cx="${X(kg)}" cy="${y}" r="${goal ? 8 : 5}" fill="${on ? '#FFD23F' : goal ? '#050914' : '#0A1228'}" stroke="${goal || on ? '#FFD23F' : '#2A3C74'}" stroke-width="2"/>
-      ${showLabel ? `<text class="rail__label${on ? ' rail__label--on' : ''}${goal ? ' rail__label--goal' : ''}" x="${X(kg)}" y="${y + 34}" text-anchor="${goal && W > 600 ? 'end' : 'middle'}">${goal && W > 600 ? '90 · Нове життя' : kg}</text>` : ''}</g>`;
+      ${showLabel ? `<text class="rail__label${on ? ' rail__label--on' : ''}${goal ? ' rail__label--goal' : ''}" x="${X(kg)}" y="${y + 34}" text-anchor="${goal && W > 600 ? 'end' : 'middle'}">${goal ? (W > 600 ? 'Нове життя' : 'Фінал') : kg}</text>` : ''}</g>`;
   }
   const mx = X(cur);
-  $('[data-rail]').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Пройдено ${Math.round(s.pct)}% шляху: від ${b.startKg} до ${fmtKg(cur)} кг, ціль ${b.goalKg} кг">
+  $('[data-rail]').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Пройдено ${Math.round(s.pct)}% шляху: від ${b.startKg} до ${fmtKg(cur)} кг">
     ${sleepers}
     <line x1="${x0}" y1="${y - 6}" x2="${x1}" y2="${y - 6}" stroke="#2A3C74" stroke-width="2.5"/>
     <line x1="${x0}" y1="${y + 6}" x2="${x1}" y2="${y + 6}" stroke="#2A3C74" stroke-width="2.5"/>

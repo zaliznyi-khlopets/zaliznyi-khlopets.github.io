@@ -97,7 +97,7 @@ export async function makeStory(kind, data) {
     ctx.fillStyle = '#2A3C74'; ctx.fillRect(x0, y - 10, x1 - x0, 5); ctx.fillRect(x0, y + 6, x1 - x0, 5);
     ctx.fillStyle = '#FFD23F'; ctx.fillRect(x0, y - 10, X(s.last.kg) - x0, 5); ctx.fillRect(x0, y + 6, X(s.last.kg) - x0, 5);
     for (let kg = 190; kg >= 90; kg -= 10) { ctx.beginPath(); ctx.arc(X(kg), y, kg === 90 ? 16 : 10, 0, 7); ctx.fillStyle = kg >= s.last.kg ? '#FFD23F' : '#0A1228'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = kg >= s.last.kg || kg === 90 ? '#FFD23F' : '#2A3C74'; ctx.stroke(); }
-    label(ctx, '190', x0, y + 70, '#EEF1FA', 'left', 28); label(ctx, '90 · Нове життя', x1, y + 70, '#FFD23F', 'right', 28);
+    label(ctx, '190', x0, y + 70, '#EEF1FA', 'left', 28); label(ctx, 'Нове життя', x1, y + 70, '#FFD23F', 'right', 28);
     ctx.font = font(T(400), 40); ctx.fillStyle = '#AEB7D6'; ctx.textAlign = 'center';
     ctx.fillText(`Пройдено ${Math.round(s.pct)}% шляху`, W / 2, y + 170);
   } else if (kind === 'pass') {
