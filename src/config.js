@@ -6,7 +6,7 @@ export const config = {
   socials: [
     { id: 'instagram', label: 'Instagram', handle: '@kirill26092002', url: 'https://www.instagram.com/kirill26092002/' },
     // TikTok / Telegram — добавить, когда Олег пришлёт ссылки (пустой url = не показывать)
-    { id: 'tiktok', label: 'TikTok', handle: '', url: '' },
+    { id: 'tiktok', label: 'TikTok', handle: '@kyrylo.ch', url: 'https://www.tiktok.com/@kyrylo.ch' },
     { id: 'telegram', label: 'Telegram', handle: '', url: '' },
   ],
   startKg: 190,

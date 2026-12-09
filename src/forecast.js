@@ -43,7 +43,7 @@ export function initForecast({ board }) {
     const diff = startKg - kg;
     $('[data-forecast-hint]').textContent = kg > currentKg
       ? `Більше, ніж зараз (${fmtKg(currentKg)}${NBSP}кг). Сміливо.`
-      : `Мінус ${diff}${NBSP}кг від старту${kg <= config.goalKg ? '. Ціль виконано!' : ''}`;
+      : `Мінус ${diff}${NBSP}кг від старту`;
     highlightMine(kg);
   };
   show(Number(range.value), false);

@@ -184,6 +184,7 @@ export class Runner {
     this.d = 0; this.kg = START_KG; this.shownKg = START_KG; this.time = 0;
     this.coachGap = 9; this.state = 'idle'; this.stationNext = 1; this.paused = false; this.shoutT = 0; this.clackD = 0;
     this.endSent = false; this.endT = 0; this.shake = 0; this.crashO = null; this.coachX = 0; this.speed = 0; this.endReason = '';
+    this.camTunnel = 0;
     this.combo = 0; this.mult = 1;
     this.said = {};
     this.stats = {
@@ -824,15 +825,23 @@ export class Runner {
     // «Спіймав»: камера наїжджає ближче й нижче — тренер у кадрі поруч з Кирилом
     const caught = this.state === 'dead' && !snap ? Math.min(1, this.endT / 0.9) : 0;
     this.camEnd = snap ? 0 : MathUtils.lerp(this.camEnd || 0, caught, Math.min(1, dt * 3));
+    let inTun = 0;
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.kind === 'tunnel' && this.d >= o.dNear - 14 && this.d <= o.dFar + 14) { inTun = 1; break; }
+    }
+    this.camTunnel = snap ? inTun : MathUtils.lerp(this.camTunnel || 0, inTun, Math.min(1, dt * 4.5));
     const portrait = cam.aspect < 0.8;
-    const back = (portrait ? 8.8 : 8.6) + this.camBoost * 2.5 - this.camEnd * 3.4;
-    const up = (portrait ? 5.0 : 4.9) + this.camBoost * 1.6 - this.camEnd * 2.2;
+    const back = (portrait ? 8.8 : 8.6) + this.camBoost * 2.5 - this.camEnd * 3.4 - this.camTunnel * 1.1;
+    const up = (portrait ? 5.0 : 4.9) + this.camBoost * 1.6 - this.camEnd * 2.2 - this.camTunnel * 1.25;
     // у стрибку камера тримається поверхні під ногами — стрибок видно на всю висоту
     const ty = (p.ground ? p.y : Math.min(p.y, this.shadowY(p))) * 0.75;
     this.camY = snap ? ty : MathUtils.lerp(this.camY ?? ty, ty, Math.min(1, dt * 5));
     const tx = p.x * 0.8;
     this.camX = snap ? tx : MathUtils.lerp(this.camX ?? tx, tx, Math.min(1, dt * 7));
-    cam.position.set(this.camX + this.camEnd * 2.2, this.camY + up - p.landK * 0.25, -this.d + back);
+    const rawY = this.camY + up - p.landK * 0.25;
+    const camPosY = this.camTunnel > 0.05 ? Math.min(rawY, MathUtils.lerp(9.0, 4.95, this.camTunnel)) : rawY;
+    cam.position.set(this.camX + this.camEnd * 2.2, camPosY, -this.d + back);
     let lx = p.x * 0.6, ly = this.camY + (portrait ? 0.9 : 1.2) - this.camEnd * 0.4, lz = -this.d - 12 + this.camEnd * 11;
     const k = this.state === 'idle' ? 0 : this.state === 'intro' && !this.reduced ? easeInOut(Math.min(1, this.introT / 1.05)) : 1;
     this.fill.intensity = (1 - k) * 1.8 + this.camEnd * 1.2;
