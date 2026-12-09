@@ -7,8 +7,26 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLOW } from './world.js';
+import { PAINT_LIFT, RIM } from './kit.js';
 
 const ONCE = ['Jump', 'Slide', 'StrafeL', 'StrafeR', 'Fall', 'GetUp', 'Caught', 'Eat'];
+const CLOTH_MATS = new Set(['M_Shirt', 'M_Shorts', 'M_Sock', 'M_Shoe', 'M_Sole']);
+const RIM_U = { value: RIM.color };
+const LIFT_U = PAINT_LIFT;
+
+function applyHeroLighting(mat) {
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uLift = LIFT_U;
+    s.uniforms.uRim = RIM_U;
+    s.fragmentShader = s.fragmentShader
+      .replace('void main() {', 'uniform float uLift;\nuniform vec3 uRim;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+	totalEmissiveRadiance += diffuseColor.rgb * (uLift * 0.36);
+	float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+	totalEmissiveRadiance += uRim * (rimF * rimF * rimF) * 0.55;`);
+  };
+  mat.customProgramCacheKey = () => 'hero-rim';
+}
 
 export async function loadHeroes(url, onProgress) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -24,7 +42,14 @@ class Actor {
     this.object.add(this.model);
     this.meshes = [];
     root.traverse((o) => {
-      if (o.isMesh) { o.frustumCulled = false; if (o.morphTargetDictionary?.heavy !== undefined) this.meshes.push(o); }
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      if (o.morphTargetDictionary?.heavy !== undefined) this.meshes.push(o);
+      if (Array.isArray(o.material)) {
+        o.material.forEach((m) => { if (CLOTH_MATS.has(m.name)) applyHeroLighting(m); });
+      } else if (o.material && CLOTH_MATS.has(o.material.name)) {
+        applyHeroLighting(o.material);
+      }
     });
     this.mixer = new AnimationMixer(root);
     this.actions = Object.fromEntries(clips.map((c) => [c.name, this.mixer.clipAction(c)]));
@@ -73,14 +98,20 @@ function makeCoach(gltf) {
   // кепка и свисток на костях
   let head = null, neck = null;
   root.traverse((o) => { if (o.isBone && o.name === 'Head') head = o; if (o.isBone && o.name === 'neck_01') neck = o; });
-  const red = new MeshStandardMaterial({ color: '#E2412F', roughness: 0.6 });
-  const white = new MeshStandardMaterial({ color: '#EEF1FA', roughness: 0.5 });
+  const red = new MeshStandardMaterial({ color: '#E2412F', roughness: 0.58 });
+  const navy = new MeshStandardMaterial({ color: '#1B2A57', roughness: 0.6 });
+  const accent = new MeshStandardMaterial({ color: '#FFD23F', roughness: 0.5 });
   if (head) {
     const cap = new Group();
-    const dome = new Mesh(new SphereGeometry(0.17, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), red); dome.scale.set(1.05, 0.75, 1.15);
-    const visor = new Mesh(new CylinderGeometry(0.17, 0.17, 0.02, 14, 1, false, -Math.PI / 2, Math.PI), white); visor.position.set(0, 0.0, 0.07); visor.scale.set(1, 1, 1.25);
-    const band = new Mesh(new CylinderGeometry(0.178, 0.178, 0.04, 14, 1, true), white); band.position.y = 0.01;
-    cap.add(dome, visor, band);
+    const dome = new Mesh(new SphereGeometry(0.175, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), red);
+    dome.scale.set(1.04, 0.82, 1.15);
+    const visor = new Mesh(new CylinderGeometry(0.172, 0.178, 0.018, 16, 1, false, -Math.PI / 2, Math.PI), navy);
+    visor.position.set(0, 0.0, 0.09); visor.scale.set(1.0, 1, 1.32); visor.rotation.x = 0.08;
+    const band = new Mesh(new CylinderGeometry(0.178, 0.178, 0.022, 16, 1, true), navy);
+    band.position.y = 0.006; band.scale.set(1.04, 1, 1.15);
+    const btn = new Mesh(new SphereGeometry(0.02, 8, 6), accent);
+    btn.position.set(0, 0.145, 0);
+    cap.add(dome, visor, band, btn);
     coach.cap = cap; coach.headBone = head;
   }
   if (neck) {
@@ -94,7 +125,7 @@ function makeCoach(gltf) {
   coach.updateProps = () => {
     if (coach.cap) {
       coach.headBone.getWorldPosition(v); coach.object.worldToLocal(v);
-      coach.cap.position.set(v.x, v.y + 0.13, v.z - 0.01); coach.cap.rotation.set(-0.12, Math.PI, 0);
+      coach.cap.position.set(v.x, v.y + 0.175, v.z - 0.005); coach.cap.rotation.set(-0.08, Math.PI, 0);
     }
     if (coach.whistle) {
       coach.neckBone.getWorldPosition(v); coach.object.worldToLocal(v);

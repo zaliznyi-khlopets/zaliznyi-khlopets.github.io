@@ -14,3 +14,8 @@ docs/review/**/perf/lh-mobile-2.report.html
 scripts/_*.mjs
 docs/review/**/perf/prod-mobile-*.report.html
 .claude/launch.json
+promo/node_modules/
+promo/raw/
+promo/out/
+promo/public/clips/
+promo/public/audio/

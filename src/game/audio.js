@@ -102,6 +102,8 @@ export const sfx = {
     }
   },
   chime() { [660, 880].forEach((hz, i) => tone('sine', hz, hz, 0.9, 0.11, i * 0.16)); },
+  torch() { tone('square', 1400, 900, 0.035, 0.08); hiss(3800, 2200, 0.03, 0.07, 2.2); },
+  tick() { tone('triangle', 980, 740, 0.045, 0.07); },
   caught() { [523, 440, 349, 262].forEach((f, i) => tone('triangle', f, f * 0.98, 0.26, 0.09, i * 0.14)); },
   finish() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f, 0.4, 0.08, i * 0.1)); },
   /** Стук колёс: пара щелчков на каждый «стык». */

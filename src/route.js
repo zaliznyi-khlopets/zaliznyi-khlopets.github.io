@@ -9,7 +9,7 @@ import { plural, errorNotice } from './board.js';
 import { sound, vibrate } from './sound.js';
 
 const $ = (s, r = document) => r.querySelector(s);
-const NB = ' ';
+const NB = '\u00A0';
 const nf = new Intl.NumberFormat('uk-UA');
 const uah = (n) => nf.format(n).replace(/\s/g, NB);
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1); // «Сніг і гірлянди…» після двокрапки
@@ -35,9 +35,17 @@ export function initRoute() {
   // Тут лише track('train_click' | 'ticket_code' | 'jar_open' | 'ticket_issued' | 'ticket_share').
   // Дані — коли секція близько (або одразу, якщо є квиток, що чекає донату)
   // Станції малюємо теж лише біля екрана: placeTrain міряє точки, і в прихованій секції (content-visibility) це змушує її розкладку на старті
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); if (!route) renderStops(null); load(); } }, { rootMargin: '600px' });
+  let started = false;
+  const startLoad = () => {
+    if (started) return;
+    started = true;
+    io.disconnect();
+    if (!route) renderStops(null);
+    load();
+  };
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) startLoad(); }, { rootMargin: '600px' });
   io.observe($('[data-route]'));
-  if (myTicket.get() || location.hash === '#marshrut') load();
+  if (myTicket.get() || location.hash === '#marshrut' || location.hash === '#banka') startLoad();
   renderMyTicket();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && route) { load(); pollTicket(); } });
   addEventListener('resize', () => placeTrain());
@@ -76,7 +84,7 @@ function renderStops(r) {
   const ol = $('[data-tmap-stops]');
   ol.innerHTML = STATIONS.map((s, i) => {
     const open = r ? isUnlocked(s.id, r) : i === 0;
-    const when = s.uah ? `Відкриється на${NB}${uah(s.uah)}${NB}₴ або ${ddmm(s.at || FALLBACK)}` : 'Відправлення';
+    const when = s.uah ? `Відкриється на${NB}${uah(s.uah)}${NB}₴${s.at ? ` або ${ddmm(s.at)}` : ''}` : 'Відправлення';
     return `<li class="tstop${open ? ' tstop--open' : ''}" data-stop="${s.id}">
       <i class="tstop__dot" aria-hidden="true"></i>
       <div class="tstop__body">
@@ -185,6 +193,14 @@ async function copy(code, quiet) {
   if (!code) return;
   let ok = false;
   try { await navigator.clipboard.writeText(code); ok = true; } catch { /* вбудований браузер без доступу до буфера */ }
+  if (!ok) {
+    const ta = document.createElement('textarea');
+    ta.value = code; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    ($('[data-board]') || document.body).append(ta);
+    ta.select(); ta.setSelectionRange(0, code.length);
+    try { ok = document.execCommand('copy'); } catch { /* старий вебвью */ }
+    ta.remove();
+  }
   $('[data-board-copied]').textContent = ok
     ? (quiet ? `Код ${code} ще й у${NB}буфері: якщо коментар порожній, встав його туди.` : `Скопійовано. Встав ${code} у${NB}коментар до${NB}переказу.`)
     : `Запиши код ${code} і${NB}встав у${NB}коментар до${NB}переказу.`;
