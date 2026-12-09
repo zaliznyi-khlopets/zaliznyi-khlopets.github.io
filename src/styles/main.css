@@ -197,7 +197,12 @@ button { cursor: pointer; }
 .section--forecast { background: radial-gradient(80% 60% at 50% 0, #0e1a44 0, #050914 70%); }
 .forecast { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s7); }
 .forecast .section__head { margin-bottom: 0; }
-@media (min-width: 1024px) { .forecast { grid-template-columns: 5fr 6fr; grid-template-areas: 'head head' 'ticket crowd'; column-gap: var(--s8); align-items: start; } .forecast .section__head { grid-area: head; } .forecast .ticket { grid-area: ticket; } .forecast .crowd { grid-area: crowd; } }
+@media (min-width: 1024px) {
+  .forecast { grid-template-columns: 5fr 6fr; grid-template-areas: 'head head' 'ticket crowd'; column-gap: var(--s8); align-items: start; }
+  .forecast .section__head { grid-area: head; } .forecast .ticket { grid-area: ticket; } .forecast .crowd { grid-area: crowd; }
+  .forecast:has(.crowd[hidden]) { grid-template-columns: minmax(0, 640px); grid-template-areas: 'head' 'ticket'; justify-content: center; }
+  .forecast:has(.crowd[hidden]) .section__head { grid-template-columns: minmax(0, 1fr); }
+}
 
 .ticket {
   --notch: 14px; --notch-y: 62%;

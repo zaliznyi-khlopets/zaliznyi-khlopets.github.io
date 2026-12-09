@@ -9,6 +9,7 @@ import { config } from './config.js';
 const $ = (s, r = document) => r.querySelector(s);
 const NBSP = ' ';
 let stats = null;
+let crowdUnlocked = false;
 let startKg = config.startKg;
 let currentKg = config.startKg;
 
@@ -86,7 +87,7 @@ export function initForecast({ board }) {
       track('forecast_submit');
       sound.chime(); vibrate([10, 40, 10]);
       showDone(true);
-      refreshCrowd();
+      if (crowdUnlocked) refreshCrowd();
     } catch (err) {
       const code = err instanceof DataError ? err.code : 'server';
       if (code === 'already_submitted' && err.forecast) { myForecast.set({ ...err.forecast, at: new Date().toISOString() }); showDone(true); return; }
@@ -110,9 +111,14 @@ export function initForecast({ board }) {
   // Сервер — источник правды: прогноз этого устройства мог быть сделан до очистки кеша страницы
   if (mode === 'live') api.getMyForecast().then((f) => {
     if (f) { myForecast.set(f); showDone(false); }
-    else if (myForecast.get() && $('[data-forecast-closed]').hidden) { myForecast.set(null); $('[data-forecast-done]').hidden = true; form.hidden = false; }
+    else if (myForecast.get() && $('[data-forecast-closed]').hidden) {
+      myForecast.set(null);
+      $('[data-forecast-done]').hidden = true;
+      $('[data-ticket-no]').textContent = 'Лозова → Нове життя';
+      form.hidden = false;
+    }
   }).catch(() => {});
-  refreshCrowd();
+  if (board?.resultPublished) unlockCrowd();
 }
 
 function showDone(focus) {
@@ -136,7 +142,17 @@ export function setClosed({ resultPublished = false } = {}) {
   $('[data-forecast-closed]').hidden = false;
   const done = $('[data-forecast-done]');
   if (myForecast.get() && !resultPublished) { done.hidden = false; $('[data-forecast-closed]').hidden = true; $('[data-mine-note]').innerHTML = 'Каса зачинена, твій квиток у&nbsp;грі. Дивимось фінал на&nbsp;СТБ.'; }
-  if (resultPublished) { done.hidden = true; showFinale(); }
+  if (resultPublished) { done.hidden = true; showFinale(); unlockCrowd(); }
+}
+
+function unlockCrowd() {
+  const crowd = $('[data-crowd]');
+  if (!crowd) return;
+  const firstUnlock = !crowdUnlocked;
+  crowdUnlocked = true;
+  crowd.hidden = false;
+  crowd.setAttribute('data-in', '');
+  if (firstUnlock) refreshCrowd();
 }
 
 // Ночь финала: итог, топ-10 угадавших и место этого телефона
@@ -207,6 +223,7 @@ function drawHisto(histo, meta) {
 }
 
 function highlightMine(kg) {
+  if (!crowdUnlocked) return;
   document.querySelectorAll('.histo__bar').forEach((el) => {
     const b = Number(el.dataset.kg);
     el.classList.toggle('histo__bar--mine', kg >= b && kg < b + 2);

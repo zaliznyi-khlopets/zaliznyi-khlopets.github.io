@@ -53,15 +53,20 @@ const rpc = (fn, args = {}) => fetch(`${URL}/rest/v1/rpc/${fn}`, {
 - `finale.result_published` / `result_kg` — итог виден только после своего `publish_at`. До этого `result_kg` всегда `null`.
 - `day.seed` — число `YYYYMMDD` по Киеву, одна трасса «Рейса дня» на сутки; в полночь по Киеву (`next_seed_at`) меняется.
 
-### `get_forecast_stats()` → «народный прогноз»
+### `get_forecast_stats()` → «народный прогноз» (после раскрытия итога финала)
+До `finale_result_publish_at <= now()` статистика закрыта:
 ```json
-{"total": 124, "median": 112.0, "mean": 113.4, "bin_size": 2, "bins": [[100,3],[102,9],[104,22]]}
+{"result_published": false, "total": 0, "median": null, "mean": null, "bin_size": 2, "bins": []}
+```
+После раскрытия финала:
+```json
+{"result_published": true, "total": 124, "median": 112.0, "mean": 113.4, "bin_size": 2, "bins": [[100,3],[102,9],[104,22]]}
 ```
 `bins` — только непустые корзины `[нижняя_граница_кг, количество]`, шаг 2 кг (`[104,22]` = 104.0–105.9). Пустые клиент достраивает нулями. При `total = 0` `median`/`mean` = `null`.
 
 ### `submit_forecast(p_device_id, p_weight_kg, p_nick?)`
 Один прогноз на устройство, пока `forecast_open`. Вес 60–250 (округляется до 0.1). Ник по желанию: 1–20 символов, фильтр мата.
-- Успех: `{"ok":true,"forecast":{"weight_kg":112.0,"nick":"Аня"|null},"total":125}`
+- Успех: `{"ok":true,"forecast":{"weight_kg":112.0,"nick":"Аня"|null}}`
 - Ошибки: `bad_device`, `bad_weight`, `closed` (прогноз закрыт), `already_submitted` (+ `forecast` с прежним значением — показываем его карточку), `nick_empty`/`nick_too_long`/`nick_chars`/`nick_rejected`, `busy` (временно много запросов — повторить через пару секунд).
 
 ### `get_my_forecast(p_device_id)`
