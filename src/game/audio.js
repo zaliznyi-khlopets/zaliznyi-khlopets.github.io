@@ -106,6 +106,27 @@ export const sfx = {
   torch() { tone('square', 1400, 900, 0.035, 0.08); hiss(3800, 2200, 0.03, 0.07, 2.2); },
   tick() { tone('triangle', 980, 740, 0.045, 0.07); },
   caught() { [523, 440, 349, 262].forEach((f, i) => tone('triangle', f, f * 0.98, 0.26, 0.09, i * 0.14)); },
+  /** Важкий GTA-удар при «СПІЙМАВ!» / «ВРІЗАВСЯ!»: саб-бас, металевий хлюст і низький акорд на другий такт. */
+  busted(kind = 'coach') {
+    if (!on()) return;
+    tone('sine', 118, 34, 0.65, 0.50, 0);
+    hiss(680, 75, 0.38, 0.34, 0.7, 'lowpass', 0);
+    hiss(3500, 900, 0.08, 0.12, 2.0, 'bandpass', 0);
+    tone('sine', 84, 30, 0.60, 0.40, 0.42);
+    const t0 = ctx.currentTime + 0.42;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; f.connect(master);
+    const notes = kind === 'coach' ? [73.42, 110.0, 146.83] : [65.41, 98.0, 130.81];
+    for (const hz of notes) {
+      for (const type of ['sawtooth', 'triangle']) {
+        const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(hz, t0);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.055, t0 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.38);
+        o.connect(g).connect(f); o.start(t0); o.stop(t0 + 1.42);
+      }
+    }
+  },
   finish() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f, 0.4, 0.08, i * 0.1)); },
   /** Стук колёс: пара щелчков на каждый «стык». */
   clack() { hiss(3200, 1800, 0.035, 0.05, 2.5); hiss(3000, 1700, 0.035, 0.045, 2.5, 'bandpass', 0.09); },

@@ -141,6 +141,8 @@ const SAY = {
 };
 const CAUGHT = ['«Попався, любителю хот-догів!»', '«Кириле, присідання о шостій!»', '«Від мене не втечеш — я теж бігав!»', '«Ще кілометр — і я б здався. Жартую.»'];
 const CRASH = ['Вагон не поступився. Вагони взагалі вперті.', 'Бах! Тренер навіть не біг — просто підійшов.', 'Не вписався в колію. Буває і з залізними.'];
+const GTA_CAUGHT = ['Штраф: 50 присідань прямо на коліях', 'Нічний перекус конфісковано тренером', 'Пульс 170. Тренування починається зараз', 'Від свистка ще ніхто не тікав'];
+const GTA_CRASH = ['Вагон виявився важчим за 190 кг', 'Потяг розклад не змінює', 'Колія зайнята. Дивись на семафор'];
 const voice = { list: null, el: null };
 fetch('/audio/kirill/manifest.json').then((r) => (r.ok ? r.json() : null)).then((l) => { voice.list = Array.isArray(l) ? l : null; }).catch(() => {});
 
@@ -268,6 +270,30 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if (v) { show('pause'); sfx.rumble(0); }
     else if (openScreen === 'pause') { show(null); }
   });
+  runner.on('busted', ({ reason }) => {
+    $('hud').hidden = true;
+    hideHint();
+    $('event').hidden = true; $('station').hidden = true;
+    for (const b of bubbles) b.el.hidden = true;
+    body.dataset.gta = reason;
+    $('gtaWord').textContent = reason === 'coach' ? 'СПІЙМАВ!' : 'ВРІЗАВСЯ!';
+    $('gtaSub').textContent = reason === 'coach'
+      ? GTA_CAUGHT[Math.floor(Math.random() * GTA_CAUGHT.length)]
+      : GTA_CRASH[Math.floor(Math.random() * GTA_CRASH.length)];
+    const g = $('gta');
+    g.hidden = false;
+    g.offsetWidth;
+    g.dataset.on = '';
+    if (!reduced) {
+      $('gtaFlash').animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 380, easing: 'cubic-bezier(.16,1,.3,1)' });
+      $('gtaBand').animate([
+        { transform: 'scale(1.65)', opacity: 0 },
+        { transform: 'scale(0.96)', opacity: 1, offset: 0.72 },
+        { transform: 'scale(1)', opacity: 1 },
+      ], { duration: 420, delay: 380, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' });
+    }
+  });
+  $('gta').addEventListener('pointerdown', () => runner.skipEnd());
   runner.on('end', (result) => onEnd(result));
 
   const pv = runner.tmpV.clone();
@@ -392,6 +418,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   $('restart').addEventListener('click', () => { runner.pause(false); again(); });
   addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return; // Escape закриває блок банки, а не паузу; Enter не перезапускає
+    if (!$('gta').hidden && ['Escape', 'Space', 'Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); runner.skipEnd(); return; }
     if (e.code === 'Escape' && openScreen === 'pause') { e.preventDefault(); runner.pause(false); }
     // миттєвий рестарт з екрана результату: Enter, R або пробіл (не в полі ніку і не на іншій кнопці)
     if (openScreen === 'end' && ['Enter', 'KeyR', 'Space', 'NumpadEnter'].includes(e.code) && !e.target.closest?.('input, a, button:not(#again)')) { e.preventDefault(); again(); }
@@ -428,6 +455,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   $('modeFree').addEventListener('click', () => setMode('free'));
 
   async function go(first, quick = false) {
+    $('gta').hidden = true; $('gta').removeAttribute('data-on'); delete body.dataset.gta;
     await Promise.race([sfx.firstTouch(), new Promise((r) => setTimeout(r, 700))]); paintSound();
     if (mode === 'day' && localSeed() !== runSeed && navigator.onLine) { // ніч минула — нова траса
       const s = await Promise.race([daySeed(), new Promise((r) => setTimeout(() => r({ seed: runSeed }), 2000))]);
@@ -461,6 +489,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   $('again').addEventListener('click', again);
 
   function resetHud() {
+    $('gta').hidden = true; $('gta').removeAttribute('data-on'); delete body.dataset.gta;
     Object.values(powers).forEach((p) => p.remove()); for (const k in powers) delete powers[k];
     $('speedlines').removeAttribute('data-on'); $('vignette').style.opacity = 0; $('torch').style.opacity = 0; $('torch').style.visibility = 'hidden'; coachKey = '';
     for (const b of bubbles) b.el.hidden = true;
@@ -471,6 +500,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
 
   // --- кінець забігу
   async function onEnd(result) {
+    $('gta').hidden = true; $('gta').removeAttribute('data-on');
     lastResult = result;
     track('run_end', { dist: Math.round(result.distance), st: result.station, why: result.reason, kg: Math.round(result.kg) });
     if (result.reason === 'finish' && hooks.finale) {
