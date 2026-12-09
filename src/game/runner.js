@@ -30,10 +30,10 @@ export const ITEMS = {
   water: { model: 'item_water', kg: -0.25, good: true, label: 'Вода' },
   broccoli: { model: 'item_broccoli', kg: -0.35, good: true, label: 'Броколі' },
   dumbbell: { model: 'item_dumbbell', kg: -0.8, good: true, label: 'Гантель' },
-  soda: { model: 'item_soda', kg: 0.8, good: false, label: 'Газування', coach: 3 },
-  hotdog: { model: 'item_hotdog', kg: 1.2, good: false, label: 'Хот-дог', coach: 4 },
-  burger: { model: 'item_burger', kg: 1.6, good: false, label: 'Бургер', coach: 4.5 },
-  shawarma: { model: 'item_shawarma', kg: 2.0, good: false, label: 'Шаурма', coach: 5 },
+  soda: { model: 'item_soda', kg: 0.8, good: false, label: 'Газування', coach: 3.8 },
+  hotdog: { model: 'item_hotdog', kg: 1.2, good: false, label: 'Хот-дог', coach: 5.0 },
+  burger: { model: 'item_burger', kg: 1.6, good: false, label: 'Бургер', coach: 6.0 },
+  shawarma: { model: 'item_shawarma', kg: 2.0, good: false, label: 'Шаурма', coach: 7.0 },
   sneakers: { model: 'item_sneakers', power: 'shield', label: 'Кросівки' },
   tarpan: { power: 'boost', label: '«Тарпан»' },
   whistle: { model: 'item_whistle', power: 'whistle', label: 'Свисток машиніста', prop: true },
@@ -184,12 +184,12 @@ export class Runner {
     this.d = 0; this.kg = START_KG; this.shownKg = START_KG; this.time = 0;
     this.coachGap = 9; this.state = 'idle'; this.stationNext = 1; this.paused = false; this.shoutT = 0; this.clackD = 0;
     this.endSent = false; this.endT = 0; this.shake = 0; this.crashO = null; this.coachX = 0; this.speed = 0; this.endReason = '';
-    this.camTunnel = 0;
+    this.camTunnel = 0; this.nearMissCd = 0; this.express = false; this.expressLap = 0; this.expressEnd = FINISH_AT;
     this.combo = 0; this.mult = 1;
     this.said = {};
     this.stats = {
       good: 0, bad: 0, burgers: 0, junk: 0, bumps: 0, stumbles: 0, powers: 0, tarpans: 0, whistles: 0, magnets: 0, hearts: 0,
-      slides: 0, hops: 0, roofM: 0, maxCombo: 0, water: 0, broccoli: 0, dumbbell: 0, soda: 0, hotdog: 0, burger: 0, shawarma: 0,
+      slides: 0, hops: 0, nearMisses: 0, roofM: 0, maxCombo: 0, water: 0, broccoli: 0, dumbbell: 0, soda: 0, hotdog: 0, burger: 0, shawarma: 0,
       switches: 0, cleanTo: 0,   // cleanTo — найдальша станція, до якої добіг без жодного спотикання
     };
     this.world.goTo(0, true);
@@ -219,7 +219,9 @@ export class Runner {
   get result() {
     return {
       seed: this.seed, kg: Math.max(0, Math.round((START_KG - this.kg) * 10) / 10), weight: Math.round(this.kg * 10) / 10,
-      distance: Math.round(this.d), durationMs: Math.round(this.time * 1000), station: this.stationReached(), stats: { ...this.stats, roofM: Math.round(this.stats.roofM) },
+      distance: Math.round(this.d), durationMs: Math.round(this.time * 1000), station: this.stationReached(),
+      express: this.express, reachedFinish: this.express || this.state === 'finish',
+      stats: { ...this.stats, roofM: Math.round(this.stats.roofM) },
     };
   }
   stationReached() { let i = 0; STATIONS.forEach((s, k) => { if (this.d >= s.at) i = k; }); return i; }
@@ -283,7 +285,7 @@ export class Runner {
   bump(dir, wall = false) {
     const p = this.p;
     if (p.invulnT > 0) return;
-    this.coachGap -= wall ? 2 : 5; this.stats.bumps++;
+    this.coachGap -= wall ? 2.5 : 6.0; this.stats.bumps++;
     p.invulnT = 0.45; this.shake = 0.3; p.vx -= dir * 9;
     this.breakCombo();
     this.kirill.play(dir < 0 ? 'StrafeR' : 'StrafeL', { fade: 0.05, timeScale: 1.4 });
@@ -298,8 +300,8 @@ export class Runner {
     const p = this.p;
     if (p.invulnT > 0) return;
     if (p.shieldT > 0) { this.saveByShield(o); return; }
-    o.hit = true; p.invulnT = 0.9; p.stumbleT = 0.55; p.speedK = 0.45; this.shake = 0.45;
-    this.coachGap -= 4; this.stats.stumbles++;
+    o.hit = true; p.invulnT = 0.9; p.stumbleT = 0.55; p.speedK = 0.42; this.shake = 0.45;
+    this.coachGap -= 5.5; this.stats.stumbles++;
     this.breakCombo();
     this.kirill.play('StrafeL', { fade: 0.05, timeScale: 0.9 });
     sfx.bump(); vibrate([50, 30, 50]);
@@ -527,14 +529,16 @@ export class Runner {
       if (p.boostT <= 0) this.endBoost();
     }
 
+    if (this.nearMissCd > 0) this.nearMissCd -= dt;
     this.switches(prevD, d);
     this.collide();
+    this.checkNearMiss();
     this.collect(dt);
     if (this.state !== 'run') return;
 
     this.addKg(-v * dt * 0.006 * (boost ? 1.6 : 1), false); // бег спалює ≈ 20 кг за весь маршрут
     // тренер: відстає, поки біжиш чисто; наздоганяє, коли Кирило гальмує
-    this.coachGap = Math.min(28, this.coachGap + dt * (boost ? 6 : 1.1) - (vNom - Math.min(v, vNom)) * dt);
+    this.coachGap = Math.min(28, this.coachGap + dt * (boost ? 5.5 : 0.72) - (vNom - Math.min(v, vNom)) * dt);
     this.ev.coach.gap = this.coachGap; this.emit('coach', this.ev.coach);
     if (this.coachGap < 7) {
       this.say('coach');
@@ -557,10 +561,21 @@ export class Runner {
     this.clackD += v * dt; if (this.clackD > 25) { this.clackD = 0; sfx.clack(); }
     sfx.rumble(Math.min(1, v / 26));
 
+    if (d >= FINISH_AT && !this.express) {
+      this.express = true;
+      sfx.finish(); vibrate([30, 60, 30, 60, 90]);
+      this.burst(p.x, p.y + 1.4, -d - 2, 0xffd23f, 28, 5.2, 5.5);
+      this.coachGap = Math.min(28, this.coachGap + 10);
+      this.emit('event', { id: 'green', title: 'НОВЕ ЖИТТЯ!', text: 'Фініш пройдено! Експрес-режим на рекорд' });
+      this.emit('station', { idx: STATIONS.length - 1, name: 'ЕКСПРЕС' });
+      this.emit('arrive', this.result);
+      this.appendExpressChunk();
+    }
+    if (this.express && d > this.expressEnd - 350) this.appendExpressChunk();
+
     this.spawn();
     this.recycle();
     this.placeHeroes(dt);
-    if (d >= FINISH_AT) this.finish();
   }
 
   /** Стрілка: колесо (на землі) веде в іншу колію. Перестрибнув — лишився. */
@@ -577,6 +592,58 @@ export class Runner {
       sfx.clank(); vibrate(14);
       this.emit('popup', { text: 'Стрілка!', kind: 'power' });
     }
+  }
+
+  addCombo(step) {
+    this.combo += step;
+    if (this.combo > this.stats.maxCombo) this.stats.maxCombo = this.combo;
+    let m = 1; for (const [n, k] of COMBO) if (this.combo >= n) m = k;
+    if (m !== this.mult) { this.mult = m; this.emit('combo', { n: this.combo, mult: m, up: true }); sfx.comboUp(m); if (m >= 2) this.say('combo'); }
+    else if (this.combo >= 8) this.emit('combo', { n: this.combo, mult: m });
+  }
+
+  checkNearMiss() {
+    const p = this.p, d = this.d;
+    if (p.boostT > 0 || this.nearMissCd > 0 || this.state !== 'run') return;
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (!o.solid || o.hit || o.flee || o.nearMissed || o.kind === 'ramp' || o.kind === 'beam') continue;
+      const laneDodge = d >= o.dNear - 0.5 && d <= o.dNear + 4.0 && o.lane === p.laneFrom && p.lane !== o.lane && Math.abs(p.x - LANES[o.lane]) < 2.25;
+      const top = this.topAt(o, d);
+      const jumpSkim = o.kind !== 'train' && d >= o.dNear - 0.2 && d <= o.dFar + 0.6 && Math.abs(p.x - LANES[o.lane]) < 1.0 && !p.ground && p.y >= top - 0.45 && p.y <= top + 0.65;
+      if (!laneDodge && !jumpSkim) continue;
+      o.nearMissed = true;
+      this.nearMissCd = 0.7;
+      this.stats.nearMisses++;
+      this.addCombo(2);
+      this.addKg(-0.5, true);
+      this.burst(p.x, p.y + 1.0, -d, 0xffd23f, 16, 4.0, 4.6);
+      sfx.whoosh(); vibrate(18);
+      this.emit('popup', { text: '−0,5 кг', kind: 'power', label: 'Ледь не зачепив!' });
+      return;
+    }
+  }
+
+  appendExpressChunk() {
+    this.expressLap++;
+    const next = buildTrack(this.seed + this.expressLap * 997, { lens: this.lens, rakes: this.rakes });
+    const cutStart = 1600, cutEnd = FINISH_AT - 100, shift = this.expressEnd - cutStart;
+    const obs = [];
+    for (const o of next.obstacles) {
+      if (o.d < cutStart || o.d >= cutEnd) continue;
+      const c = { ...o, d: o.d + shift };
+      c.appear = c.s ? c.d - (AHEAD - 10) / (1 - c.s) : c.d - AHEAD;
+      obs.push(c);
+    }
+    obs.sort((a, b) => a.appear - b.appear);
+    this.spawnOrder.push(...obs);
+    for (const it of next.items) {
+      if (it.d >= cutStart && it.d < cutEnd) this.track.items.push({ ...it, d: it.d + shift });
+    }
+    for (const ev of next.events) {
+      if (ev.d >= cutStart && ev.d < cutEnd && ev.id !== 'dnipro') this.track.events.push({ ...ev, d: ev.d + shift });
+    }
+    this.expressEnd += (cutEnd - cutStart);
   }
 
   collide() {
@@ -655,11 +722,8 @@ export class Runner {
     this.stats[it.kind]++;
     if (def.good) {
       this.burst(px, py, pz, 0x35e08b, 14, 3.4, 4.2);
-      this.combo++; this.stats.good++;
-      if (this.combo > this.stats.maxCombo) this.stats.maxCombo = this.combo;
-      let m = 1; for (const [n, k] of COMBO) if (this.combo >= n) m = k;
-      if (m !== this.mult) { this.mult = m; this.emit('combo', { n: this.combo, mult: m, up: true }); sfx.comboUp(m); if (m >= 2) this.say('combo'); }
-      else if (this.combo >= 8) this.emit('combo', { n: this.combo, mult: m });
+      this.stats.good++;
+      this.addCombo(1);
       const kg = def.kg * this.mult;
       this.addKg(kg, true);
       sfx.good(this.mult); vibrate(10);

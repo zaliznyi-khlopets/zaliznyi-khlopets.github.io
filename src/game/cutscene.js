@@ -124,9 +124,17 @@ export function installCutscene({ runner, hooks }) {
   const torch = makeTorch(mats);
   torch.visible = false;
   set.add(torch);
+  const passTrain = new Group();
+  const ptHead = runner.park.mesh('tarpan_head');
+  const ptCar = runner.park.mesh('tarpan_car');
+  ptCar.position.z = 16;
+  passTrain.add(ptHead, ptCar);
+  passTrain.rotation.y = Math.PI;
+  passTrain.visible = false;
+  set.add(passTrain);
   runner.scene.add(set);
 
-  const S = { runner, set, kiosk, hotdog, torch };
+  const S = { runner, set, kiosk, hotdog, torch, passTrain };
   hooks.beforeRun = async (ctx) => {
     if (!ctx.firstRun) return;
     const q = new URLSearchParams(location.search);
@@ -144,7 +152,7 @@ const v1 = new Vector3(), v2 = new Vector3();
 function bone(actor, name) { let b = null; actor.model.traverse((o) => { if (o.isBone && o.name === name) b = o; }); return b; }
 
 async function play(S) {
-  const { runner, set, kiosk, hotdog, torch } = S;
+  const { runner, set, kiosk, hotdog, torch, passTrain } = S;
   const k = runner.kirill, c = runner.coach, cam = runner.camera;
   const red = reduced();
   const el = overlay();
@@ -160,19 +168,24 @@ async function play(S) {
   // Координати на пероні Лозової між опорами навісу (z = 0 і z = -10): нуль перекриттів на 390 і 1440
   const K_START = new Vector3(-8.0, DECK, -1.9);
   const K_KIOSK = new Vector3(-9.1, DECK, -4.75);
+  const K_EDGE = new Vector3(-5.35, DECK, -2.4);
+  const C_ENTER = new Vector3(-7.0, DECK, -0.4);
   const C_SPOT = new Vector3(-7.75, DECK, -3.45);
-  const kPos = K_START.clone(), cPos = new Vector3(-7.45, DECK, 2.0);
+  const C_EDGE = new Vector3(-4.8, DECK, 4.2);
+  const kPos = K_START.clone(), cPos = C_ENTER.clone();
   let kYaw = face(K_KIOSK.x - K_START.x, K_KIOSK.z - K_START.z);
   let cYaw = face(0, -1);
-  let dogMode = 'counter'; // 'counter' | 'fly' | 'dropped'
+  let dogMode = 'counter'; // 'counter' | 'hand' | 'fly' | 'dropped'
   let dogFlyT = 0;
   const dogPos = new Vector3(-9.92, DECK + 1.15, -5.0);
-  let torchOn = false;
+  const dogStart = dogPos.clone();
+  let torchOn = false, torchSweep = false;
 
-  k.object.position.copy(kPos); k.object.rotation.set(0, kYaw, 0); k.play('Sneak', { fade: 0 });
+  k.object.position.copy(kPos); k.object.rotation.set(0, kYaw, 0); k.play('Sneak', { fade: 0, timeScale: 0.9 });
   c.object.visible = false; c.shadow.visible = false; c.play('Idle', { fade: 0 });
-  hotdog.visible = true; hotdog.position.copy(dogPos); hotdog.rotation.set(0, 0.3, 0);
+  hotdog.visible = true; hotdog.scale.setScalar(0.34); hotdog.position.copy(dogPos); hotdog.rotation.set(0, 0.3, 0);
   torch.visible = false;
+  passTrain.visible = false;
 
   // --- Бульбашки
   const bubbles = [];
@@ -212,48 +225,54 @@ async function play(S) {
     $('.cut__flash').animate([{ opacity: o }, { opacity: 0 }], { duration: 360, easing: 'cubic-bezier(.16,1,.3,1)' });
   }
 
-  // --- 5-кадрова розкадровка (9,5 с, чисті плани без перекриттів на 390×844 і 1440×900)
+  // --- 5-кадрова розкадровка (12,5 с: дихаючі плани, хот-дог у руці, вбігання тренера і справжній стрибок)
   const portrait = () => cam.aspect < 0.8;
   const shots = [];
   const shot = (dur, from, to, enter, tick) => shots.push({ dur, from, to, enter, tick });
   const pose = (p, l) => ({ p: new Vector3(...p), l: new Vector3(...l) });
   const ev = (lt, at, fn) => lt >= at && !fn.done && (fn.done = true, fn());
 
-  // Кадр 1 (0.0–1.8 с): Загальний план у прольоті між опорами, Кирило скрадається до «БУФЕТ 24/7»
+  // Кадр 1 (0.0–2.4 с): Повільний під'їзд між опорами, Кирило скрадається до «БУФЕТ 24/7»
   const titleOut = () => $('.cut__title')?.setAttribute('data-out', '');
-  shot(1.8, pose([-6.7, DECK + 1.55, -1.2], [-9.8, DECK + 1.35, -5.0]), pose([-7.25, DECK + 1.52, -2.5], [-9.8, DECK + 1.35, -5.0]), () => {
+  shot(2.4, pose([-6.65, DECK + 1.58, -1.1], [-9.8, DECK + 1.35, -5.0]), pose([-7.35, DECK + 1.50, -2.55], [-9.8, DECK + 1.35, -5.0]), () => {
     runner.world.goTo(0, true);
     fill.intensity = 1.45; fill.color.set(0xffb861);
     fill.position.set(-9.2, DECK + 2.2, -5.0); fill.target.position.set(-8.6, DECK + 1.1, -3.5);
   }, (lt) => {
-    const f = easeIO(clamp01(lt / 1.75));
+    const f = easeIO(clamp01(lt / 2.3));
     kPos.lerpVectors(K_START, K_KIOSK, f);
     kYaw = face(K_KIOSK.x - K_START.x, K_KIOSK.z - K_START.z);
-    ev(lt, 1.55, titleOut);
+    ev(lt, 2.05, titleOut);
   });
 
-  // Кадр 2 (1.8–4.0 с): Крупний 3/4 план обличчя й футболки Кирила під теплим світлом кіоску + хот-дог на прилавку
-  const lTempt = () => say('kirill', 'Лише один шматочок…', 2.0);
-  shot(2.2, pose([-7.45, DECK + 1.52, -3.1], [-9.35, DECK + 1.35, -4.85]), pose([-7.55, DECK + 1.5, -3.3], [-9.35, DECK + 1.38, -4.85]), () => {
+  // Кадр 2 (2.4–5.4 с): Теплий 3/4 план — Кирило хапає хот-дог у руку, а потім по стіні ковзає промінь ліхтаря
+  const grabDog = () => { dogMode = 'hand'; hotdog.scale.setScalar(0.30); };
+  const lTempt = () => say('kirill', 'Лише один шматочок…', 2.2);
+  const warnTorch = () => { torchOn = true; torchSweep = true; sfx.torch(); };
+  shot(3.0, pose([-7.45, DECK + 1.52, -3.05], [-9.35, DECK + 1.38, -4.85]), pose([-7.65, DECK + 1.48, -3.35], [-9.35, DECK + 1.38, -4.85]), () => {
     kPos.copy(K_KIOSK);
     kYaw = face(0.7, 0.75);
     dogMode = 'counter';
+    hotdog.scale.setScalar(0.34);
     hotdog.position.copy(dogPos); hotdog.rotation.set(0, 0.35, 0);
-    k.play('Eat', { fade: 0.2 });
+    k.play('Eat', { fade: 0.2, timeScale: 0.78 });
   }, (lt) => {
-    ev(lt, 0.25, lTempt);
+    ev(lt, 0.45, grabDog);
+    ev(lt, 0.65, lTempt);
+    ev(lt, 2.15, warnTorch);
   });
 
-  // Кадр 3 (4.0–6.2 с): Боковий план — видно І тренера з ліхтариком, І Кирила з хот-догом + штамп «СПАЛИВСЯ!»
+  // Кадр 3 (5.4–8.4 с): Тренер вбігає в кадр з ліхтариком, освітлює Кирила, хот-дог вилітає + штамп «СПАЛИВСЯ!»
   const bust = () => {
-    sfx.torch(); sfx.whistle(); vibrate([40, 30, 40]);
-    torchOn = true; flash(0.85);
+    sfx.whistle(); vibrate([40, 30, 40]);
+    torchOn = true; torchSweep = false; flash(0.85);
     cPos.copy(C_SPOT); cYaw = face(K_KIOSK.x - C_SPOT.x, K_KIOSK.z - C_SPOT.z);
-    c.object.visible = true; c.shadow.visible = true; c.play('Idle', { fade: 0 });
+    c.play('Idle', { fade: 0.08 });
     kYaw = face(C_SPOT.x - K_KIOSK.x, C_SPOT.z - K_KIOSK.z);
     k.play('Caught', { fade: 0.1 });
+    dogStart.copy(hotdog.position);
     dogMode = 'fly'; dogFlyT = 0;
-    say('coach', 'КИРИЛЕ!!! 02:47!!', 1.9);
+    say('coach', 'КИРИЛЕ!!! 02:47!!', 2.2);
   };
   const freezeOn = () => {
     frozen = true; flash(0.95); sfx.caught();
@@ -265,54 +284,93 @@ async function play(S) {
     ], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
   };
   const freezeOff = () => { frozen = false; $('.cut__panel').hidden = true; };
-  shot(2.2, pose([-6.8, DECK + 1.72, -7.25], [-8.45, DECK + 1.25, -4.15]), pose([-6.95, DECK + 1.68, -6.95], [-8.45, DECK + 1.28, -4.15]), null, (lt) => {
-    ev(lt, 0.1, bust);
-    ev(lt, 0.65, freezeOn);
-    ev(lt, 1.85, freezeOff);
+  shot(3.0, pose([-6.75, DECK + 1.72, -7.35], [-8.45, DECK + 1.25, -4.15]), pose([-7.05, DECK + 1.66, -6.85], [-8.45, DECK + 1.25, -4.15]), () => {
+    cPos.copy(C_ENTER);
+    cYaw = face(C_SPOT.x - C_ENTER.x, C_SPOT.z - C_ENTER.z);
+    c.object.visible = true; c.shadow.visible = true;
+    c.play('Run', { fade: 0, timeScale: 1.15 });
+    torchOn = true; torchSweep = true;
+  }, (lt) => {
+    if (lt < 0.75) {
+      cPos.lerpVectors(C_ENTER, C_SPOT, easeIO(lt / 0.75));
+      cYaw = face(C_SPOT.x - C_ENTER.x, C_SPOT.z - C_ENTER.z);
+    }
+    ev(lt, 0.65, bust);
+    ev(lt, 1.15, freezeOn);
+    ev(lt, 2.60, freezeOff);
   });
 
-  // Кадр 4 (6.2–8.0 с): Кирило зривається до колій («МЕНІ НА ПОТЯГ!»), стрибок на колію, гудок «Тарпана»
+  // Кадр 4 (8.4–10.7 с): Кирило зривається з розбігу (Jump), повз пролітає «Тарпан», тренер стрибає навздогін
   const bolt = () => {
-    say('kirill', 'МЕНІ НА ПОТЯГ!', 1.5);
+    say('kirill', 'МЕНІ НА ПОТЯГ!', 1.7);
     sfx.horn();
     k.play('Sprint', { fade: 0.12 });
     c.play('Run', { fade: 0.15 });
+    passTrain.visible = true;
+    passTrain.position.set(0, 0, 36);
   };
+  const kLeap = () => { k.play('Jump', { fade: 0.08, timeScale: 1.15 }); sfx.jump(); };
   const landBurst = () => {
-    runner.burst(0, 0.15, 0, 0xc8b89a, 12, 3.0, 3.2);
-    sfx.land(0.7);
+    kPos.set(0, 0, 0); kYaw = 0; k.play('Sprint', { fade: 0.1 });
+    runner.burst(0, 0.15, 0, 0xc8b89a, 14, 3.2, 3.4);
+    sfx.land(0.85);
   };
-  shot(1.8, pose([-3.1, DECK + 2.0, -0.5], [-6.6, DECK + 1.0, -3.6]), pose([1.4, 2.5, 6.2], [-0.2, 1.0, -0.2]), bolt, (lt) => {
-    const f = clamp01(lt / 1.45);
-    const jumpArc = f > 0.38 ? Math.sin(clamp01((f - 0.38) / 0.62) * Math.PI) * 1.15 : 0;
-    kPos.set(MathUtils.lerp(K_KIOSK.x, 0, easeIO(f)), MathUtils.lerp(DECK, 0, clamp01((f - 0.35) / 0.65)) + jumpArc, MathUtils.lerp(K_KIOSK.z, 0, easeIO(f)));
-    kYaw = face(-kPos.x + (f > 0.85 ? 0 : 0.1), -kPos.z - (f > 0.85 ? 2 : 0.2));
-    const cf = clamp01((lt - 0.35) / 1.4);
-    cPos.set(MathUtils.lerp(C_SPOT.x, 0, easeIO(cf)), MathUtils.lerp(DECK, 0, clamp01((cf - 0.45) / 0.55)), MathUtils.lerp(C_SPOT.z, 11.5, easeIO(cf)));
-    cYaw = face(kPos.x - cPos.x, kPos.z - cPos.z);
-    ev(lt, 1.45, landBurst);
+  const cLeap = () => { c.play('Jump', { fade: 0.08, timeScale: 1.15 }); };
+  const cLand = () => { c.play('Run', { fade: 0.1 }); };
+  shot(2.3, pose([-3.2, DECK + 2.05, -0.4], [-6.4, DECK + 1.0, -3.5]), pose([1.4, 2.55, 6.2], [-0.2, 1.0, -0.2]), bolt, (lt) => {
+    const pt = clamp01(lt / 1.05);
+    passTrain.position.z = MathUtils.lerp(36, -55, pt);
+    if (pt >= 1) passTrain.visible = false;
+
+    if (lt < 0.75) {
+      const f1 = easeIO(lt / 0.75);
+      kPos.set(MathUtils.lerp(K_KIOSK.x, K_EDGE.x, f1), DECK, MathUtils.lerp(K_KIOSK.z, K_EDGE.z, f1));
+      kYaw = face(K_EDGE.x - K_KIOSK.x, K_EDGE.z - K_KIOSK.z);
+    } else if (lt < 1.55) {
+      ev(lt, 0.75, kLeap);
+      const jf = (lt - 0.75) / 0.8, ej = easeIO(jf);
+      kPos.set(MathUtils.lerp(K_EDGE.x, 0, ej), MathUtils.lerp(DECK, 0, jf) + Math.sin(jf * Math.PI) * 1.25, MathUtils.lerp(K_EDGE.z, 0, ej));
+      kYaw = face(-kPos.x, -kPos.z - 2.0);
+    } else {
+      ev(lt, 1.55, landBurst);
+    }
+
+    if (lt >= 0.3 && lt < 1.45) {
+      const cf = easeIO((lt - 0.3) / 1.15);
+      cPos.set(MathUtils.lerp(C_SPOT.x, C_EDGE.x, cf), DECK, MathUtils.lerp(C_SPOT.z, C_EDGE.z, cf));
+      cYaw = face(C_EDGE.x - C_SPOT.x, C_EDGE.z - C_SPOT.z);
+    } else if (lt >= 1.45 && lt < 2.1) {
+      ev(lt, 1.45, cLeap);
+      const cf2 = (lt - 1.45) / 0.65, ec2 = easeIO(cf2);
+      cPos.set(MathUtils.lerp(C_EDGE.x, 0, ec2), MathUtils.lerp(DECK, 0, cf2) + Math.sin(cf2 * Math.PI) * 1.05, MathUtils.lerp(C_EDGE.z, 12.5, ec2));
+      cYaw = face(-cPos.x, -cPos.z);
+    } else if (lt >= 2.1) {
+      ev(lt, 2.1, cLand);
+      cPos.set(0, 0, 12.5); cYaw = 0;
+    }
   });
 
-  // Кадр 5 (8.0–9.5 с): Камера плавно стає за спину Кирила, смуги з'їжджають, 3 · 2 · 1 → втеча
+  // Кадр 5 (10.7–12.5 с): Камера плавно стає за спину Кирила, смуги з'їжджають, 3 · 2 · 1 → втеча
   const counts = [0, 1, 2].map((i) => () => {
     const n = $('.cut__count'); n.hidden = false; n.textContent = String(3 - i); sfx.tick();
-    if (!red) n.animate([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.35 }, { opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' });
+    if (!red) n.animate([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.35 }, { opacity: 0 }], { duration: 500, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' });
   });
-  shot(1.5, null, null, () => {
+  shot(1.8, null, null, () => {
     el.setAttribute('data-bars-out', '');
+    passTrain.visible = false;
     kPos.set(0, 0, 0); kYaw = 0; k.play('Idle', { fade: 0.15 });
     cPos.set(0, 0, 14); cYaw = 0; c.play('Run', { fade: 0.1 });
   }, (lt) => {
-    const f = easeIO(clamp01(lt / 1.45));
+    const f = easeIO(clamp01(lt / 1.7));
     const port = portrait();
     const back = port ? 8.8 : 8.6, up = port ? 5.0 : 4.9;
-    cam.position.set(MathUtils.lerp(1.6, 0, f), MathUtils.lerp(2.5, up, f), MathUtils.lerp(6.2, back, f));
+    cam.position.set(MathUtils.lerp(1.4, 0, f), MathUtils.lerp(2.55, up, f), MathUtils.lerp(6.2, back, f));
     lookAt.set(0, MathUtils.lerp(1.0, port ? 0.9 : 1.2, f), MathUtils.lerp(-0.2, -12, f));
     cam.lookAt(lookAt);
     cam.fov = MathUtils.lerp(port ? 60 : 48, port ? 66 : 58, f);
     cam.updateProjectionMatrix();
     cPos.z = MathUtils.lerp(14, 16, f);
-    counts.forEach((fn, i) => ev(lt, 0.05 + i * 0.46, fn));
+    counts.forEach((fn, i) => ev(lt, 0.1 + i * 0.55, fn));
   });
 
   // --- Програвання
@@ -354,21 +412,33 @@ async function play(S) {
       k.shadow.position.set(kPos.x, kPos.y > 0.3 ? DECK + 0.02 : 0.02, kPos.z);
       c.shadow.position.set(cPos.x, cPos.y > 0.3 ? DECK + 0.02 : 0.02, cPos.z);
 
-      // Хот-дог: на прилавку → злітає при переляку
-      if (dogMode === 'fly') {
+      // Хот-дог: на прилавку → у руці Кирила → злітає при переляку
+      if (dogMode === 'hand' && kHand) {
+        kHand.getWorldPosition(v1);
+        hotdog.position.set(v1.x + 0.04, v1.y + 0.05, v1.z + 0.04);
+        hotdog.rotation.set(0.25, kYaw + 0.5, 0.35);
+      } else if (dogMode === 'fly') {
         if (!frozen) dogFlyT += dt;
-        hotdog.position.set(dogPos.x + dogFlyT * 0.85, Math.max(DECK + 0.06, dogPos.y + dogFlyT * 2.5 - 4.9 * dogFlyT * dogFlyT), dogPos.z + dogFlyT * 0.45);
+        hotdog.position.set(dogStart.x + dogFlyT * 0.85, Math.max(DECK + 0.06, dogStart.y + dogFlyT * 2.5 - 4.9 * dogFlyT * dogFlyT), dogStart.z + dogFlyT * 0.45);
         hotdog.rotation.set(dogFlyT * 7, dogFlyT * 5, dogFlyT * 4);
         if (hotdog.position.y <= DECK + 0.07) dogMode = 'dropped';
       }
 
       torch.visible = torchOn;
-      if (torchOn && cHand) {
-        cHand.getWorldPosition(v1); torch.position.copy(v1);
-        if (kHead) kHead.getWorldPosition(v2); else v2.copy(kPos).add(new Vector3(0, 1.5, 0));
-        v2.y -= 0.15; torch.lookAt(v2);
+      if (torchOn) {
+        if (torchSweep) {
+          v1.set(-7.15, DECK + 1.2, -1.6);
+          v2.set(-9.4, DECK + 1.2 + Math.sin(t * 4.5) * 0.25, -4.6 + Math.sin(t * 3.1) * 0.8);
+          if (c.object.visible && cHand) cHand.getWorldPosition(v1);
+        } else if (cHand) {
+          cHand.getWorldPosition(v1);
+          if (kHead) kHead.getWorldPosition(v2); else v2.copy(kPos).add(new Vector3(0, 1.5, 0));
+          v2.y -= 0.15;
+        }
+        torch.position.copy(v1);
+        torch.lookAt(v2);
         torch.userData.cone.material.opacity = red ? 0.3 : 0.3 + Math.sin(t * 14) * 0.025;
-        fill.color.set(0xffe8c2); fill.intensity = 2.4;
+        fill.color.set(0xffe8c2); fill.intensity = torchSweep ? 1.8 : 2.4;
         fill.position.copy(v1); fill.target.position.copy(v2);
       }
       kiosk.userData.spill.material.opacity = 0.5 + Math.sin(t * 2.1) * 0.05;
@@ -402,7 +472,7 @@ async function play(S) {
   // --- Повертаємо сцену точно в стартову позицію раннера
   el.removeEventListener('pointerdown', onSkip);
   removeEventListener('keydown', onSkip);
-  set.visible = false; torch.visible = false; hotdog.visible = false;
+  set.visible = false; torch.visible = false; hotdog.visible = false; hotdog.scale.setScalar(0.34); passTrain.visible = false;
   k.object.position.set(0, 0, 0); k.object.rotation.set(0, 0, 0); k.play('Idle', { fade: 0 });
   c.object.visible = false; c.shadow.visible = false; c.play('Idle', { fade: 0 });
   runner.placeHeroes(0); runner.updateCamera(0, true);

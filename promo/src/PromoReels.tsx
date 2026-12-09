@@ -346,7 +346,7 @@ const SceneCTA: React.FC = () => {
             color: C.ink300,
           }}
         >
-          190 → 90 КГ · КИРИЛО ЧЕРНИХ
+          190 КГ → НОВЕ ЖИТТЯ · КИРИЛО ЧЕРНИХ
         </div>
 
         <div
@@ -405,7 +405,7 @@ export const PromoReels: React.FC = () => {
         <AbsoluteFill>
           <Video
             src={staticFile('clips/cutscene.mp4')}
-            trimBefore={Math.round(3.8 * fps)}
+            trimBefore={Math.round(5.6 * fps)}
             muted
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />

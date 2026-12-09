@@ -122,14 +122,14 @@ function installVirtualClock() {
 
   const dst = join(OUT, 'cutscene.mp4');
   const pipe = startPipe(dst);
-  const FRAMES = 279;
+  const FRAMES = 360;
   for (let f = 0; f < FRAMES; f++) {
     await page.evaluate((dtMs) => window.__stepFrame(dtMs), 1000 / 30);
     await pipe.write(await page.screenshot({ type: 'jpeg', quality: 92 }));
   }
   await pipe.close();
   assertNoErrors();
-  console.log(`captured ${dst}: ${FRAMES} exact frames (9.30s @ 30fps)`);
+  console.log(`captured ${dst}: ${FRAMES} exact frames (12.00s @ 30fps)`);
   await ctx.close();
 }
 
@@ -168,7 +168,7 @@ function installVirtualClock() {
         const ahead = r.obstacles.filter((o) => o.solid && !o.hit && o.dFar > r.d - 1 && o.dNear < r.d + 28);
         const curObs = ahead.filter((o) => o.lane === r.p.lane);
         if (curObs.length) {
-          if (curObs.every((o) => o.kind === 'overhead')) {
+          if (curObs.every((o) => o.kind === 'beam')) {
             r.action('slide');
             return;
           }
