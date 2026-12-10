@@ -675,8 +675,8 @@ const SceneCTA: React.FC = () => {
         <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 32, color: C.ink100 }}>
           Посилання в шапці профілю 👆
         </div>
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 28, color: C.shirt }}>
-          zaliznyi-khlopets.github.io
+        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 38, letterSpacing: '0.02em', color: C.shirt }}>
+          kyrylo.site
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 // Флаги и ссылки. Меняются без правки вёрстки.
 export const config = {
-  siteUrl: 'https://zaliznyi-khlopets.github.io',
-  shortUrl: 'zaliznyi-khlopets.github.io',
+  siteUrl: 'https://kyrylo.site',
+  shortUrl: 'kyrylo.site',
   // Банка monobank і маршрут до фіналу — supabase/functions/_shared/donate-route.js
   socials: [
     { id: 'instagram', label: 'Instagram', handle: '@kirill26092002', url: 'https://www.instagram.com/kirill26092002/' },
