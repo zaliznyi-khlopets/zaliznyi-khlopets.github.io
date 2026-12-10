@@ -67,7 +67,7 @@ const rpc = (fn, args = {}) => fetch(`${URL}/rest/v1/rpc/${fn}`, {
 ### `submit_forecast(p_device_id, p_weight_kg, p_nick?)`
 Один прогноз на устройство, пока `forecast_open`. Вес 60–250 (округляется до 0.1). Ник по желанию: 1–20 символов, фильтр мата.
 - Успех: `{"ok":true,"forecast":{"weight_kg":112.0,"nick":"Аня"|null}}`
-- Ошибки: `bad_device`, `bad_weight`, `closed` (прогноз закрыт), `already_submitted` (+ `forecast` с прежним значением — показываем его карточку), `nick_empty`/`nick_too_long`/`nick_chars`/`nick_rejected`, `busy` (временно много запросов — повторить через пару секунд).
+- Ошибки: `bad_device`, `bad_weight`, `closed` (прогноз закрыт), `already_submitted` (+ `forecast` с прежним значением — показываем его карточку), `already_voted` (повтор в инкогнито с того же IP+браузера или второй анонимный с того же IP за 24 ч), `ip_limit` (превышен лимит 3/час или 5/сутки на сеть), `nick_taken` (такой `@ник` уже голосовал), `nick_empty`/`nick_too_long`/`nick_chars`/`nick_rejected`, `busy` (временно много запросов — повторить через пару секунд).
 
 ### `get_my_forecast(p_device_id)`
 `{"found":false}` или `{"found":true,"forecast":{"weight_kg":..,"nick":..,"created_at":..},"result":null | {"rank":3,"diff_kg":0.6}}`.

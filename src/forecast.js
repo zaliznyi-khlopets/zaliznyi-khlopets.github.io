@@ -17,6 +17,9 @@ let currentKg = config.startKg;
 const ERR = {
   closed: 'Каса вже зачинена, фінальний ефір почався.',
   already_submitted: 'З цього телефона квиток уже закомпостовано, ось він.',
+  already_voted: 'З цього пристрою вже зроблено прогноз. Один голос на людину.',
+  ip_limit: 'З цієї мережі вже досягнуто ліміт прогнозів. Один голос на людину.',
+  nick_taken: 'Цей нік уже використано. Один прогноз на людину.',
   nick_rejected: 'Цей нік не підійде, спробуй інший.',
   nick_chars: 'Цей нік не підійде, спробуй інший.',
   nick_too_long: 'Нік має бути до 20 символів.',
@@ -129,7 +132,7 @@ function showDone(focus) {
   done.hidden = false;
   $('[data-mine-kg]').textContent = mine.kg;
   $('[data-mine-note]').innerHTML = mine.nick
-    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі 3&nbsp;січня. Вгадаєш, потрапиш у&nbsp;топ-10.`
+    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі 3&nbsp;січня. Найточніший прогноз отримає сюрприз із&nbsp;підписом Кирила і&nbsp;відмітку в&nbsp;сторіс.`
     : 'Побачимось на&nbsp;фіналі 3&nbsp;січня. Квиток збережено на&nbsp;цьому телефоні.';
   $('[data-ticket-no]').textContent = `Квиток № ${String(Math.abs(hash(mine.at)) % 100000).padStart(5, '0')}`;
   highlightMine(mine.kg);
