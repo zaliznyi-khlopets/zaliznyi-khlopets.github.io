@@ -67,6 +67,8 @@ begin
   r := public.submit_forecast(dev1, 99, 'Інший');
   assert r->>'error' = 'already_submitted', 'второй прогноз с устройства отклонён: ' || r;
   assert r->'forecast'->>'weight_kg' = '120.5', 'already_submitted возвращает прежний прогноз';
+  assert public.submit_forecast(dev2, 101, '@тестер')->>'error' = 'nick_taken', 'повтор @ника без учёта регистра и @ отклонён';
+  assert public.submit_forecast(dev2, 101, '@@@')->>'error' = 'nick_chars', 'ник только из @ отклонён';
   assert public.submit_forecast(dev2, 30, null)->>'error' = 'bad_weight', 'вес вне 60–250';
   assert public.submit_forecast(dev2, 300, null)->>'error' = 'bad_weight', 'вес вне 60–250';
   assert public.submit_forecast('short', 100, null)->>'error' = 'bad_device', 'короткий device_id';
