@@ -132,7 +132,7 @@ function showDone(focus) {
   done.hidden = false;
   $('[data-mine-kg]').textContent = mine.kg;
   $('[data-mine-note]').innerHTML = mine.nick
-    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі 3&nbsp;січня. Найточніший прогноз отримає сюрприз із&nbsp;підписом Кирила і&nbsp;відмітку в&nbsp;сторіс.`
+    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі 3&nbsp;січня. На&nbsp;того, хто вгадає найточніше, чекає особистий сюрприз від Кирила.`
     : 'Побачимось на&nbsp;фіналі 3&nbsp;січня. Квиток збережено на&nbsp;цьому телефоні.';
   $('[data-ticket-no]').textContent = `Квиток № ${String(Math.abs(hash(mine.at)) % 100000).padStart(5, '0')}`;
   highlightMine(mine.kg);
