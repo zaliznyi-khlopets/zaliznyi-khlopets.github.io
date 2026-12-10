@@ -45,11 +45,11 @@ p{font:600 26px/1.35 T;color:#AEB7D6;margin-top:22px;max-width:560px}
 const cards = {
   home: { bg: heroBg, html: `<div class="l">Кирило Черних · Лозова</div><h1>Наступна станція: нове життя</h1><p>Табло ваги після кожного ефіру, прогноз фіналу і гра, де можна пограти за&nbsp;Кирила.</p>` },
   game: { bg: gameBg, html: `<div class="l">Гра за Кирила · Рейс дня</div><h1>Тікай від тренера</h1><p>Вага замість очок. Нічний перекус у&nbsp;депо і&nbsp;втеча по&nbsp;дахах потягів.</p>` },
-  prognoz: { bg: heroBg, html: `<div class="l">Народний прогноз</div><h1>Скільки Кирило важитиме у&nbsp;фіналі?</h1><div class="f"><i>?</i><i>?</i><i>?</i></div>` },
+  prognoz: { bg: heroBg, html: `<div class="l">Прогноз · фінал 3&nbsp;січня</div><h1>Скільки Кирило важитиме у&nbsp;фіналі?</h1><div class="f"><i>?</i><i>?</i><i>?</i></div>` },
 };
 
 for (const [name, { bg, html }] of Object.entries(cards)) {
-  await page.setContent(`<!doctype html><html lang="uk"><head><meta charset="utf-8"><style>${baseCss} body{background-image:url(data:image/png;base64,${bg})}</style></head><body><div class="sc"></div><div class="c"><div>${html}</div><div class="b"><img src="${base}/mark.svg"><span>Залізний хлопець</span><span class="u" style="margin-left:auto">zaliznyi-khlopets.github.io</span></div></div></body></html>`, { waitUntil: 'load' });
+  await page.setContent(`<!doctype html><html lang="uk"><head><meta charset="utf-8"><style>${baseCss} body{background-image:url(data:image/png;base64,${bg})}</style></head><body><div class="sc"></div><div class="c"><div>${html}</div><div class="b"><img src="${base}/mark.svg"><span>Залізний хлопець</span><span class="u" style="margin-left:auto">kyrylo.site</span></div></div></body></html>`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   writeFileSync(`public/og/${name}.png`, await page.screenshot({ type: 'png' }));
