@@ -13,7 +13,7 @@ const nf = new Intl.NumberFormat('uk-UA');
 
 /** Посилання-виклик: рекорд у URL, без персональних даних (нік — за бажанням гравця). */
 export function challengeUrl({ kg, nick, seed }) {
-  const u = new URL('/game/', location.origin.includes('localhost') ? 'https://zaliznyi-khlopets.github.io' : location.origin);
+  const u = new URL('/game/', location.origin.includes('localhost') ? 'https://kyrylo.site' : location.origin);
   u.searchParams.set('vs', fmtKg(kg).replace(',', '.'));
   if (nick) u.searchParams.set('n', nick.slice(0, 20));
   if (seed) u.searchParams.set('s', String(seed));
@@ -58,7 +58,7 @@ export async function renderCard(res, { achievements = [], daily = true, best = 
   g.fillStyle = C.shirt; g.font = D(64);
   g.fillText(gained ? 'Твоя черга — зроби краще' : 'Твоя черга', W / 2, 1760);
   g.fillStyle = C.ink3; g.font = T(34, 400);
-  g.fillText(`zaliznyi-khlopets.github.io/game${daily ? ` · Рейс дня ${dayLabel(res.seed)}` : ''}`, W / 2, 1826);
+  g.fillText(`kyrylo.site/game${daily ? ` · Рейс дня ${dayLabel(res.seed)}` : ''}`, W / 2, 1826);
   if (best) { g.fillStyle = C.ink5; g.font = T(28, 400); g.fillText(best, W / 2, 1872); }
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
