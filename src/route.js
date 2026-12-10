@@ -15,7 +15,7 @@ const uah = (n) => nf.format(n).replace(/\s/g, NB);
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1); // «Сніг і гірлянди…» після двокрапки
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ddmm = (iso) => { const d = new Date(new Date(iso).getTime() + 2 * 3600e3); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; }; // shortcut: зима UTC+2, як у board.js
-const FALLBACK = '2026-12-27T23:59:00+02:00';
+const FALLBACK = '2027-01-03T23:59:00+02:00';
 
 const ERR = {
   nick_rejected: 'Цей нік не підійде, спробуй інший.', nick_chars: 'Цей нік не підійде, спробуй інший.',

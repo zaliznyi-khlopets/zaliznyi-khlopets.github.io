@@ -129,8 +129,8 @@ function showDone(focus) {
   done.hidden = false;
   $('[data-mine-kg]').textContent = mine.kg;
   $('[data-mine-note]').innerHTML = mine.nick
-    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі. Вгадаєш, потрапиш у&nbsp;топ-10.`
-    : 'Побачимось на&nbsp;фіналі. Квиток збережено на&nbsp;цьому телефоні.';
+    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі 3&nbsp;січня. Вгадаєш, потрапиш у&nbsp;топ-10.`
+    : 'Побачимось на&nbsp;фіналі 3&nbsp;січня. Квиток збережено на&nbsp;цьому телефоні.';
   $('[data-ticket-no]').textContent = `Квиток № ${String(Math.abs(hash(mine.at)) % 100000).padStart(5, '0')}`;
   highlightMine(mine.kg);
   // без preventScroll фокус перекручував сторінку: квиток стрибав під шапку, а «Підтримати банку» виїжджала з-під пальця
