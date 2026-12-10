@@ -151,7 +151,7 @@ const mock = {
     const n = mockMode === 'start' ? 1 : FAKE.length;
     const weighIns = FAKE.slice(0, n).map((kg, i) => ({ episode: i + 1, kg, airedOn: new Date(Date.UTC(2026, 9, 4 + i * 7)).toISOString().slice(0, 10) }));
     const past = mockMode === 'closed' || mockMode === 'final';
-    const finaleAt = past ? new Date(Date.now() - 3600e3).toISOString() : mockMode === 'start' ? null : '2026-12-27T17:00:00Z';
+    const finaleAt = past ? new Date(Date.now() - 3600e3).toISOString() : mockMode === 'start' ? null : '2027-01-03T17:00:00Z';
     return { startKg: 190, goalKg: 90, weighIns, finaleAt, forecastOpen: !past, resultPublished: mockMode === 'final', serverTime: new Date().toISOString() };
   },
   async getForecastStats() {

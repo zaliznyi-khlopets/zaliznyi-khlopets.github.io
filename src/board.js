@@ -9,6 +9,8 @@ const MINUS = '−';
 const signed = (d) => (d > 0 ? '+' : d < 0 ? MINUS : '') + fmtKg(Math.abs(d)) + NBSP + 'кг';
 // shortcut: Київ взимку = UTC+2 (ефіри жовтень–грудень після переходу на зимовий час); toLocaleDateString з timeZone коштує ~100 мс на слабкому телефоні
 const dateUa = (iso) => { const d = new Date(new Date(iso).getTime() + 2 * 3600e3); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+const MONTHS_UA = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+const dateLongUa = (iso) => { const d = new Date(new Date(iso).getTime() + 2 * 3600e3); return `${d.getUTCDate()}${NBSP}${MONTHS_UA[d.getUTCMonth()]}`; };
 
 export function boardLoading() {
   flapsLoading($('[data-flap="hero"]'));
@@ -168,7 +170,7 @@ export function startCountdown(finaleAt, onStart) {
     }
     const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60;
     const p = (n) => String(n).padStart(2, '0');
-    el.innerHTML = `<i class="lamp-dot lamp-dot--amber"></i><span>Фінал через <b>${d}&nbsp;${plural(d, 'день', 'дні', 'днів')} ${p(h)}:${p(m)}:${p(s)}</b></span>`;
+    el.innerHTML = `<i class="lamp-dot lamp-dot--amber"></i><span>Фінал ${dateLongUa(finaleAt)} · <b>${d}&nbsp;${plural(d, 'день', 'дні', 'днів')} ${p(h)}:${p(m)}:${p(s)}</b></span>`;
   };
   el.hidden = false;
   cdTimer = setInterval(tick, 1000);
