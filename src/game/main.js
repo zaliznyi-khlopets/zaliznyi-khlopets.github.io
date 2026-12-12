@@ -537,13 +537,17 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     ach.innerHTML = lastAch.map((a) => `<span class="achip"><b></b><span></span></span>`).join('');
     [...ach.children].forEach((c, i) => { c.querySelector('b').textContent = lastAch[i].title; c.querySelector('span').textContent = lastAch[i].text; c.title = lastAch[i].text; });
     paintTasks($('endTasks'), addToDaily(daySeedV, result));
-    // рекорд — лише «Рейс дня»
+    // рекорд — лише «Рейс дня»; якщо нік уже збережено — автозапис кращого результату без зайвого кліку
     const fresh = mode === 'day' && saveBest(runSeed, result);
-    const form = $('record'), msg = $('recordMsg'), input = $('nick'), btn = $('recordBtn');
-    form.hidden = mode !== 'day' || result.durationMs < 5000; $('freeNote').hidden = mode === 'day';
+    const form = $('record'), bar = $('recordBar'), msg = $('recordMsg'), input = $('nick'), btn = $('recordBtn'), editBtn = $('recordEdit');
+    const canRecord = mode === 'day' && result.durationMs >= 5000 && result.kg > 0;
+    form.hidden = !canRecord; $('freeNote').hidden = mode === 'day';
     btn.hidden = false; btn.disabled = false; input.disabled = false; input.removeAttribute('aria-invalid');
-    input.value = nick.get(); msg.removeAttribute('data-tone');
-    msg.textContent = fresh && result.kg > 0 ? 'Твій кращий забіг сьогодні!' : '';
+    bar.hidden = false; editBtn.hidden = true;
+    const savedNick = nick.get();
+    input.value = savedNick; msg.removeAttribute('data-tone');
+    msg.textContent = fresh ? 'Новий особистий рекорд сьогодні! Запиши в топ' : '';
+    if (canRecord && savedNick && fresh) autoSubmitRecord(result, savedNick);
     $('shareMsg').textContent = '';
     routeLine();
     show('end');
@@ -602,31 +606,46 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     close.onclick = () => { box.remove(); URL.revokeObjectURL(img.src); };
   }
 
-  $('record').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = $('nick'), msg = $('recordMsg'), btn = $('recordBtn');
-    const name = input.value.trim().replace(/\s+/g, ' ');
+  async function saveRecord(run, name, { auto = false } = {}) {
+    const bar = $('recordBar'), input = $('nick'), msg = $('recordMsg'), btn = $('recordBtn'), editBtn = $('recordEdit');
     const sayMsg = (text, tone) => { msg.textContent = text; if (tone) msg.dataset.tone = tone; else msg.removeAttribute('data-tone'); };
-    if (!name) { input.setAttribute('aria-invalid', 'true'); sayMsg(NICK_ERRORS.nick_empty, 'err'); input.focus(); return; }
-    if (!lastResult || mode !== 'day') return;
-    btn.disabled = true; btn.setAttribute('data-loading', ''); sayMsg('Компостуємо квиток…');
+    btn.disabled = true; btn.setAttribute('data-loading', '');
+    if (auto) bar.hidden = true;
+    sayMsg(auto ? `Записуємо рекорд (${name})…` : 'Компостуємо квиток…');
     try {
-      const r = await submitRecord(lastResult, name);
+      const r = await submitRecord(run, name);
+      if (lastResult !== run) return;
       nick.set(r.nick || name);
-      sayMsg(`Записано! №${r.rankDay} за сьогодні й №${r.rankWeek} за тиждень.`, 'ok');
-      btn.hidden = true; input.disabled = true;
-      hooks.result.forEach((f) => { try { f({ ...lastResult, record: r }); } catch { /* S5 */ } });
+      sayMsg(`У топі! №${r.rankDay} за сьогодні · №${r.rankWeek} за тиждень (${r.nick || name})`, 'ok');
+      bar.hidden = true; editBtn.hidden = false;
+      hooks.result.forEach((f) => { try { f({ ...run, record: r }); } catch { /* S5 */ } });
     } catch (err) {
+      if (lastResult !== run) return;
       const code = err.code;
-      btn.disabled = false;
-      if (code in NICK_ERRORS) { input.setAttribute('aria-invalid', 'true'); sayMsg(NICK_ERRORS[code], 'err'); input.focus(); }
-      else if (code === 'queued') { nick.set(name); sayMsg('Немає мережі: рекорд у черзі, надішлемо сам.', 'ok'); btn.hidden = true; }
+      bar.hidden = false; btn.disabled = false;
+      if (code in NICK_ERRORS) { input.setAttribute('aria-invalid', 'true'); sayMsg(NICK_ERRORS[code], 'err'); if (!auto) input.focus(); }
+      else if (code === 'queued') { nick.set(name); sayMsg('Немає мережі: рекорд у черзі, надішлемо сам.', 'ok'); bar.hidden = true; editBtn.hidden = false; }
       else sayMsg({
         implausible: 'Цей забіг не схожий на справжній: рекорд не прийнято.', bad_values: 'Цей забіг не схожий на справжній: рекорд не прийнято.',
         bad_seed: 'Рейс дня вже змінився: цей забіг не зарахуємо.', too_fast: 'Зачекай кілька секунд і спробуй ще.',
         rate_limited: 'На сьогодні рекордів досить. Повертайся завтра.',
       }[code] || 'Щось пішло не так. Спробуй ще раз.', 'err');
     } finally { btn.removeAttribute('data-loading'); }
+  }
+  function autoSubmitRecord(run, savedNick) { saveRecord(run, savedNick, { auto: true }); }
+
+  $('recordEdit').addEventListener('click', () => {
+    $('recordBar').hidden = false; $('recordBtn').disabled = false; $('nick').disabled = false;
+    $('recordEdit').hidden = true; $('nick').focus(); $('nick').select();
+  });
+
+  $('record').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('nick'), msg = $('recordMsg');
+    const name = input.value.trim().replace(/\s+/g, ' ');
+    if (!name) { input.setAttribute('aria-invalid', 'true'); msg.textContent = NICK_ERRORS.nick_empty; msg.dataset.tone = 'err'; input.focus(); return; }
+    if (!lastResult || mode !== 'day') return;
+    await saveRecord(lastResult, name);
   });
   $('nick').addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
 

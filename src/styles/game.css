@@ -124,9 +124,15 @@
 .result__kg { font: 800 64px/.95 var(--font-display); letter-spacing: -.03em; color: var(--signal-green); }
 .result__kg[data-bad] { color: var(--signal-red); }
 .result__meta { color: var(--ink-300); font-size: var(--fs-small); }
-.record { display: grid; gap: var(--s2); }
+.record { display: grid; gap: 6px; }
+.record--inline .record__bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: stretch; }
+.record--inline .field__input { height: 48px; padding: 0 var(--s3); font-size: 16px; }
+.record--inline .btn { min-height: 48px; padding-inline: 14px; white-space: nowrap; }
+.record__status { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.record__edit { border: 0; background: none; padding: 4px 0; color: var(--shirt); font: 600 13px/1.2 var(--font-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .record .field { margin-top: 0; }
-.record__msg { font-size: var(--fs-small); color: var(--ink-300); min-height: 1.45em; }
+.record__msg { font-size: var(--fs-small); color: var(--ink-300); min-height: 0; }
+.record__msg:empty { display: none; }
 .record__msg[data-tone='ok'] { color: var(--signal-green); }
 .record__msg[data-tone='err'] { color: #ff8a7d; }
 .screen--end[data-finish] .gsheet__title { color: var(--shirt); }

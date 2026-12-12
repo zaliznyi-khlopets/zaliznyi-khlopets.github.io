@@ -58,8 +58,13 @@ Deno.serve(async (req) => {
         const win = statementWindow(st.stmt_from, st.last_error === "full_page", Math.floor(now.getTime() / 1000));
         const r = await get(`https://api.monobank.ua/personal/statement/${st.account_id}/${win.from}/${win.to}`, h);
         if (r.status === 401 || r.status === 403) { patch.token_ok = false; patch.last_error = "token: monobank не прийняв токен"; }
-        else if (r.status === 400) { patch.account_id = null; log.push("statement 400"); } // банку перестворили — знайдемо знову
-        else if (r.ok) {
+        else if (r.status === 400) {
+          const body = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 140);
+          // не стираємо account_id у нескінченному циклі; скидаємо лише якщо monobank прямо каже про невідомий рахунок
+          if (/unknown|not found|account/i.test(body)) patch.account_id = null;
+          patch.last_error = `statement 400: ${body || "bad request"}`.slice(0, 200);
+          log.push(patch.last_error as string);
+        } else if (r.ok) {
           const items = (await r.json()) as StmtItem[];
           const next = nextFrom(win, items.length);
           if (!next.fullPage) {

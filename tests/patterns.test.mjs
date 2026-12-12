@@ -1,7 +1,7 @@
 // Генератор траси: детермінізм seed, прохідність, різноманіття. Запуск: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTrack, deadCell, BLOCKS, RAKES, rakeLength, speedAt } from '../src/game/patterns.js';
+import { buildTrack, deadCell, trapCell, BLOCKS, RAKES, rakeLength, speedAt } from '../src/game/patterns.js';
 import { FINISH_AT } from '../src/game/route.js';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => 20261205 + i * 7919);
@@ -24,6 +24,13 @@ test('кожна траса прохідна від старту до фініш
   for (const s of SEEDS) {
     const T = buildTrack(s);
     assert.equal(deadCell(T), -1, `seed ${s}: глухий кут на ${deadCell(T)} м`);
+  }
+});
+
+test('платформи й дахи не ведуть у глухий кут (регресія 492м / 614м)', () => {
+  for (const s of [...SEEDS.slice(0, 120), 20261210, 20261211, 20261212, 20261213, 20261214]) {
+    const T = buildTrack(s);
+    assert.equal(trapCell(T), -1, `seed ${s}: пастка після платформи/даху на ${trapCell(T)} м`);
   }
 });
 
@@ -110,6 +117,7 @@ test('контракт S5-W: составы з consists.RAKES, траси про
   for (let seed = 1; seed <= 40; seed++) {
     const T = buildTrack(seed * 101, { lens, rakes });
     assert.equal(deadCell(T), -1, `сид ${seed * 101}`);
+    assert.equal(trapCell(T), -1, `пастка сид ${seed * 101}`);
     for (const o of T.obstacles) if (o.kind === 'train') for (const c of o.cars) names.add(typeof c === 'string' ? c : c.name);
   }
   for (const n of ['kupe', 'er9_head', 'hrcs2_head', 'te116', 'chme3', 'gondola']) assert.ok(names.has(n), n);
