@@ -61,7 +61,7 @@ function build() {
       <a class="btn btn--primary btn--block card-direct__btn" href="${PAY.url}" target="_blank" rel="noopener" data-pay-direct>
         ${icons.heart}<span data-pay-label>Підтримати · ${selectedSum}${NB}₴</span>
       </a>
-      <p class="sheet__hint card-direct__sub">${PAY.label} або будь-яка картка · 2${NB}кліки</p>
+      <p class="sheet__hint card-direct__sub">Apple Pay · Google Pay · картка</p>
     </div>` : '';
 
   dlg.innerHTML = `<div class="sheet__inner">
@@ -69,13 +69,11 @@ function build() {
       <p class="h3" id="card-title">Підтримати Кирила</p>
       <button class="icon-btn" type="button" data-card-close aria-label="Закрити">${icons.close}</button>
     </div>
-    <p class="card-sheet__lead">Банка «На${NB}нове життя». Кожна гривня штовхає «Тарпан» до${NB}фіналу і${NB}відкриває нове в${NB}грі для${NB}всіх.</p>
+    <p class="card-sheet__lead">Дякую за${NB}підтримку! Кожна гривня штовхає «Тарпан» і${NB}відкриває нове в${NB}грі для${NB}всіх.</p>
     ${renderPresets()}
     ${directBox}
     ${hasDirect ? `<details class="card-alt"><summary>Інший спосіб: переказ за${NB}номером картки</summary>${cardBox}</details>` : cardBox}
-    <p class="sheet__hint">Сума будь-яка. Від${NB}${TIERS.wagon}${NB}₴ разом з${NB}одним кодом твій нік висить на${NB}розтяжці над коліями в${NB}грі.</p>
     <div class="card-ticket-bar" data-card-step3></div>
-    <p class="sheet__hint card-sheet__honest">Нік прив’язуємо за${NB}кодом у${NB}коментарі. Без коду переказ теж дійде, просто без іменного квитка.</p>
     <p class="card-toast" data-card-toast role="status" aria-live="polite"></p>
   </div>`;
   document.body.append(dlg);
@@ -142,8 +140,8 @@ export function openCard({ from = 'site', board } = {}) {
   const t = myTicket.get();
   const step = dlg.querySelector('[data-card-step3]');
   step.innerHTML = t?.code
-    ? `<p class="card-ticket-bar__text">У${NB}коментар до${NB}переказу встав код квитка:</p><span class="card-code"><b translate="no">${t.code}</b><button class="btn btn--secondary btn--sm" type="button" data-card-code-copy>${icons.ticket}Скопіювати код</button></span>`
-    : `<p class="card-ticket-bar__text">Хочеш іменний квиток і${NB}нік у${NB}грі? ${board ? `<button class="card-link" type="button" data-card-board>Отримати код</button>` : `<a class="card-link" href="/#banka">Отримати код на${NB}сайті</a>`}</p>`;
+    ? `<p class="card-ticket-bar__text">Встав код у${NB}повідомлення до${NB}донату:</p><span class="card-code"><b translate="no">${t.code}</b><button class="btn btn--secondary btn--sm" type="button" data-card-code-copy>${icons.ticket}Скопіювати</button></span>`
+    : `<p class="card-ticket-bar__text">Від${NB}${TIERS.honor}${NB}₴ — іменний квиток, від${NB}${TIERS.wagon}${NB}₴ — твій нік у${NB}грі. ${board ? `<button class="card-link" type="button" data-card-board>Отримати код</button>` : `<a class="card-link" href="/#banka">Отримати код</a>`}</p>`;
   step.querySelector('[data-card-board]')?.addEventListener('click', () => { dlg.close(); board(); });
   syncDirectLink();
   dlg.querySelector('[data-card-toast]').removeAttribute('data-on');
