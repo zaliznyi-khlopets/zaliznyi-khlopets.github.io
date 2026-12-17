@@ -63,7 +63,7 @@ function build() {
       <a class="btn btn--primary btn--block card-direct__btn" href="${PAY.url}" target="_blank" rel="noopener" data-pay-direct>
         ${icons.heart}<span data-pay-label>Підтримати · ${fmtSum(selectedSum)}${NB}₴</span>
       </a>
-      <p class="sheet__hint card-direct__sub">Apple Pay · Google Pay · картка</p>
+      <p class="sheet__hint card-direct__sub">Картка · Apple Pay · Google Pay · крипто</p>
     </div>` : '';
 
   dlg.innerHTML = `<div class="sheet__inner">
@@ -74,7 +74,7 @@ function build() {
     <p class="card-sheet__lead">Дякую за${NB}підтримку! Кожна гривня штовхає «Тарпан» і${NB}відкриває нове в${NB}грі для${NB}всіх.</p>
     ${renderPresets()}
     ${directBox}
-    ${hasDirect ? `<details class="card-alt"><summary>Інший спосіб: переказ за${NB}номером картки</summary>${cardBox}</details>` : cardBox}
+    ${hasDirect ? '' : cardBox}
     <div class="card-ticket-bar" data-card-step3></div>
     <p class="card-toast" data-card-toast role="status" aria-live="polite"></p>
   </div>`;
