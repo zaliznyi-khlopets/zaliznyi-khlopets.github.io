@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validatePost } from '../content-machine/validate.mjs';
 import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
+import { igGraphBase } from '../content-machine/providers/meta.mjs';
 import { createSetupServer } from '../content-machine/setup.mjs';
 
 const VALID_POST = {
@@ -114,4 +115,9 @@ test('setup server віддає покроковий майстер з робо�
     await new Promise((r) => server.close(r));
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('igGraphBase маршрутизує IG токени на graph.instagram.com, а EAA на graph.facebook.com', () => {
+  assert.equal(igGraphBase('IGAA123'), 'https://graph.instagram.com/v22.0');
+  assert.equal(igGraphBase('EAA123'), 'https://graph.facebook.com/v21.0');
 });
