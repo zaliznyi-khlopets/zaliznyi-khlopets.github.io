@@ -154,6 +154,11 @@ export class World {
     this.scene = scene; this.park = park; this.reduced = reduced;
     this.root = new Group(); scene.add(this.root);
     this.pal = 0; this.palFrom = 0; this.palTo = 0; this.palT = 1;
+    this.darkK = 0;
+    this.baseHemi = 1.55; this.baseKey = 1.8; this.baseMoon = 1.1;
+    this.baseFogNear = 40; this.baseFogFar = 240;
+    this.baseFogCol = new Color(0x141f45); this.darkFogCol = new Color(0x03060f);
+    this.baseHaloOp = 0.85; this.basePoolOp = 0.42;
     this.colors = {
       skyTop: new Color(), skyMid: new Color(), skyHor: new Color(), fog: new Color(), ground: new Color(), grass: new Color(), bed: new Color(),
       hemiSky: new Color(), hemiGround: new Color(), key: new Color(), moon: new Color(), lamp: new Color(), rim: new Color(),
@@ -425,14 +430,19 @@ export class World {
     this.skyMat.uniforms.top.value.copy(c.skyTop); this.skyMat.uniforms.mid.value.copy(c.skyMid); this.skyMat.uniforms.hor.value.copy(c.skyHor);
     const sun = L(A.sun, B.sun, t);
     this.skyMat.uniforms.sun.value = sun; this.skyMat.uniforms.moonK.value = 1 - sun;
+    this.baseFogCol.copy(c.fog);
     this.scene.fog.color.copy(c.fog);
     this.groundMat.color.copy(c.grass).lerp(c.ground, 0.35).multiplyScalar(2.8); this.bedMat.color.copy(c.bed).multiplyScalar(2.6);
-    this.hemi.color.copy(c.hemiSky); this.hemi.groundColor.copy(c.hemiGround); this.hemi.intensity = L(A.hemi[2], B.hemi[2], t);
-    this.key.color.copy(c.key); this.key.intensity = L(A.key[1], B.key[1], t);
-    this.moon.color.copy(c.moon); this.moon.intensity = L(A.moon[1], B.moon[1], t);
+    this.baseHemi = L(A.hemi[2], B.hemi[2], t);
+    this.baseKey = L(A.key[1], B.key[1], t);
+    this.baseMoon = L(A.moon[1], B.moon[1], t);
+    this.hemi.color.copy(c.hemiSky); this.hemi.groundColor.copy(c.hemiGround); this.hemi.intensity = this.baseHemi;
+    this.key.color.copy(c.key); this.key.intensity = this.baseKey;
+    this.moon.color.copy(c.moon); this.moon.intensity = this.baseMoon;
     this.haloMat.color.copy(c.lamp); this.poolMat.color.copy(c.lamp);
     const night = 1 - sun;
-    this.haloMat.opacity = 0.85 * night; this.poolMat.opacity = 0.42 * night;
+    this.baseHaloOp = 0.85 * night; this.basePoolOp = 0.42 * night;
+    this.haloMat.opacity = this.baseHaloOp; this.poolMat.opacity = this.basePoolOp;
     if (this.dustMat) this.dustMat.opacity = 0.14 + 0.26 * night;
     this.starMat.opacity = L(A.stars, B.stars, t);
     this.wireMat.color.copy(c.skyTop).multiplyScalar(0.5);
@@ -441,7 +451,31 @@ export class World {
     // корекція кадру: уночі тіні йдуть у колір туману міста і сильніша віньєтка, вранці — чистіше
     GRADE.lift.value.copy(c.fog).multiplyScalar(0.16 * night + 0.03);
     GRADE.vig.value = 0.16 + 0.14 * night; GRADE.sat.value = 1.08 + 0.06 * night; GRADE.con.value = 0.18 + 0.08 * sun;
-    this.scene.fog.near = L(A.fogNear, B.fogNear, t); this.scene.fog.far = L(A.fogFar, B.fogFar, t);
+    this.baseFogNear = L(A.fogNear, B.fogNear, t);
+    this.baseFogFar = L(A.fogFar, B.fogFar, t);
+    this.scene.fog.near = this.baseFogNear; this.scene.fog.far = this.baseFogFar;
+    if (this.darkK > 0.001) this.applyDarkness();
+  }
+
+  /** «Сліпий перегін»: темрява 0..1 — глушимо ліхтарі/небо, зближуємо туман під ліхтар Кирила. */
+  setDarkness(k) {
+    const clamped = MathUtils.clamp(k, 0, 1);
+    if (clamped === this.darkK) return;
+    this.darkK = clamped;
+    this.applyDarkness();
+  }
+
+  applyDarkness() {
+    const k = this.darkK;
+    const L = MathUtils.lerp;
+    this.hemi.intensity = L(this.baseHemi, 0.22, k);
+    this.key.intensity = L(this.baseKey, 0.16, k);
+    this.moon.intensity = L(this.baseMoon, 0.22, k);
+    this.scene.fog.near = L(this.baseFogNear, 12, k);
+    this.scene.fog.far = L(this.baseFogFar, 62, k);
+    this.scene.fog.color.copy(this.baseFogCol).lerp(this.darkFogCol, k);
+    this.haloMat.opacity = L(this.baseHaloOp, 0.14, k);
+    this.poolMat.opacity = L(this.basePoolOp, 0.06, k);
   }
 
   /** Плавный переход к палитре станции idx (по прибытии). */

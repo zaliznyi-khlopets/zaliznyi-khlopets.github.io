@@ -30,7 +30,7 @@ language sql stable security definer set search_path = '' as $$
     'ends_at', b.ends_at,
     'server_time', now(),
     'goal_kg', 5000,
-    'total_kg', coalesce(round(sum(greatest(0, least(100, e.kg))), 1), 0),
+    'total_kg', coalesce(round(sum(greatest(0, least(500, e.kg))), 1), 0),
     'runs', count(*),
     'players', count(distinct e.visitor),
     'heroes', count(distinct e.visitor) filter (where e.kg >= 45)

@@ -41,15 +41,27 @@ class Actor {
     this.model.rotation.y = Math.PI; // модель смотрит в +Z, бежим в −Z
     this.object.add(this.model);
     this.meshes = [];
+    this.clothMats = {};
+    this.skinId = 'default';
+    this.ironOn = false;
     root.traverse((o) => {
       if (!o.isMesh) return;
       o.frustumCulled = false;
       if (o.morphTargetDictionary?.heavy !== undefined) this.meshes.push(o);
-      if (Array.isArray(o.material)) {
-        o.material.forEach((m) => { if (CLOTH_MATS.has(m.name)) applyHeroLighting(m); });
-      } else if (o.material && CLOTH_MATS.has(o.material.name)) {
-        applyHeroLighting(o.material);
-      }
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => {
+        if (!m || !CLOTH_MATS.has(m.name)) return;
+        applyHeroLighting(m);
+        if (!this.clothMats[m.name]) {
+          this.clothMats[m.name] = {
+            mat: m,
+            color: m.color ? m.color.clone() : new Color(0xffffff),
+            emissive: m.emissive ? m.emissive.clone() : new Color(0x000000),
+            roughness: m.roughness ?? 0.6,
+            metalness: m.metalness ?? 0.0,
+          };
+        }
+      });
     });
     this.mixer = new AnimationMixer(root);
     this.actions = Object.fromEntries(clips.map((c) => [c.name, this.mixer.clipAction(c)]));
@@ -60,6 +72,33 @@ class Actor {
     shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1;
     this.shadow = shadow;
   }
+
+  applyClothingLook() {
+    for (const [name, b] of Object.entries(this.clothMats)) {
+      const m = b.mat;
+      m.color.copy(b.color);
+      if (m.emissive) m.emissive.copy(b.emissive);
+      m.roughness = b.roughness;
+      m.metalness = b.metalness;
+      if (this.skinId === 'neon') {
+        if (name === 'M_Shoe' || name === 'M_Sole') { m.color.set('#00F5D4'); if (m.emissive) m.emissive.set('#00483f'); }
+        else if (name === 'M_Shorts') m.color.set('#0C1B3A');
+        else if (name === 'M_Shirt') { m.color.set('#00B8A9'); if (m.emissive) m.emissive.set('#00302b'); }
+      } else if (this.skinId === 'gold') {
+        if (name === 'M_Shirt' || name === 'M_Shoe') { m.color.set('#FFD23F'); m.metalness = 0.55; m.roughness = 0.28; if (m.emissive) m.emissive.set('#4d3600'); }
+        else if (name === 'M_Shorts') m.color.set('#141A2C');
+      } else if (this.skinId === 'tarpan_night') {
+        if (name === 'M_Shirt') { m.color.set('#10235A'); if (m.emissive) m.emissive.set('#0d1c45'); }
+        else if (name === 'M_Shoe') { m.color.set('#FFD23F'); if (m.emissive) m.emissive.set('#402d00'); }
+      }
+      if (this.ironOn && m.emissive) {
+        if (name === 'M_Shirt' || name === 'M_Shoe' || name === 'M_Shorts') m.emissive.set('#7a5400');
+      }
+    }
+  }
+
+  setSkin(skinId = 'default') { this.skinId = skinId || 'default'; this.applyClothingLook(); }
+  setIronGlow(on) { this.ironOn = !!on; this.applyClothingLook(); }
 
   /** Вес 90…190 кг → морф heavy на все 10 примитивов. */
   setWeight(kg) {

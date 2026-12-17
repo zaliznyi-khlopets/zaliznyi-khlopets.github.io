@@ -23,7 +23,7 @@ export function challengeUrl({ kg, nick, seed }) {
 /** Виклик друга з поточного URL → { kg, nick, seed } | null. Значення перевіряються: це чужий ввід. */
 export function readChallenge(q = new URLSearchParams(location.search)) {
   const kg = Number(q.get('vs'));
-  if (!Number.isFinite(kg) || kg <= 0 || kg > 100) return null;
+  if (!Number.isFinite(kg) || kg <= 0 || kg > 500) return null;
   const nick = (q.get('n') || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
   const seed = Number(q.get('s')) || null;
   return { kg: Math.round(kg * 10) / 10, nick, seed: seed && seed > 20260000 && seed < 20991231 ? seed : null };
@@ -86,6 +86,8 @@ function drawPoster(g, res, kgText, gained, where) {
   });
   g.textAlign = 'center'; g.fillStyle = C.ink3; g.font = T(36, 400);
   const line = [`${nf.format(Math.round(res.distance))} м`, `комбо ${res.stats.maxCombo}`];
+  if (res.stats.bosses) line.push(`босів ×${res.stats.bosses}`);
+  if (res.stats.parries) line.push(`відбито ×${res.stats.parries}`);
   if (res.stats.tarpans) line.push(`«Тарпан» ×${res.stats.tarpans}`);
   if (!res.stats.junk) line.push('без фастфуду');
   g.fillText(line.join(' · '), W / 2, 1300);

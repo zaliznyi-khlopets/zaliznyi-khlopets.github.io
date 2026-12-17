@@ -52,12 +52,26 @@
       <div class="route__stops" id="routeStops"></div>
       <span class="route__next" id="routeNext">До Харкова 750&nbsp;м</span>
     </div>
+    <div class="bosshud" id="bossHud" hidden aria-live="polite">
+      <div class="bosshud__top">
+        <span class="bosshud__tag">БОС-РАУНД</span>
+        <b class="bosshud__name" id="bossName">ТРЕНЕР</b>
+        <span class="bosshud__hp" id="bossHpText">4 / 4</span>
+      </div>
+      <div class="bosshud__bar"><i id="bossBar"></i></div>
+      <p class="bosshud__hint" id="bossHint"></p>
+    </div>
     <div class="hud__side">
       <div class="coach" id="coach" aria-hidden="true"><span class="label">Тренер</span><span class="coach__pips"><i></i><i></i><i></i><i></i><i></i></span></div>
       <div class="combo" id="combo" aria-hidden="true" hidden><b id="comboMult">×1,25</b><span id="comboN">8 підряд</span></div>
       <div class="rival" id="rival" aria-hidden="true" hidden><span class="label" id="rivalName">Друг</span><b id="rivalKg">−0,0</b></div>
       <div class="powers" id="powers"></div>
+      <div class="perkpills" id="perkPills" hidden aria-label="Активні перки"></div>
     </div>
+    <button class="willbtn" id="willBtn" type="button" hidden aria-label="Залізна воля">
+      <span class="willbtn__fill" id="willFill"></span>
+      <span class="willbtn__txt" id="willLabel">ВОЛЯ 0%</span>
+    </button>
   </div>
   <div class="vignette" id="vignette" aria-hidden="true"></div>
   <div class="torch" id="torch" aria-hidden="true"></div>
@@ -148,11 +162,27 @@
         <p class="run__best" id="best" hidden></p>
         <div class="evbox" id="evBox" hidden></div>
         <p class="run__mission" id="mission" hidden></p>
+        <div class="depot" id="depotBox" aria-label="Депо: форма Кирила">
+          <div class="depot__head"><span class="label">Депо · Форма</span><span class="depot__hint" id="depotHint">Базова форма Кирила</span></div>
+          <div class="depot__grid" id="depotGrid" role="group" aria-label="Вибір скіна"></div>
+        </div>
         <ul class="tasks" id="tasks" aria-label="Завдання дня"></ul>
       </div>
       <ul class="controls" id="controls" aria-label="Керування"></ul>
       <div class="gsheet__cta">
         <button class="btn btn--primary btn--block" type="button" id="go">Біжимо <span data-icon="arrow"></span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Вибір перка після перемоги над босом -->
+  <section class="screen screen--perks" id="perkModal" hidden aria-labelledby="perk-title" role="dialog" aria-modal="true">
+    <div class="gsheet gsheet--card perksheet">
+      <p class="label label--shirt" id="perkSub">Боса подолано!</p>
+      <h2 class="gsheet__title perksheet__title" id="perk-title">Обери підсилення</h2>
+      <div class="perksheet__grid">
+        <button class="perkcard" type="button" id="perkOpt0"></button>
+        <button class="perkcard" type="button" id="perkOpt1"></button>
       </div>
     </div>
   </section>

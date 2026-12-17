@@ -8,6 +8,7 @@ import { localSeed } from './rng.js';
 import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
+import { SKINS, PERK_MAP, loadDepot, isSkinUnlocked, setEquippedSkin, saveDepotRun } from './perks.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 import { getRoute } from '../donate.js';
 import { api } from '../data.js';
@@ -151,7 +152,20 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   const canvas = $('c');
   let runner;
   try { runner = await Runner.create({ canvas, park, items, heroes, reduced }, nextTask); } catch (e) { console.error(e); noGl(); return; }
-  window.__zkGame = { runner, hooks }; // для автотестів і консолі
+  window.__zkGame = {
+    runner, hooks,
+    triggerBoss: (id = 1, lap = 0) => {
+      if (runner.state === 'intro') { runner.state = 'run'; runner.emit('run'); }
+      runner.boss.reset();
+      runner.boss.start(id, lap);
+    },
+    triggerPerkChoice: (bossId = 1) => runner.openPerkChoice(bossId),
+    triggerIronMode: () => { runner.will = 100; runner.activateIronWill(); },
+    setDarkStretch: (v) => { runner.forceDark = v === null ? null : !!v; },
+    setSkin: (id) => runner.setSkin(id),
+  }; // для автотестів і консолі
+  let depot = loadDepot();
+  runner.setSkin(depot.skin);
   const daySeedV = seed;
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [], eventState = null;
   const rival = readChallenge();
@@ -198,11 +212,11 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   addEventListener('resize', () => { runner.resize(); measure(); });
 
   let rivalBeaten = false;
-  runner.on('weight', ({ kg, delta }) => {
+  runner.on('weight', ({ kg, lost: lostVal, delta }) => {
     const text = fmtKg(kg);
     setFlaps(kgEl, text, { animate: !!delta && !reduced, label: `${text} кг` });
-    const lost = 190 - kg;
-    lostEl.textContent = lost >= 0 ? `скинув ${fmtKg(lost)} кг` : `набрав ${fmtKg(-lost)} кг`;
+    const lost = lostVal != null ? lostVal : 190 - kg;
+    lostEl.textContent = lost >= 0 ? (lost > 100 ? `Експрес · −${fmtKg(lost)} кг` : `скинув ${fmtKg(lost)} кг`) : `набрав ${fmtKg(-lost)} кг`;
     lostEl.toggleAttribute('data-bad', lost < 0);
     if (delta) { weightEl.dataset.pulse = delta < 0 ? 'good' : 'bad'; clearTimeout(weightEl._t); weightEl._t = setTimeout(() => delete weightEl.dataset.pulse, 650); }
     if (rival && !rivalBeaten && lost > rival.kg) {
@@ -271,6 +285,56 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     }
   });
   runner.on('boost', ({ on }) => $('speedlines').toggleAttribute('data-on', on && !reduced));
+  runner.on('iron', ({ on }) => $('speedlines').toggleAttribute('data-on', (on || runner.p.boostT > 0) && !reduced));
+  runner.on('boss', ({ active, name, hp, maxHp, hint }) => {
+    const hud = $('bossHud');
+    if (!hud) return;
+    if (!active) { hud.hidden = true; return; }
+    hideHint();
+    hud.hidden = false;
+    $('bossName').textContent = name;
+    $('bossHpText').textContent = `${hp} / ${maxHp}`;
+    $('bossBar').style.transform = `scaleX(${maxHp > 0 ? Math.max(0, hp / maxHp).toFixed(4) : 0})`;
+    $('bossHint').textContent = hint || '';
+  });
+  runner.on('will', ({ pct, ready, active, left }) => {
+    const btn = $('willBtn');
+    if (!btn) return;
+    btn.hidden = runner.state !== 'run';
+    const fill = active ? Math.max(0, left) : Math.max(0, pct / 100);
+    btn.style.setProperty('--p', fill.toFixed(3));
+    btn.toggleAttribute('data-ready', !!ready);
+    btn.toggleAttribute('data-active', !!active);
+    $('willLabel').textContent = active ? 'ЗАЛІЗНИЙ РЕЖИМ!' : ready ? 'ЗАЛІЗНА ВОЛЯ!' : `ВОЛЯ ${pct}%`;
+  });
+  runner.on('perks', (list) => {
+    const box = $('perkPills');
+    if (!box) return;
+    box.hidden = !list.length;
+    box.innerHTML = list.map((id) => {
+      const pk = PERK_MAP[id];
+      return pk ? `<span class="perkpill">${pk.icon} ${pk.title}</span>` : '';
+    }).join('');
+  });
+  runner.on('perkChoice', ({ options }) => {
+    const modal = $('perkModal');
+    if (!modal) return;
+    if (!options) {
+      modal.hidden = true;
+      if (openScreen === 'perkModal') show(null);
+      return;
+    }
+    options.forEach((opt, i) => {
+      const btn = $(`perkOpt${i}`);
+      if (!btn) return;
+      btn.innerHTML = `<div class="perkcard__head"><span class="perkcard__title">${opt.icon} ${opt.title}</span><span class="perkcard__tag">${opt.tag}</span></div><span class="perkcard__desc">${opt.desc}</span>`;
+    });
+    show('perkModal');
+  });
+  $('perkOpt0')?.addEventListener('click', () => runner.choosePerk(0));
+  $('perkOpt1')?.addEventListener('click', () => runner.choosePerk(1));
+  $('willBtn')?.addEventListener('pointerdown', (e) => e.stopPropagation());
+  $('willBtn')?.addEventListener('click', (e) => { e.stopPropagation(); runner.action('ult'); });
   runner.on('saved', () => popup({ text: 'Кросівки врятували!', kind: 'power' }));
   runner.on('popup', popup);
   runner.on('shout', ({ text }) => shout(text));
@@ -479,9 +543,13 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       $('hud').hidden = true;
       const ctx = { runner, scene: runner.scene, camera: runner.camera, renderer: runner.renderer, startKg: 190, firstRun: first };
       try { await hooks.beforeRun(ctx); } catch (e) { console.error('beforeRun', e); }
-      if (ctx.startKg !== 190) runner.kg = runner.shownKg = Math.max(90, Math.min(250, ctx.startKg));
+      if (ctx.startKg !== 190) {
+        runner.kg = runner.shownKg = Math.max(90, Math.min(250, ctx.startKg));
+        runner.lostKg = 190 - runner.kg;
+      }
     }
     $('hud').hidden = false; measure();
+    if ($('willBtn')) $('willBtn').hidden = false;
     if (rival) { $('rival').hidden = false; $('rivalName').textContent = rival.nick ? `Рекорд ${rival.nick}` : 'Рекорд друга'; $('rivalKg').textContent = `−${fmtKg(rival.kg)}`; }
     runner.start(quick);
     firstRun = false;
@@ -507,6 +575,10 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('speedlines').removeAttribute('data-on'); $('vignette').style.opacity = 0; $('torch').style.opacity = 0; $('torch').style.visibility = 'hidden'; coachKey = '';
     for (const b of bubbles) b.el.hidden = true;
     $('event').hidden = true; $('station').hidden = true; comboEl.hidden = true;
+    if ($('bossHud')) $('bossHud').hidden = true;
+    if ($('perkPills')) { $('perkPills').hidden = true; $('perkPills').innerHTML = ''; }
+    if ($('willBtn')) { $('willBtn').hidden = true; $('willBtn').removeAttribute('data-ready'); $('willBtn').removeAttribute('data-active'); }
+    if ($('perkModal')) $('perkModal').hidden = true;
     rivalBeaten = false; $('rival').removeAttribute('data-done');
     setFlaps(kgEl, fmtKg(190), { animate: false }); lostEl.textContent = 'скинув 0,0 кг'; lostEl.removeAttribute('data-bad');
   }
@@ -534,7 +606,10 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     kgEl2.toggleAttribute('data-bad', gained);
     document.querySelector('.result__pre').textContent = gained ? 'Кирило набрав' : 'Я скинув за Кирила';
     const st = STATIONS[result.station];
-    $('endMeta').textContent = `${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}${result.stats.maxCombo >= 3 ? ` · комбо ${result.stats.maxCombo}` : ''}${result.stats.nearMisses >= 2 ? ` · уворотів ${result.stats.nearMisses}` : ''}`;
+    $('endMeta').textContent = `${nf.format(result.distance)} м · ${result.station === 0 ? 'ще в Лозовій' : finish ? 'кінцева' : `добіг до ${st.gen}`}${result.stats.bosses ? ` · босів ${result.stats.bosses}` : ''}${result.stats.maxCombo >= 3 ? ` · комбо ${result.stats.maxCombo}` : ''}${result.stats.nearMisses >= 2 ? ` · уворотів ${result.stats.nearMisses}` : ''}`;
+    const depotRes = saveDepotRun(result);
+    depot = depotRes.depot;
+    renderDepot();
     // друг
     const er = $('endRival');
     if (rival) {
@@ -546,13 +621,14 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     // досягнення і завдання дня
     lastAch = checkRun(result, { beatFriend: rival && result.kg > rival.kg });
     const ach = $('endAch');
-    ach.hidden = !lastAch.length;
-    ach.innerHTML = lastAch.map((a) => `<span class="achip"><b></b><span></span></span>`).join('');
-    [...ach.children].forEach((c, i) => { c.querySelector('b').textContent = lastAch[i].title; c.querySelector('span').textContent = lastAch[i].text; c.title = lastAch[i].text; });
+    const achList = [...lastAch, ...depotRes.newlyUnlocked.map((s) => ({ title: `Форма «${s.name}»`, text: `${s.hint} · відкрито в Депо` }))];
+    ach.hidden = !achList.length;
+    ach.innerHTML = achList.map(() => `<span class="achip"><b></b><span></span></span>`).join('');
+    [...ach.children].forEach((c, i) => { c.querySelector('b').textContent = achList[i].title; c.querySelector('span').textContent = achList[i].text; c.title = achList[i].text; });
     const endEv = $('endEvent');
     if (endEv) {
       if (eventState?.active && !gained && result.kg > 0) {
-        eventState.total_kg = Number(eventState.total_kg || 0) + Math.min(100, result.kg);
+        eventState.total_kg = Number(eventState.total_kg || 0) + Math.min(500, result.kg);
         eventState.runs = Number(eventState.runs || 0) + 1;
         renderEvBox();
         const goal = Math.max(1, Number(eventState.goal_kg) || 5000);
@@ -683,7 +759,36 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   });
   $('nick').addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
 
+  function renderDepot() {
+    const grid = $('depotGrid'), hint = $('depotHint');
+    if (!grid) return;
+    grid.innerHTML = SKINS.map((s) => {
+      const ok = isSkinUnlocked(s, depot);
+      const eq = depot.skin === s.id;
+      return `<button class="depot__chip" type="button" data-skin="${s.id}" aria-pressed="${eq}" ${ok ? '' : 'data-locked=""'} title="${s.hint}">${ok ? '' : '🔒 '}${s.name}</button>`;
+    }).join('');
+    const cur = SKINS.find((s) => s.id === depot.skin) || SKINS[0];
+    if (hint) hint.textContent = `${cur.name} · ${depot.bossesTotal ? `босів ${depot.bossesTotal} · ` : ''}${nf.format(Math.round(depot.totalKg))} кг`;
+  }
+  $('depotGrid')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-skin]');
+    if (!b) return;
+    const id = b.dataset.skin;
+    const skin = SKINS.find((s) => s.id === id);
+    if (!skin) return;
+    if (!isSkinUnlocked(skin, depot)) {
+      if ($('depotHint')) $('depotHint').textContent = `Закрито: ${skin.hint}`;
+      sfx.bump();
+      return;
+    }
+    depot = setEquippedSkin(id);
+    runner.setSkin(depot.skin);
+    sfx.lane();
+    renderDepot();
+  });
+
   async function fillTicket() {
+    renderDepot();
     const day = mode === 'day';
     $('modeDay').setAttribute('aria-pressed', day); $('modeFree').setAttribute('aria-pressed', !day);
     $('modeLabel').textContent = day ? 'Одна траса на всіх' : 'Щоразу нова траса';
@@ -729,8 +834,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const arrow = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const list = touch
       ? [[arrow('<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>'), 'Свайп: колія'], [arrow('<path d="M12 20V4M7 9l5-5 5 5"/>'), 'Вгору: стрибок'],
-        [arrow('<path d="M12 4v16M7 15l5 5 5-5"/>'), 'Вниз: підкат'], [arrow('<path d="M9 6v12M15 6v12"/>'), 'Пауза: вгорі']]
-      : [['<kbd>←</kbd>', '<kbd>→</kbd> або A D'], ['<kbd>↑</kbd>', 'стрибок, W або пробіл'], ['<kbd>↓</kbd>', 'підкат, S'], ['<kbd>Esc</kbd>', 'пауза']];
+        [arrow('<path d="M12 4v16M7 15l5 5 5-5"/>'), 'Вниз: підкат / відбив'], [arrow('<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'), '×2 тап: Воля']]
+      : [['<kbd>←</kbd>', '<kbd>→</kbd> або A D'], ['<kbd>↑</kbd>', 'стрибок, W / Space'], ['<kbd>↓</kbd>', 'підкат / відбив'], ['<kbd>E</kbd>', 'Залізна воля']];
     $('controls').innerHTML = list.map(([i, t]) => `<li>${i}<span>${t}</span></li>`).join('');
   }
 }
