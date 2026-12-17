@@ -196,6 +196,69 @@ class Grid {
 
   /** Чи можна опинитись десь на клітині i (будь-яка колія, земля чи дах). */
   alive(i) { for (let l = 0; l < 3; l++) if (this.reach('G', l, i) || this.reach('R', l, i)) return true; return false; }
+
+  /** Локальна перевірка виходу з платформи чи даху: стартуючи саме з (mode, lane, start), чи можна дожити до start + horizon. */
+  canEscape(mode, lane, start, horizon = 34) {
+    const W = horizon + 18;
+    const end = Math.min(N - 2, start + horizon);
+    if (end <= start) return true;
+    const G = new Uint8Array(3 * W), R = new Uint8Array(3 * W);
+    const mark = (m, l, i) => { const k = i - start; if (k >= 0 && k < W) (m === 'G' ? G : R)[l * W + k] = 1; };
+    mark(mode, lane, start);
+    for (let i = start; i < end; i++) {
+      const k = i - start, v = speedAt(i);
+      const S = Math.ceil(v * 0.25) + 1, F = Math.ceil(v * 0.46) + 1;
+      for (let l = 0; l < 3; l++) {
+        if (G[l * W + k]) {
+          const c = this.g(l, i), s = this.sw(l, i);
+          if (s) {
+            const t = s - 1;
+            if (this.laneFree(t, i, i + S)) mark('G', t, i + S);
+          } else {
+            const n = this.g(l, i + 1);
+            if (n === FREE || n === SLIDE || n === RAMP || (n === DECK && c === DECK)) mark('G', l, i + 1);
+            if (c === RAMP && n === WALL && this.roof(l, i + 1) && !this.ceil(i + 1)) mark('R', l, i + 1);
+            const extra = c === DECK ? 3 : 0;
+            for (const t of [l - 1, l + 1]) if (t >= 0 && t < 3 && this.laneFree(t, i, i + S + extra)) mark('G', t, i + S + extra);
+          }
+          if (c === FREE || c === RAMP || c === DECK) {
+            const V = PHYS.JUMP_V * K_MIN, base = c === DECK ? PHYS.DECK : 0;
+            if (!(base && this.ceil(i))) {
+              for (let j = 1; j < 40; j++) {
+                const h = base + arcH(j / v, V, false), g2 = this.g(l, i + j);
+                if (g2 === DECK) {
+                  if (base) { if (h <= PHYS.DECK + 0.02) { mark('G', l, i + j); break; } continue; }
+                  if (h >= PHYS.DECK - 0.62) mark('G', l, i + j);
+                  break;
+                }
+                if (h <= 0.02) { if (g2 === FREE || g2 === RAMP) mark('G', l, i + j); break; }
+                if (g2 === WALL || g2 === SLIDE) break;
+                if (g2 === JUMP && h < PHYS.CLEAR) break;
+                if (g2 === RAMP) { mark('G', l, i + j); break; }
+              }
+            }
+          }
+        }
+        if (R[l * W + k]) {
+          if (this.roof(l, i + 1)) { if (!this.ceil(i + 1)) mark('R', l, i + 1); }
+          else if (this.laneFree(l, i + 3, i + F)) mark('G', l, i + F);
+          for (const t of [l - 1, l + 1]) {
+            if (t < 0 || t > 2) continue;
+            let roofOk = true;
+            for (let j = i; j <= i + S; j++) if (!this.roof(t, j) || this.ceil(j)) { roofOk = false; break; }
+            if (roofOk) mark('R', t, i + S);
+            if (this.laneFree(t, i, i + F)) mark('G', t, i + F);
+          }
+        }
+      }
+    }
+    // живий у межах [end - 6 .. end + 10] (гравець може бути в стрибку саме над end)
+    for (let i = Math.max(start + 1, end - 6); i <= Math.min(start + W - 1, end + 10); i++) {
+      const k = i - start;
+      for (let l = 0; l < 3; l++) if (G[l * W + k] || R[l * W + k]) return true;
+    }
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- блоки
@@ -624,7 +687,15 @@ export function buildTrack(seed, { lens = CAR_LEN, rakes = null } = {}) {
 
   const commit = (from, ext) => {
     grid.solve(Math.max(0, Math.min(from - 30, grid.cut)), Math.min(N - 2, ext + 30));
-    return grid.alive(Math.min(N - 2, Math.floor(ext + 28)));
+    if (!grid.alive(Math.min(N - 2, Math.floor(ext + 28)))) return false;
+    for (let k = Math.max(0, T.obstacles.length - 20); k < T.obstacles.length; k++) {
+      const o = T.obstacles[k];
+      if (!o.runnable) continue;
+      const tail = Math.floor(o.d + o.len) - 1;
+      if (tail >= FINISH_AT - 40) continue;
+      if (!grid.canEscape(o.top === PHYS.DECK ? 'G' : 'R', o.lane, tail, 34)) return false;
+    }
+    return true;
   };
   const tryPlace = (fn) => {
     grid.snapshot();
@@ -715,6 +786,17 @@ export function deadCell(T) {
     else if (i - lastAlive > 40) return lastAlive;
   }
   return T.grid.alive(FINISH_AT) ? -1 : FINISH_AT;
+}
+
+/** Перевірка пасток-тупиків: спуск з кожної платформи чи даху має вихід щонайменше на 34 м уперед. → метр пастки або -1. */
+export function trapCell(T) {
+  for (const o of T.obstacles) {
+    if (!o.runnable) continue;
+    const tail = Math.floor(o.d + o.len) - 1;
+    if (tail >= FINISH_AT - 40) continue;
+    if (!T.grid.canEscape(o.top === PHYS.DECK ? 'G' : 'R', o.lane, tail, 34)) return tail;
+  }
+  return -1;
 }
 
 /** Випадковий seed для вільного забігу (не «Рейс дня»). */

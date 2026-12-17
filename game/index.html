@@ -186,27 +186,30 @@
         <span class="result__meta" id="endMeta"></span>
       </div>
       <p class="endcard__rival" id="endRival" hidden></p>
+      <form class="record record--inline" id="record" novalidate>
+        <div class="record__bar" id="recordBar">
+          <label class="sr-only" for="nick">Нік для рекордів дня (до 20 символів)</label>
+          <input class="field__input" id="nick" name="nick" maxlength="20" autocomplete="nickname" enterkeyhint="send" placeholder="Твій @нік у топ" aria-describedby="recordMsg">
+          <button class="btn btn--secondary btn--sm" type="submit" id="recordBtn">У&nbsp;топ <span data-icon="ticket"></span></button>
+        </div>
+        <div class="record__status">
+          <p class="record__msg" id="recordMsg" role="status"></p>
+          <button class="record__edit" type="button" id="recordEdit" hidden>Змінити нік</button>
+        </div>
+      </form>
+      <p class="record__msg" id="freeNote" hidden>Рекорди дня доступні лише в&nbsp;«Рейсі дня», бо там траса однакова для&nbsp;всіх.</p>
       <div class="gsheet__cta">
         <button class="btn btn--primary btn--block" type="button" id="again">Ще раз <span class="btn__kbd" aria-hidden="true">Enter</span><span data-icon="retry"></span></button>
-        <button class="btn btn--secondary btn--block endcard__jar" type="button" data-card-open="game_end"><span data-icon="heart"></span>Поповнити банку</button>
-        <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#banka" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
         <div class="gsheet__row">
-          <button class="btn btn--secondary btn--sm" type="button" id="shareCard"><span data-icon="share"></span>Картка</button>
-          <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Виклик другу</button>
+          <button class="btn btn--secondary btn--sm" type="button" id="shareCard"><span data-icon="share"></span>У&nbsp;сторіс</button>
+          <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Кинути виклик</button>
         </div>
         <p class="record__msg" id="shareMsg" role="status"></p>
+        <button class="btn btn--secondary btn--block endcard__jar" type="button" data-card-open="game_end"><span data-icon="heart"></span>Підтримати Кирила</button>
+        <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#banka" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
       </div>
       <div class="endcard__ach" id="endAch" hidden></div>
       <ul class="tasks tasks--end" id="endTasks" aria-label="Завдання дня"></ul>
-      <form class="record" id="record" novalidate>
-        <label class="field">
-          <span class="field__label">Нік для рекордів <span class="field__opt">(до&nbsp;20&nbsp;символів)</span></span>
-          <input class="field__input" id="nick" name="nick" maxlength="20" autocomplete="nickname" enterkeyhint="send" placeholder="Як тебе підписати?" aria-describedby="recordMsg">
-        </label>
-        <button class="btn btn--secondary btn--block" type="submit" id="recordBtn">Записати в&nbsp;рекорди дня <span data-icon="ticket"></span></button>
-        <p class="record__msg" id="recordMsg" role="status"></p>
-      </form>
-      <p class="record__msg" id="freeNote" hidden>Рекорди дня доступні лише в&nbsp;«Рейсі дня», бо там траса однакова для&nbsp;всіх.</p>
       <div class="gsheet__row">
         <a class="btn btn--secondary btn--sm" href="/">На головну</a>
         <a class="btn btn--secondary btn--sm" href="/#rekordy">Рекорди</a>

@@ -8,7 +8,7 @@
 import { rpc, deviceId, mode, DataError } from './data.js';
 import { STATIONS, stationOpen } from '../supabase/functions/_shared/donate-route.js';
 
-export { STATIONS, GOAL_UAH, TIERS, JAR, stationIndex, trainPos } from '../supabase/functions/_shared/donate-route.js';
+export { STATIONS, GOAL_UAH, TIERS, JAR, PAY, stationIndex, trainPos } from '../supabase/functions/_shared/donate-route.js';
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },

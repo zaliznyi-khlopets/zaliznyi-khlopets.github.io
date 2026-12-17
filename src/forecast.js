@@ -79,7 +79,9 @@ export function initForecast({ board }) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const kg = Number(range.value);
-    const n = nick.value.trim().replace(/\s+/g, ' ');
+    let n = nick.value.trim().replace(/\s+/g, ' ');
+    // якщо ввели латинський handle без @ (типу lozova_fan) — додаємо @ самі, щоб Кирило міг знайти переможця
+    if (n && !n.startsWith('@') && /^[a-zA-Z0-9._]{2,19}$/.test(n)) n = '@' + n;
     if (n.length > 20) return fail('nick_too_long');
     const btn = $('[data-forecast-submit]');
     btn.dataset.loading = ''; btn.setAttribute('aria-disabled', 'true');

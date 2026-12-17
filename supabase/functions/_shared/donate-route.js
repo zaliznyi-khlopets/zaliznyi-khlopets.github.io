@@ -17,6 +17,16 @@ export const JAR = {
   url: 'https://send.monobank.ua/jar/4TqAhs3AZQ',
 };
 
+/**
+ * Пряма оплата в 2 кліки (Apple Pay / Google Pay): посилання Donatello (`https://donatello.to/<slug>`)
+ * або Приват24 Конверт (`https://next.privat24.ua/...`). Поки `url` порожній — працює переказ за карткою.
+ */
+export const PAY = {
+  url: 'https://donatello.to/zaliznyi',
+  provider: 'donatello', // 'donatello' | 'privat' | 'link'
+  label: 'Apple Pay / Google Pay',
+};
+
 /** id — латиниця (зберігається в donations.station), uah — поріг відкриття. */
 export const STATIONS = [
   { id: 'lozova', name: 'Лозова', uah: 0, title: 'Старт', text: 'Потяг на пероні. Кожна гривня штовхає його до Києва.' },

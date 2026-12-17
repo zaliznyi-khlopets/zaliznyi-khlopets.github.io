@@ -78,7 +78,8 @@
         <p class="hero__lead">Шлях від 190&nbsp;кг на&nbsp;очах у&nbsp;всієї країни. Тепер за&nbsp;мене можна пограти.</p>
         <div class="hero__cta">
           <a class="btn btn--primary" href="/game/" data-track="cta_play">Грати за&nbsp;Кирила <span data-icon="arrow"></span></a>
-          <a class="btn btn--secondary" href="#prognoz" data-track="cta_forecast">Вгадати вагу у&nbsp;фіналі <span data-icon="down"></span></a>
+          <a class="btn btn--secondary" href="#prognoz" data-track="cta_forecast">Вгадати вагу <span data-icon="down"></span></a>
+          <button class="btn btn--secondary btn--support" type="button" data-card-open="hero"><span data-icon="heart"></span>Підтримати Кирила</button>
         </div>
       </div>
     </section>
@@ -138,8 +139,9 @@
               <div class="slider__ticks" aria-hidden="true"><span style="--p:0">70</span><span style="--p:0.2">90</span><span style="--p:0.4">110</span><span style="--p:0.6">130</span><span style="--p:0.8">150</span><span style="--p:1">170</span></div>
             </div>
             <div class="field">
-              <label for="fc-nick" class="field__label">Твій @нік в&nbsp;Instagram або TikTok <span class="field__opt">(для&nbsp;топу й&nbsp;вручення сюрпризу)</span></label>
-              <input id="fc-nick" class="field__input" type="text" name="nick" maxlength="20" autocomplete="nickname" inputmode="text" enterkeyhint="done" placeholder="Наприклад, @lozova_fan" data-forecast-nick>
+              <label for="fc-nick" class="field__label">Твій @нік в&nbsp;Instagram чи&nbsp;TikTok</label>
+              <input id="fc-nick" class="field__input" type="text" name="nick" maxlength="20" autocomplete="nickname" inputmode="text" enterkeyhint="done" placeholder="@lozova_fan" data-forecast-nick>
+              <p class="field__hint" data-forecast-nick-hint>Потрібен, щоб Кирило міг написати тобі, якщо твій прогноз переможе 3&nbsp;січня.</p>
               <p class="field__error" data-forecast-error role="alert" hidden></p>
             </div>
             <div class="ticket__perf" aria-hidden="true"></div>
@@ -193,7 +195,7 @@
             <p class="tjar__meta" data-route-meta>Ціль 50&nbsp;000&nbsp;₴ до&nbsp;фіналу</p>
             <button class="btn btn--primary btn--block" type="button" data-card-open="jar"><span data-icon="heart"></span>Поповнити банку</button>
             <button class="btn btn--secondary btn--block" type="button" data-board-open>Сісти на&nbsp;потяг: код для&nbsp;ніку <span data-icon="ticket"></span></button>
-            <p class="tjar__tiers">Переказ на&nbsp;картку банки з&nbsp;будь-якого банку. Від&nbsp;50&nbsp;₴: іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴: твій нік на&nbsp;розтяжці над коліями в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті видно тільки рівень.</p>
+            <p class="tjar__tiers">Оплата в&nbsp;2&nbsp;кліки: картка, Apple Pay, Google Pay або крипто. Від&nbsp;50&nbsp;₴: іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴: твій нік на&nbsp;розтяжці над коліями в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті видно тільки рівень.</p>
           </div>
           <div class="myticket reveal" data-myticket hidden aria-live="polite"></div>
         </div>
@@ -296,7 +298,7 @@
         <button class="icon-btn" type="button" data-board-close aria-label="Закрити"><span data-icon="close"></span></button>
       </div>
       <form class="board-sheet__step" data-board-form novalidate>
-        <p class="board-sheet__text">Даємо код, ти&nbsp;переказуєш на&nbsp;картку банки з&nbsp;цим кодом у&nbsp;коментарі, і&nbsp;за&nbsp;хвилину-дві тут з’явиться твій квиток із&nbsp;номером місця.</p>
+        <p class="board-sheet__text">Даємо код, ти&nbsp;вставляєш цей код у&nbsp;повідомлення до&nbsp;донату, і&nbsp;за&nbsp;хвилину-дві тут з’явиться твій квиток із&nbsp;номером місця.</p>
         <ul class="board-sheet__tiers">
           <li><b>від 50&nbsp;₴</b><span>квиток для&nbsp;сторіс і&nbsp;значок «Почесний пасажир» біля ніку в&nbsp;рекордах</span></li>
           <li><b>від 200&nbsp;₴</b><span>твій нік на&nbsp;розтяжці над коліями в&nbsp;грі</span></li>
@@ -312,7 +314,7 @@
       <div class="board-sheet__step" data-board-code hidden>
         <p class="label label--shirt">Твій код</p>
         <p class="board-sheet__code"><span class="flaps flaps--big" data-flap="code" data-len="7" role="img"></span></p>
-        <p class="board-sheet__text" data-board-hint>Код уже скопійовано. Встав його в&nbsp;коментар до&nbsp;переказу на&nbsp;картку банки: за&nbsp;ним ми&nbsp;знайдемо твій донат.</p>
+        <p class="board-sheet__text" data-board-hint>Код уже скопійовано. Встав його в&nbsp;повідомлення до&nbsp;донату: за&nbsp;ним ми&nbsp;знайдемо твій донат.</p>
         <button class="btn btn--primary btn--block" type="button" data-board-jar><span data-icon="heart"></span>Поповнити банку</button>
         <button class="btn btn--secondary btn--block" type="button" data-board-copy><span data-icon="ticket"></span>Скопіювати код</button>
         <p class="sheet__hint" data-board-copied role="status"></p>
