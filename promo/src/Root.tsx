@@ -1,7 +1,7 @@
 import React from 'react';
-import { Composition } from 'remotion';
+import { Composition, Still } from 'remotion';
 import { PromoReels } from './PromoReels';
-import { PromoEp11 } from './PromoEp11';
+import { PromoEp11, WantedCover } from './PromoEp11';
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -17,8 +17,14 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="PromoEp11"
         component={PromoEp11}
-        durationInFrames={1440}
+        durationInFrames={1500}
         fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Still
+        id="PromoEp11Cover"
+        component={WantedCover}
         width={1080}
         height={1920}
       />
