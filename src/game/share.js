@@ -30,7 +30,7 @@ export function readChallenge(q = new URLSearchParams(location.search)) {
 }
 
 /** → Promise<Blob> карточки 1080×1920. */
-export async function renderCard(res, { achievements = [], daily = true, best = null } = {}) {
+export async function renderCard(res, { achievements = [], daily = true, best = null, antiBonus = false } = {}) {
   await Promise.all([document.fonts.load(D(100)), document.fonts.load(T(40)), document.fonts.load(T(40, 400))]).catch(() => {});
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -45,6 +45,8 @@ export async function renderCard(res, { achievements = [], daily = true, best = 
   const where = res.reason === 'finish' ? 'добіг до кінцевої' : res.station === 0 ? 'ще в Лозовій' : `добіг до ${st.gen}`;
 
   drawPoster(g, res, kgText, gained, where);
+
+  if (antiBonus && !gained) eventBadge(g, 1345);
 
   // досягнення цього забігу
   if (achievements.length) {
@@ -109,6 +111,19 @@ function chip(g, x, y, text) {
   g.strokeStyle = '#FFD23F88'; g.lineWidth = 2; round(g, x, y, w, 66, 33); g.stroke();
   g.fillStyle = C.shirt; g.beginPath(); g.arc(x + 38, y + 33, 12, 0, 7); g.fill();
   g.textAlign = 'left'; g.fillText(text, x + 64, y + 45);
+}
+function eventBadge(g, y) {
+  const txt = '★ ПРОТИ АНТИБОНУСУ · −45+ КГ · 11 ЕФІР ★';
+  g.font = D(30);
+  const w = Math.min(W - 140, g.measureText(txt).width + 92);
+  const x = (W - w) / 2;
+  g.save();
+  g.shadowColor = '#FFD23F55'; g.shadowBlur = 24;
+  g.fillStyle = '#181408e6'; round(g, x, y, w, 68, 16); g.fill();
+  g.restore();
+  g.strokeStyle = C.shirt; g.lineWidth = 3; round(g, x, y, w, 68, 16); g.stroke();
+  g.strokeStyle = '#FFD23F55'; g.lineWidth = 1.5; round(g, x + 6, y + 6, w - 12, 56, 11); g.stroke();
+  g.fillStyle = C.shirt; g.textAlign = 'center'; g.fillText(txt, W / 2, y + 45);
 }
 function fit(g, text, x, y, maxW, align = 'left') {
   g.textAlign = align;

@@ -17,6 +17,7 @@ import { installCutscene } from './cutscene.js';
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
 const boardP = api.getBoard().catch(() => null);
+const eventP = api.getEvent().catch(() => null);
 const MISSIONS = [
   'Скинь 15+ кг у «Рейсі дня»',
   'Зроби 3 увороти «Ледь не зачепив!»',
@@ -152,8 +153,19 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   try { runner = await Runner.create({ canvas, park, items, heroes, reduced }, nextTask); } catch (e) { console.error(e); noGl(); return; }
   window.__zkGame = { runner, hooks }; // для автотестів і консолі
   const daySeedV = seed;
-  let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [];
+  let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [], eventState = null;
   const rival = readChallenge();
+  const renderEvBox = () => {
+    const box = $('evBox');
+    if (!box) return;
+    if (!eventState?.ok || !eventState.active) { box.hidden = true; return; }
+    const goal = Math.max(1, Number(eventState.goal_kg) || 5000);
+    const kg = Math.max(0, Math.round(Number(eventState.total_kg) || 0));
+    const pct = Math.min(100, (kg / goal) * 100);
+    box.innerHTML = `<div class="evbox__top"><b>Івент до 20.12 · Проти антибонусу</b><span>−${nf.format(kg)} / ${nf.format(goal)} кг</span></div><div class="evbox__bar" aria-hidden="true"><i style="transform:scaleX(${(pct / 100).toFixed(4)})"></i></div><p class="evbox__hint">Скинь ≥ 45 кг → золотий штамп у сторіс · Топ-3 дня в Stories Кирила</p>`;
+    box.hidden = false;
+  };
+  eventP.then((ev) => { if (ev?.ok) { eventState = ev; renderEvBox(); } }).catch(() => {});
   await nextTask(); // конструктор і reset — різні задачі, а не одна довга
   installCutscene({ runner, hooks });
   runner.reset(runSeed);
@@ -302,6 +314,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     return { x: (pv.x * 0.5 + 0.5) * innerWidth, y: (-pv.y * 0.5 + 0.5) * innerHeight, behind: pv.z > 1 };
   }
   function popup({ text, kind, label, kg }) {
+    if (eventState?.active && kind === 'bad' && kg > 0 && label) label = `АНТИБОНУС! · ${label}`;
     const box = $('popups');
     const same = kg != null && [...box.children].find((c) => c.dataset.label === label && c.getAnimations()[0]?.currentTime < 500);
     if (same) {
@@ -536,6 +549,26 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     ach.hidden = !lastAch.length;
     ach.innerHTML = lastAch.map((a) => `<span class="achip"><b></b><span></span></span>`).join('');
     [...ach.children].forEach((c, i) => { c.querySelector('b').textContent = lastAch[i].title; c.querySelector('span').textContent = lastAch[i].text; c.title = lastAch[i].text; });
+    const endEv = $('endEvent');
+    if (endEv) {
+      if (eventState?.active && !gained && result.kg > 0) {
+        eventState.total_kg = Number(eventState.total_kg || 0) + Math.min(100, result.kg);
+        eventState.runs = Number(eventState.runs || 0) + 1;
+        renderEvBox();
+        const goal = Math.max(1, Number(eventState.goal_kg) || 5000);
+        const total = Math.round(eventState.total_kg);
+        if (result.kg >= 45) {
+          endEv.setAttribute('data-hero', '');
+          endEv.innerHTML = `<b>★ ПРОТИ АНТИБОНУСУ · −45+ КГ</b><span>Повторив результат Кирила! Золотий штамп уже на картці «У сторіс»</span>`;
+        } else {
+          endEv.removeAttribute('data-hero');
+          endEv.innerHTML = `<b>+${fmtKg(result.kg)} кг у народні −5 000 кг</b><span>Разом −${nf.format(total)} / ${nf.format(goal)} кг · до штампу ще ${fmtKg(45 - result.kg)} кг</span>`;
+        }
+        endEv.hidden = false;
+      } else {
+        endEv.hidden = true;
+      }
+    }
     paintTasks($('endTasks'), addToDaily(daySeedV, result));
     // рекорд — лише «Рейс дня»; якщо нік уже збережено — автозапис кращого результату без зайвого кліку
     const fresh = mode === 'day' && saveBest(runSeed, result);
@@ -580,7 +613,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   $('shareCard').addEventListener('click', async () => {
     if (!lastResult) return;
     const msg = $('shareMsg'); msg.removeAttribute('data-tone'); msg.textContent = 'Друкуємо квиток…';
-    const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { achievements: lastAch, daily: mode === 'day' });
+    const antiBonus = Boolean(eventState?.active && lastResult.weight <= 190 && lastResult.kg >= 45);
+    const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { achievements: lastAch, daily: mode === 'day', antiBonus });
     const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
     const r = await shareCard(blob, { text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Твоя черга!`, url });
     if (r === 'shared' || r === 'downloaded') track('share', { k: 'card' });

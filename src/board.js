@@ -39,10 +39,13 @@ export function renderBoard(b) {
   const label = `Вага ${kgText} кілограма`;
   setFlaps($('[data-flap="hero"]'), kgText, { label });
 
+  const isHomeStretch = s.last.episode >= 11 && !b.resultPublished;
   const status = $('[data-hero-status]');
   status.innerHTML = s.onlyStart
     ? `<i class="lamp-dot lamp-dot--amber"></i><span>Старт · ${dateUa(s.last.airedOn || '2026-10-04')}</span>`
-    : `<i class="lamp-dot"></i><span>Ефір ${s.last.episode} · ${dateUa(s.last.airedOn)}</span>`;
+    : isHomeStretch
+      ? `<i class="lamp-dot lamp-dot--amber"></i><span>Ефір ${s.last.episode} · Домашній рейс</span>`
+      : `<i class="lamp-dot"></i><span>Ефір ${s.last.episode} · ${dateUa(s.last.airedOn)}</span>`;
   if (b.fromCache) status.innerHTML = '<i class="lamp-dot lamp-dot--red"></i><span>Офлайн · останнє табло</span>';
 
   const delta = $('[data-hero-delta]');
@@ -64,12 +67,17 @@ export function renderBoard(b) {
   };
   onceVisible(tablo, run);
 
-  $('[data-tablo-note]').textContent = s.onlyStart
-    ? 'Поки на табло лише старт. Перше зважування з’явиться тут після ефіру, заглядай у неділю ввечері.'
-    : s.week > 0
-      ? 'Цього тижня стрілка пішла вгору. Буває. Залізо гартують і так: наступна станція все одно попереду.'
-      : '';
-  $('[data-updated]').textContent = s.onlyStart ? 'Оновлюється після кожного ефіру' : `Оновлено після ефіру ${s.last.episode}`;
+  const note = $('[data-tablo-note]');
+  if (s.onlyStart) {
+    note.textContent = 'Поки на табло лише старт. Перше зважування з’явиться тут після ефіру, заглядай у неділю ввечері.';
+  } else if (isHomeStretch) {
+    note.innerHTML = `<div class="tablo__ep11"><span class="tablo__pill"><i class="lamp-dot lamp-dot--red"></i>Ефір ${s.last.episode} · −5&nbsp;кг і&nbsp;виліт через антибонус → Домашній рейс</span><p>«З&nbsp;шоу вибили, з&nbsp;колії&nbsp;— ні. До&nbsp;фіналу 3&nbsp;січня мене не&nbsp;покажуть по&nbsp;ТБ: тренуюсь удома сам. Скільки буде на&nbsp;вагах?»</p></div>`;
+  } else if (s.week > 0) {
+    note.textContent = 'Цього тижня стрілка пішла вгору. Буває. Залізо гартують і так: наступна станція все одно попереду.';
+  } else {
+    note.textContent = '';
+  }
+  $('[data-updated]').textContent = s.onlyStart ? 'Оновлюється після кожного ефіру' : isHomeStretch ? 'Темний перегін до фіналу 3 січня' : `Оновлено після ефіру ${s.last.episode}`;
 
   // Колія і графік — коли блок близько до екрана: без примусової розкладки на старті
   const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); renderRail(b, s); renderChart(b, s); } }, { rootMargin: '400px' });
@@ -129,28 +137,43 @@ function renderRail(b, s) {
   }
 }
 
-// График по эфирам: ступени-шпалы, как профиль пути
+// График по эфирам: ступени-шпалы, как профиль пути (+ «Темний перегін» після 11 ефіру)
 function renderChart(b, s) {
   const el = $('[data-chart]');
   if (s.list.length < 2) { el.hidden = true; return; }
   el.hidden = false;
-  const W = Math.max(320, el.clientWidth || 1000), H = W < 600 ? 180 : 240, pl = 8, pr = 8, pt = 24, pb = 36;
+  const darkStretch = s.last.episode >= 11 && !b.resultPublished;
+  const W = Math.max(320, el.clientWidth || 1000), H = W < 600 ? 188 : 248, pl = 8, pr = darkStretch ? 22 : 8, pt = 28, pb = 36;
   const kgs = s.list.map((w) => w.kg);
-  const max = Math.max(b.startKg, ...kgs), min = Math.min(...kgs) - 6;
-  const X = (i) => pl + (i / (s.list.length - 1)) * (W - pl - pr);
+  const max = Math.max(b.startKg, ...kgs), min = Math.min(...kgs) - (darkStretch ? 22 : 6);
+  const cols = darkStretch ? s.list.length + 1 : s.list.length;
+  const X = (i) => pl + (i / (cols - 1)) * (W - pl - pr);
   const Y = (kg) => pt + ((max - kg) / (max - min)) * (H - pt - pb);
   const pts = s.list.map((w, i) => `${X(i)},${Y(w.kg)}`).join(' ');
-  const area = `M${X(0)},${H - pb} L${pts.replaceAll(' ', ' L')} L${X(s.list.length - 1)},${H - pb} Z`;
-  const dots = s.list.map((w, i) => `<circle cx="${X(i)}" cy="${Y(w.kg)}" r="${i === s.list.length - 1 ? 6 : 3.5}" fill="${i === s.list.length - 1 ? '#FFD23F' : '#AEB7D6'}"/>
+  const lastIdx = s.list.length - 1;
+  const area = `M${X(0)},${H - pb} L${pts.replaceAll(' ', ' L')} L${X(lastIdx)},${H - pb} Z`;
+  const dots = s.list.map((w, i) => `<circle cx="${X(i)}" cy="${Y(w.kg)}" r="${i === lastIdx ? 6 : 3.5}" fill="${i === lastIdx ? '#FFD23F' : '#AEB7D6'}"/>
     <text x="${X(i)}" y="${H - 10}" text-anchor="middle" class="rail__label">${w.episode || 'Старт'}</text>`).join('');
+  let darkSvg = '';
+  if (darkStretch) {
+    const xLast = X(lastIdx), xEnd = X(lastIdx + 1);
+    const yLast = Y(s.last.kg), mysteryKg = Math.max(min + 6, s.last.kg - 18), yEnd = Y(mysteryKg);
+    darkSvg = `<rect x="${xLast}" y="${pt - 8}" width="${xEnd - xLast}" height="${H - pb - pt + 8}" fill="#ffd23f0a" rx="6"/>
+      <text x="${(xLast + xEnd) / 2}" y="${pt + 8}" text-anchor="middle" class="rail__label">${W < 520 ? 'Тиша' : 'Темний перегін'}</text>
+      <line x1="${xLast}" y1="${yLast}" x2="${xEnd}" y2="${yEnd}" stroke="#FFD23F" stroke-width="2.5" stroke-dasharray="6 6" opacity="0.88"/>
+      <circle cx="${xEnd}" cy="${yEnd}" r="6" fill="#0A1228" stroke="#FFD23F" stroke-width="2.5" stroke-dasharray="3 2"/>
+      <text x="${xEnd}" y="${yEnd - 18}" text-anchor="end" class="rail__label rail__label--goal">? кг</text>
+      <text x="${xEnd}" y="${H - 10}" text-anchor="middle" class="rail__label rail__label--goal">3.01</text>`;
+  }
   el.innerHTML = `<p class="label chart__title">Вага по ефірах</p>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Графік ваги по ефірах: ${s.list.map((w) => `${w.episode ? `ефір ${w.episode}` : 'старт'} — ${fmtKg(w.kg)} кг`).join(', ')}">
       <defs><linearGradient id="g-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD23F" stop-opacity=".22"/><stop offset="1" stop-color="#FFD23F" stop-opacity="0"/></linearGradient></defs>
-      <line x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}" stroke="#1B2A57"/>
+      <line x1="${pl}" x2="${W - (darkStretch ? 8 : pr)}" y1="${H - pb}" y2="${H - pb}" stroke="#1B2A57"/>
       <path d="${area}" fill="url(#g-area)"/>
+      ${darkSvg}
       <polyline points="${pts}" fill="none" stroke="#FFD23F" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
       ${dots}
-      <text x="${X(s.list.length - 1) - 10}" y="${Y(s.last.kg) - 14}" text-anchor="end" class="rail__label rail__label--on">${fmtKg(s.last.kg)} кг</text>
+      <text x="${X(lastIdx) - (darkStretch ? 4 : 10)}" y="${Y(s.last.kg) - 14}" text-anchor="end" class="rail__label rail__label--on">${fmtKg(s.last.kg)} кг</text>
     </svg>`;
 }
 
