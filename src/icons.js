@@ -16,6 +16,7 @@ export const icons = {
   train: p('<rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 11h14M9 21l-2-4M15 21l2-4M9 14h.01M15 14h.01"/>'),
   heart: p('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>'),
   instagram: p('<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.2 6.8h.01"/>'),
+  threads: p('<path d="M15.8 12a3.8 3.8 0 1 0-1.1 2.7c1.2.8 3.1.4 3.8-1.4.8-2.2-.1-6.1-3.4-7.8A7.8 7.8 0 1 0 17.8 18"/>'),
   tiktok: p('<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3a5 5 0 0 0 5 5"/>'),
   telegram: p('<path d="m21 4-3 16-6.5-5.5L18 8l-9 5.5L3 11.5Z"/>'),
   youtube: p('<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9.5 5 2.5-5 2.5Z"/>'),

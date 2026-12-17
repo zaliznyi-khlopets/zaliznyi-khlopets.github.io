@@ -20,3 +20,7 @@ promo/out/
 promo/public/clips/
 promo/public/audio/
 supabase/.temp/
+content-machine/.env
+content-machine/local/
+content-machine/drafts/
+content-machine/tokens/

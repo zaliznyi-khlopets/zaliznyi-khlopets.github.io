@@ -10,6 +10,7 @@ export type Cmd =
   | { type: "stats" }
   | { type: "donors" }
   | { type: "jar" }
+  | { type: "queue" }
   | { type: "invite" }
   | { type: "del"; nick: string }
   | { type: "weight"; kg: number; episode: number; publish: PublishSpec | null }
@@ -72,6 +73,7 @@ export function parseCommand(text: string): Cmd {
       case "stats": return { type: "stats" };
       case "donors": return { type: "donors" };
       case "jar": return { type: "jar" };
+      case "queue": return { type: "queue" };
       case "invite": return { type: "invite" };
       case "del": return arg ? { type: "del", nick: arg } : { type: "invalid", hint: "Напиши так: /del нік" };
       default: return { type: "unknown" };
