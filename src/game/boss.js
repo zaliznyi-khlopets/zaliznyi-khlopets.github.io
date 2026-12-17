@@ -2,7 +2,7 @@
 import {
   Group, Mesh, BoxGeometry, PlaneGeometry, RingGeometry,
   MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending, DoubleSide,
-  CanvasTexture, SRGBColorSpace, MathUtils,
+  CanvasTexture, SRGBColorSpace, RepeatWrapping, MathUtils,
 } from 'three';
 import { LANES, GLOW } from './world.js';
 import { sfx, vibrate } from './audio.js';
@@ -15,6 +15,26 @@ export const BOSS_DEFS = [
 
 const DEF_BY_ID = Object.fromEntries(BOSS_DEFS.map((d) => [d.id, d]));
 const fmtDelta = (kg) => `${kg < 0 ? '−' : '+'}${Math.abs(kg).toFixed(1).replace('.', ',')} кг`;
+
+function chevronTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 128, 128);
+  const grad = g.createLinearGradient(0, 0, 128, 0);
+  grad.addColorStop(0, 'rgba(255,59,48,0.08)');
+  grad.addColorStop(0.5, 'rgba(255,59,48,0.42)');
+  grad.addColorStop(1, 'rgba(255,59,48,0.08)');
+  g.fillStyle = grad; g.fillRect(10, 0, 108, 128);
+  g.strokeStyle = '#ff9f43'; g.lineWidth = 10; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const y of [36, 98]) {
+    g.beginPath(); g.moveTo(28, y - 22); g.lineTo(64, y + 10); g.lineTo(100, y - 22); g.stroke();
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(1, 7);
+  return t;
+}
 
 function gateBannerTex(text, sub, bg, fg, border) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 160;
@@ -56,15 +76,16 @@ export class BossController {
   }
 
   buildVisuals() {
-    // 1. Телеграф-смуги попередження на коліях
+    // 1. Телеграф-смуги попередження на коліях з рухомими шевронами >>>
     const beamGeo = new PlaneGeometry(2.45, 42);
     beamGeo.rotateX(-Math.PI / 2);
+    this.chevronTex = chevronTexture();
     this.telegraphs = LANES.map((x) => {
       const m = new Mesh(beamGeo, new MeshBasicMaterial({
-        color: 0xff3b30, transparent: true, opacity: 0,
-        blending: AdditiveBlending, depthWrite: false,
+        map: this.chevronTex, color: 0xffffff, transparent: true, opacity: 0,
+        blending: AdditiveBlending, depthWrite: false, toneMapped: false,
       }));
-      m.position.set(x, 0.04, 0);
+      m.position.set(x, 0.045, 0);
       m.visible = false;
       this.scene.add(m);
       return m;
@@ -91,7 +112,7 @@ export class BossController {
     this.parryHalo.visible = false;
     this.scene.add(this.parryHalo);
 
-    // 3. Бос 2: Броньований Потяг-Буфет (вагон + маячки + 4 золоті замки)
+    // 3. Бос 2: Броньований Потяг-Буфет (вагон + мигалка + неонові замки)
     this.buffetGroup = new Group();
     const models = this.r.park.models || {};
     const carName = models.kupe ? 'kupe' : models.boxcar ? 'boxcar' : Object.keys(models)[0];
@@ -102,15 +123,18 @@ export class BossController {
       this.buffetGroup.add(car);
     }
     const beaconGeo = new BoxGeometry(0.45, 0.35, 0.35);
-    this.beaconMat = new MeshBasicMaterial({ color: 0xff3b30 });
+    this.beaconMat = new MeshBasicMaterial({ color: 0xff3b30, toneMapped: false });
     const rearZ = 0.08;
     for (const sx of [-0.95, 0.95]) {
       const b = new Mesh(beaconGeo, this.beaconMat);
       b.position.set(sx, 3.65, rearZ);
       this.buffetGroup.add(b);
     }
+    const bar = new Mesh(new BoxGeometry(1.85, 0.14, 0.2), new MeshBasicMaterial({ color: 0xff5544, toneMapped: false }));
+    bar.position.set(0, 3.62, rearZ);
+    this.buffetGroup.add(bar);
     const lockGeo = new BoxGeometry(0.44, 0.52, 0.24);
-    const lockMat = new MeshStandardMaterial({ color: 0xffd23f, emissive: 0x664400, metalness: 0.7, roughness: 0.25 });
+    const lockMat = new MeshStandardMaterial({ color: 0xffd23f, emissive: 0x996600, metalness: 0.78, roughness: 0.2 });
     this.locks = [-0.9, -0.3, 0.3, 0.9].map((lx, i) => {
       const lock = new Mesh(lockGeo, lockMat);
       lock.position.set(lx, 1.55 + (i % 2) * 0.45, rearZ + 0.14);
@@ -120,29 +144,32 @@ export class BossController {
     this.buffetGroup.visible = false;
     this.scene.add(this.buffetGroup);
 
-    // 4. Бос 3: Ворота вибору «Антибонус vs Зелений коридор»
+    // 4. Бос 3: Неонові ворота вибору «Антибонус vs Зелений коридор»
     this.gatesGroup = new Group();
     this.redTex = gateBannerTex('АНТИБОНУС', '+4,0 КГ', '#2b0908', '#ff5544', '#ff5544');
     this.greenTex = gateBannerTex('ЧИСТИЙ ПРОХІД', '−3 КГ + УДАР', '#082419', '#35e08b', '#35e08b');
-    const pillarGeo = new BoxGeometry(0.24, 3.8, 0.24);
+    const pillarGeo = new BoxGeometry(0.24, 3.85, 0.24);
+    const beamTopGeo = new BoxGeometry(2.64, 0.16, 0.22);
     const signGeo = new PlaneGeometry(2.6, 0.85);
     const fieldGeo = new PlaneGeometry(2.3, 2.8);
     this.gateLanes = LANES.map((x) => {
       const g = new Group();
       g.position.set(x, 0, 0);
-      const pillarMat = new MeshStandardMaterial({ color: 0xff5544, emissive: 0x441100, roughness: 0.4 });
-      const pL = new Mesh(pillarGeo, pillarMat); pL.position.set(-1.2, 1.9, 0);
-      const pR = new Mesh(pillarGeo, pillarMat); pR.position.set(1.2, 1.9, 0);
-      const signMat = new MeshBasicMaterial({ map: this.redTex, side: DoubleSide });
+      const pillarMat = new MeshStandardMaterial({ color: 0xff5544, emissive: 0x551200, metalness: 0.5, roughness: 0.35 });
+      const tubeMat = new MeshBasicMaterial({ color: 0xff5544, toneMapped: false });
+      const pL = new Mesh(pillarGeo, pillarMat); pL.position.set(-1.2, 1.92, 0); pL.castShadow = true;
+      const pR = new Mesh(pillarGeo, pillarMat); pR.position.set(1.2, 1.92, 0); pR.castShadow = true;
+      const topTube = new Mesh(beamTopGeo, tubeMat); topTube.position.set(0, 3.85, 0);
+      const signMat = new MeshBasicMaterial({ map: this.redTex, side: DoubleSide, toneMapped: false });
       const sign = new Mesh(signGeo, signMat); sign.position.set(0, 3.35, 0);
       const fieldMat = new MeshBasicMaterial({
-        color: 0xff4433, transparent: true, opacity: 0.26,
-        side: DoubleSide, blending: AdditiveBlending, depthWrite: false,
+        color: 0xff4433, transparent: true, opacity: 0.28,
+        side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
       });
       const field = new Mesh(fieldGeo, fieldMat); field.position.set(0, 1.45, 0);
-      g.add(pL, pR, sign, field);
+      g.add(pL, pR, topTube, sign, field);
       this.gatesGroup.add(g);
-      return { g, pillarMat, signMat, fieldMat };
+      return { g, pillarMat, tubeMat, signMat, fieldMat };
     });
     this.gatesGroup.visible = false;
     this.scene.add(this.gatesGroup);
@@ -274,7 +301,8 @@ export class BossController {
       const good = i === goodLane;
       const gl = this.gateLanes[i];
       gl.pillarMat.color.setHex(good ? 0x35e08b : 0xff5544);
-      gl.pillarMat.emissive.setHex(good ? 0x0b4428 : 0x441100);
+      gl.pillarMat.emissive.setHex(good ? 0x0b5430 : 0x551200);
+      gl.tubeMat.color.setHex(good ? 0x35e08b : 0xff5544);
       gl.signMat.map = good ? this.greenTex : this.redTex;
       gl.signMat.needsUpdate = true;
       gl.fieldMat.color.setHex(good ? 0x35e08b : 0xff3b30);
@@ -331,6 +359,7 @@ export class BossController {
     this.r.addKg(kg, true);
     this.r.addWill(26);
     this.r.burst(LANES[best.lane], best.y, -best.d, 0x00f5d4, 24, 4.6, 5.2);
+    this.r.triggerRing?.(LANES[best.lane], 0.12, -best.d, 0x00f5d4);
     this.r.emit('popup', { text: 'ВІДБИВ! ×2', kind: 'power', label: fmtDelta(kg) });
     return true;
   }
@@ -349,6 +378,7 @@ export class BossController {
     const reward = -(def.rewardKg + lap * 2);
     this.r.addKg(reward, true);
     this.r.burst(this.r.p.x, this.r.p.y + 1.5, -(this.r.d + 10), 0xffd23f, 36, 6.2, 6.5);
+    this.r.triggerRing?.(this.r.p.x, 0.12, -(this.r.d + 10), 0xffd23f);
     this.r.emit('popup', {
       text: id === 3 ? 'АНТИБОНУС ЗЛАМАНО!' : 'БОСА ПОДОЛАНО!',
       kind: 'power',
@@ -391,10 +421,11 @@ export class BossController {
       this.beaconMat.color.setHex(blink ? 0xff3b30 : 0xffd23f);
     }
 
-    // 2. Телеграфи попереджень на коліях
+    // 2. Телеграфи попереджень на коліях (з анімованими шевронами)
     if (this.telegraphT > 0) {
       this.telegraphT = Math.max(0, this.telegraphT - dt);
-      const pulse = 0.25 + Math.abs(Math.sin(this.t * 16)) * 0.45;
+      if (this.chevronTex) this.chevronTex.offset.y -= dt * 3.8;
+      const pulse = 0.55 + Math.abs(Math.sin(this.t * 16)) * 0.4;
       for (let i = 0; i < 3; i++) {
         const m = this.telegraphs[i];
         const on = this.telegraphLanes.includes(i) && this.telegraphT > 0;
@@ -558,5 +589,12 @@ export class BossController {
     }
 
     if (this.t >= def.duration && this.hp > 0) this.retreat();
+  }
+
+  getLightSpec() {
+    if (!this.active) return null;
+    if (this.id === 2) return { x: this.bossX, y: 3.2, z: -this.r.d - 18.5, color: 0xff5544, intensity: 6.5 };
+    if (this.id === 3 && this.gateWave) return { x: LANES[this.gateWave.goodLane], y: 3.2, z: -this.gateWave.d + 2, color: 0x35e08b, intensity: 7.0 };
+    return { x: this.bossX, y: 2.5, z: -this.r.d - 15.5, color: 0xff6b35, intensity: 4.5 };
   }
 }

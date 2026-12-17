@@ -3,13 +3,13 @@
 // У кадрі нічого не створюється: пули інстансів, переписувані масиви, одні й ті самі об'єкти подій.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
-  AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight,
-  Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
+  AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFSoftShadowMap,
+  Mesh, PlaneGeometry, RingGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
 } from 'three';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
 import { sfx, vibrate } from './audio.js';
-import { Fxaa } from './post.js';
+import { Fxaa, GRADE } from './post.js';
 import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes } from './patterns.js';
 import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
@@ -61,16 +61,20 @@ export class Runner {
     this.park = park; this.items = items;
     this.listeners = {};
     const aaQ = new URLSearchParams(location.search).get('aa');
-    const aa = aaQ ? aaQ === '1' : devicePixelRatio < 1.5 && (!weakGpu() || innerWidth * innerHeight < 1.1e6);
+    const usePost = new URLSearchParams(location.search).get('fxaa') !== '0';
+    const aa = !usePost && (aaQ ? aaQ === '1' : devicePixelRatio < 1.5 && (!weakGpu() || innerWidth * innerHeight < 1.1e6));
     const r = this.renderer = new WebGLRenderer({ canvas, antialias: aa, powerPreference: 'high-performance', stencil: false });
-    this.fxaa = !aa && new URLSearchParams(location.search).get('fxaa') !== '0' ? new Fxaa(r) : null;
+    this.fxaa = usePost ? new Fxaa(r) : null;
     this.dpr = Math.min(devicePixelRatio, 1.5);
     r.setPixelRatio(this.dpr);
     r.outputColorSpace = SRGBColorSpace;
-    r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.2;
+    r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.24;
+    r.shadowMap.enabled = !weakGpu();
+    r.shadowMap.type = PCFSoftShadowMap;
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(60, 1, 0.1, 500);
     this.world = new World(this.scene, park, { reduced });
+    this.world.buildEnv(r);
     // контактний дріт над колією: коли камера над ним (Кирило на даху), він ріже кадр навпіл крізь героя — гасимо
     this.wireMat = this.world.wires?.material || null;
     if (this.wireMat) this.wireMat.transparent = true;
@@ -152,6 +156,30 @@ export class Runner {
     );
     this.heroBeam.visible = false;
     this.scene.add(this.heroBeam);
+    this.heroLight = new PointLight(0xffd23f, 0, 18, 1.5);
+    this.actionLight = new PointLight(0xfff0cc, 0, 28, 1.5);
+    this.scene.add(this.heroLight, this.actionLight);
+    this.shockRing = new Mesh(
+      new RingGeometry(0.55, 1.15, 32).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0, side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false }),
+    );
+    this.shockRing.visible = false;
+    this.shockT = 0;
+    this.scene.add(this.shockRing);
+    // 3D-шлейф швидкості за Кирилом (0 алокацій у кадрі)
+    this.trailN = 14;
+    this.trailPts = Array.from({ length: 14 }, () => new Vector3());
+    this.trailPos = new Float32Array(14 * 2 * 3);
+    const tg = new BufferGeometry();
+    tg.setAttribute('position', new BufferAttribute(this.trailPos, 3));
+    const idx = [];
+    for (let i = 0; i < 13; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, b, d, c); }
+    tg.setIndex(idx);
+    this.trailMat = new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.42, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+    this.trailMesh = new Mesh(tg, this.trailMat);
+    this.trailMesh.frustumCulled = false;
+    this.trailMesh.visible = false;
+    this.scene.add(this.trailMesh);
     this.boss = new BossController(this);
     this.skin = 'default';
     this.forceDark = null;
@@ -219,6 +247,11 @@ export class Runner {
     this.world.goTo(0, true);
     this.world.station(0, this.park);
     this.boostTrain.visible = false; this.water.visible = false; this.heroBeam.visible = false;
+    this.heroLight.intensity = 0; this.actionLight.intensity = 0;
+    this.shockRing.visible = false; this.shockT = 0;
+    this.trailMesh.visible = false;
+    for (let i = 0; i < this.trailN; i++) this.trailPts[i].set(0, 0.4, 0);
+    GRADE.ab.value = 0; GRADE.bloom.value = 0.44;
     if (this.fxLife) { this.fxLife.fill(0); this.fxPos.fill(-999); this.fxCol.fill(0); }
     this.kirill.object.rotation.set(0, 0, 0);
     this.kirill.setSkin(this.skin); this.kirill.setIronGlow(false);
@@ -304,6 +337,7 @@ export class Runner {
     p.takeoff = p.y;
     this.kirill.play('Jump', { fade: 0.04, timeScale: 1.5 });
     this.burst(p.x, p.y + 0.3, -this.d, 0x00f5d4, 14, 3.2, 3.4);
+    this.triggerRing(p.x, p.y + 0.1, -this.d, 0x00f5d4);
     sfx.jump(); vibrate([8, 12]);
   }
 
@@ -489,6 +523,7 @@ export class Runner {
       if (this.hitStop > 0) {
         this.hitStop = Math.max(0, this.hitStop - dt);
         this.updateFx(dt * 0.25);
+        this.updateShockAndTrail(dt * 0.25);
         this.updateCamera(dt * 0.2);
       } else {
         let slowK = 1;
@@ -506,6 +541,7 @@ export class Runner {
         this.kirill.update(simDt); this.coach.update(simDt); this.coach.updateProps?.();
         this.animatePickups(simDt);
         this.updateFx(simDt);
+        this.updateShockAndTrail(simDt);
         this.world.update(simDt, -this.d, this.camera);
         this.updateCamera(dt);
       }
@@ -647,6 +683,7 @@ export class Runner {
     this.checkNearMiss();
     this.collect(dt);
     if (this.boss.active) this.boss.update(dt);
+    this.updateDynamicLights(dt);
     if (this.state !== 'run') return;
 
     this.addKg(-v * dt * 0.006 * (boost ? 1.6 : 1), false); // бег спалює ≈ 20 кг за весь маршрут
@@ -930,6 +967,8 @@ export class Runner {
     this.kirill.setIronGlow(true);
     sfx.ironMode(); vibrate([25, 30, 50]);
     this.burst(p.x, p.y + 1.0, -this.d, 0xffd23f, 28, 5.2, 5.4);
+    this.triggerRing(p.x, p.y + 0.12, -this.d, 0xffd23f);
+    GRADE.ab.value = Math.max(GRADE.ab.value, 0.72);
     this.emitWill(true);
     this.emit('iron', { on: true });
     this.emit('popup', { text: 'ЗАЛІЗНА ВОЛЯ!', kind: 'power', label: 'трощи все на шляху' });
@@ -958,6 +997,7 @@ export class Runner {
         this.addWill(cleared * 6);
         sfx.shockwave(); vibrate(18);
         this.burst(p.x, p.y + 0.25, -d, 0x00f5d4, 24, 5.4, 3.8);
+        this.triggerRing(p.x, p.y + 0.12, -d, 0x00f5d4);
         if (!parried) this.emit('popup', { text: fmtDelta(kg), kind: 'power', label: 'УДАРНА ХВИЛЯ!' });
       }
     }
@@ -1342,10 +1382,16 @@ export class Runner {
     const avg = sum / this.frameTimes.length;
     this.frameTimes.length = 0;
     this.lowFor = avg > 1 / 50 ? this.lowFor + 1 : 0;
-    if (this.lowFor >= 2 && this.dpr > 0.8) {
+    if (this.lowFor >= 2) {
       this.lowFor = 0;
-      this.dpr = this.dpr > 1 ? 1 : 0.8;
-      this.renderer.setPixelRatio(this.dpr); this.resize();
+      if (this.dpr > 0.8) {
+        this.dpr = this.dpr > 1 ? 1 : 0.8;
+        this.renderer.setPixelRatio(this.dpr); this.resize();
+      } else if (this.renderer.shadowMap.enabled || !this.bloomOff) {
+        this.renderer.shadowMap.enabled = false;
+        this.bloomOff = true;
+        GRADE.bloom.value = 0;
+      }
     }
   }
 
@@ -1416,6 +1462,98 @@ export class Runner {
       const g = this.fxPoints.geometry;
       g.attributes.position.needsUpdate = true;
       g.attributes.color.needsUpdate = true;
+    }
+  }
+
+  triggerRing(x, y, z, hex = 0xffd23f) {
+    if (this.reduced) return;
+    this.shockRing.position.set(x, y, z);
+    this.shockRing.material.color.setHex(hex);
+    this.shockRing.visible = true;
+    this.shockT = 0.001;
+  }
+
+  updateShockAndTrail(dt) {
+    if (this.shockT > 0) {
+      this.shockT += dt * 2.4;
+      if (this.shockT >= 1) {
+        this.shockT = 0;
+        this.shockRing.visible = false;
+      } else {
+        const s = MathUtils.lerp(0.55, 7.6, 1 - (1 - this.shockT) ** 2);
+        this.shockRing.scale.setScalar(s);
+        this.shockRing.material.opacity = (1 - this.shockT) * 0.85;
+        this.shockRing.position.z = -this.d;
+      }
+    }
+
+    const p = this.p;
+    const showTrail = this.state === 'run' && !this.reduced && (p.ironT > 0 || p.boostT > 0 || p.airJumps > 0 || this.skin === 'neon' || this.skin === 'gold');
+    this.trailMesh.visible = showTrail;
+    if (!showTrail) return;
+
+    for (let i = this.trailN - 1; i > 0; i--) this.trailPts[i].copy(this.trailPts[i - 1]);
+    this.trailPts[0].set(p.x, p.y + (p.slideT > 0 ? 0.35 : 0.72), -this.d + 0.15);
+    const half = p.ironT > 0 ? 0.42 : p.boostT > 0 ? 0.55 : 0.22;
+    this.trailMat.color.setHex(p.ironT > 0 || this.skin === 'gold' ? 0xffd23f : p.boostT > 0 ? 0xff9f43 : 0x00f5d4);
+    this.trailMat.opacity = p.ironT > 0 ? 0.52 : p.boostT > 0 ? 0.48 : 0.28;
+    for (let i = 0; i < this.trailN; i++) {
+      const k = 1 - i / (this.trailN - 1);
+      const w = half * k;
+      const pt = this.trailPts[i], o = i * 6;
+      this.trailPos[o] = pt.x - w; this.trailPos[o + 1] = pt.y; this.trailPos[o + 2] = pt.z;
+      this.trailPos[o + 3] = pt.x + w; this.trailPos[o + 4] = pt.y; this.trailPos[o + 5] = pt.z;
+    }
+    this.trailMesh.geometry.attributes.position.needsUpdate = true;
+  }
+
+  updateDynamicLights(dt) {
+    const p = this.p, d = this.d;
+    // 1. Хроматична аберація та Bloom за подіями
+    const targetAb = p.boostT > 0 ? 0.48 : p.ironT > 0 ? 0.55 : this.hitStop > 0 ? 0.85 : 0;
+    GRADE.ab.value = MathUtils.lerp(GRADE.ab.value, targetAb, Math.min(1, dt * 8));
+    if (!this.bloomOff) {
+      GRADE.bloom.value = (p.ironT > 0 || this.boss.active || this.darkK > 0.25) ? 0.62 : 0.44;
+    }
+
+    // 2. Динамічне світло біля Кирила (ліхтар у Сліпому перегоні або аура Залізної волі)
+    if (p.ironT > 0) {
+      this.heroLight.color.setHex(0xffd23f);
+      this.heroLight.intensity = 6.5;
+      this.heroLight.position.set(p.x, p.y + 1.8, -d - 1.5);
+    } else if (this.darkK > 0.15) {
+      this.heroLight.color.setHex(0xfff0cc);
+      this.heroLight.intensity = 5.2 * this.darkK;
+      this.heroLight.position.set(p.x, p.y + 1.6, -d - 6.0);
+    } else if (this.skin === 'neon') {
+      this.heroLight.color.setHex(0x00f5d4);
+      this.heroLight.intensity = 2.4;
+      this.heroLight.position.set(p.x, p.y + 1.4, -d - 0.8);
+    } else {
+      this.heroLight.intensity = 0;
+    }
+
+    // 3. Світло боса або зустрічного потяга
+    const bLight = this.boss.getLightSpec();
+    if (bLight) {
+      this.actionLight.color.setHex(bLight.color);
+      this.actionLight.intensity = bLight.intensity;
+      this.actionLight.position.set(bLight.x, bLight.y, bLight.z);
+    } else {
+      let bestTrain = null, bestDz = 45;
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        if (o.kind === 'train' && o.s < 0 && o.dNear > d - 2 && o.dNear - d < bestDz) {
+          bestDz = o.dNear - d; bestTrain = o;
+        }
+      }
+      if (bestTrain) {
+        this.actionLight.color.setHex(0xfff0cc);
+        this.actionLight.intensity = 5.0 * (1 - bestDz / 45);
+        this.actionLight.position.set(LANES[bestTrain.lane], 2.2, -bestTrain.dNear + 1.2);
+      } else {
+        this.actionLight.intensity = 0;
+      }
     }
   }
 

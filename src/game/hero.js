@@ -47,10 +47,16 @@ class Actor {
     root.traverse((o) => {
       if (!o.isMesh) return;
       o.frustumCulled = false;
+      o.castShadow = true;
+      o.receiveShadow = true;
       if (o.morphTargetDictionary?.heavy !== undefined) this.meshes.push(o);
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach((m) => {
         if (!m || !CLOTH_MATS.has(m.name)) return;
+        if (m.name === 'M_Shirt') m.roughness = 0.62;
+        else if (m.name === 'M_Shorts') m.roughness = 0.72;
+        else if (m.name === 'M_Shoe') m.roughness = 0.36;
+        else if (m.name === 'M_Sole') m.roughness = 0.55;
         applyHeroLighting(m);
         if (!this.clothMats[m.name]) {
           this.clothMats[m.name] = {
@@ -67,8 +73,8 @@ class Actor {
     this.actions = Object.fromEntries(clips.map((c) => [c.name, this.mixer.clipAction(c)]));
     for (const n of ONCE) if (this.actions[n]) { this.actions[n].setLoop(LoopOnce); this.actions[n].clampWhenFinished = true; }
     this.current = null;
-    // тень-подложка (теней в сцене нет — бюджет HD 520)
-    const shadow = new Mesh(new PlaneGeometry(1.6, 1.6), new MeshBasicMaterial({ map: GLOW, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }));
+    // тень-подложка (контактне затемнення під взуттям поруч із реальною картою тіней)
+    const shadow = new Mesh(new PlaneGeometry(1.5, 1.5), new MeshBasicMaterial({ map: GLOW, color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1;
     this.shadow = shadow;
   }
