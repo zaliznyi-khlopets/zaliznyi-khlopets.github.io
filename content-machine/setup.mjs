@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Локальный визуальный мастер настройки ключей контент-машины (127.0.0.1:4190).
+// Локальный визуальный пошаговый мастер настройки контент-машины (127.0.0.1:4190).
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -12,6 +12,7 @@ import { checkTikTok } from './providers/tiktok.mjs';
 
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = 4190;
+const META_SCOPES = 'instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list,pages_read_engagement,pages_manage_posts';
 
 const json = (res, status, data) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -78,25 +79,34 @@ function renderPage(port) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Залізний хлопець · Настройка контент-машины</title>
+  <title>Залізний хлопець · Мастер настройки</title>
   <style>
     :root { --bg:#0d1016; --card:#161b24; --line:#262f3f; --text:#eef2f7; --muted:#97a3b6; --acc:#ff6b2c; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.45; padding-bottom:92px; }
-    .wrap { max-width:780px; margin:0 auto; padding:24px 16px; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; padding-bottom:96px; }
+    .wrap { max-width:800px; margin:0 auto; padding:24px 16px; }
     h1 { font-size:24px; margin:0 0 6px; }
-    .sub { color:var(--muted); margin:0 0 22px; font-size:14px; }
+    .sub { color:var(--muted); margin:0 0 16px; font-size:14px; }
+    .progress-box { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin-bottom:18px; }
+    .progress-top { display:flex; justify-content:space-between; font-size:14px; font-weight:600; margin-bottom:8px; }
+    .progress-track { height:8px; background:#0b0e13; border-radius:999px; overflow:hidden; }
+    .progress-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--acc),var(--ok)); transition:width .25s ease; }
     .banner { padding:12px 14px; border-radius:12px; margin-bottom:16px; font-size:14px; display:none; }
     .banner.ok { display:block; background:rgba(34,197,94,.14); border:1px solid rgba(34,197,94,.45); }
     .banner.err { display:block; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); }
     .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:16px; }
     .card-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
     .card h2 { font-size:17px; margin:0; }
-    .badge { font-size:12px; padding:3px 9px; border-radius:999px; background:#232b3a; color:var(--muted); }
+    .badge { font-size:12px; padding:3px 10px; border-radius:999px; background:#232b3a; color:var(--muted); }
     .badge.ok { background:rgba(34,197,94,.16); color:#86efac; }
-    .links { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
-    .link-btn { display:inline-block; padding:7px 12px; border-radius:9px; background:#202736; color:#cfe0ff; text-decoration:none; font-size:13px; border:1px solid #2d384d; cursor:pointer; }
+    .steps { list-style:none; margin:0 0 14px; padding:0; display:grid; gap:8px; }
+    .steps li { display:flex; gap:10px; align-items:flex-start; background:#10141c; border:1px solid #202837; border-radius:11px; padding:10px 12px; font-size:13.5px; }
+    .num { flex:0 0 22px; height:22px; border-radius:50%; background:#232c3d; color:#fff; font-size:12px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; margin-top:1px; }
+    .links { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 12px; }
+    .link-btn { display:inline-block; padding:8px 12px; border-radius:9px; background:#202736; color:#cfe0ff; text-decoration:none; font-size:13px; border:1px solid #2d384d; cursor:pointer; font-weight:500; }
     .link-btn:hover { background:#293347; }
+    .btn-sec { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:10px; padding:9px 14px; font-size:13.5px; font-weight:600; cursor:pointer; }
+    .btn-sec:hover { background:#273549; }
     .grid { display:grid; grid-template-columns:1fr; gap:12px; }
     @media (min-width:620px) { .grid-2 { grid-template-columns:1fr 1fr; } }
     label { display:block; font-size:13px; color:var(--muted); margin-bottom:5px; }
@@ -104,108 +114,141 @@ function renderPage(port) {
     .state-dot.on { background:var(--ok); }
     input { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#0c0f15; color:var(--text); font-size:14px; }
     input:focus { outline:none; border-color:var(--acc); }
-    .uri-box { display:flex; gap:8px; align-items:center; background:#0c0f15; border:1px solid var(--line); padding:8px 10px; border-radius:10px; margin-bottom:12px; font-size:13px; word-break:break-all; }
-    .uri-box code { flex:1; color:#cbd5e1; }
-    .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(13,16,22,.94); backdrop-filter:blur(8px); border-top:1px solid var(--line); padding:12px 16px; }
-    .bar-in { max-width:780px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .copy-box { display:flex; gap:8px; align-items:center; background:#0c0f15; border:1px solid var(--line); padding:8px 10px; border-radius:10px; margin:8px 0 12px; font-size:12.5px; word-break:break-all; }
+    .copy-box code { flex:1; color:#cbd5e1; }
+    details { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
+    summary { cursor:pointer; font-size:13px; color:var(--muted); }
+    .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(13,16,22,.95); backdrop-filter:blur(8px); border-top:1px solid var(--line); padding:12px 16px; }
+    .bar-in { max-width:800px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
     .btn-primary { background:var(--acc); color:#fff; border:0; border-radius:12px; padding:12px 20px; font-size:15px; font-weight:600; cursor:pointer; }
     .btn-primary:disabled { opacity:.6; cursor:wait; }
-    .status-list { display:grid; gap:8px; margin-top:12px; }
+    .status-list { display:grid; gap:8px; margin-top:10px; }
     .st-row { display:flex; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:10px; background:#0f131b; font-size:13px; }
     .st-ok { color:#86efac; }
     .st-wait { color:#fcd34d; }
-    .hint { font-size:12px; color:var(--muted); margin-top:6px; }
+    .hint { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+    .inline-res { font-size:13px; margin-top:8px; color:#93c5fd; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>Настройка контент-машины</h1>
-    <p class="sub">Всё сохраняется локально на твоём ПК и не попадает в Git. Пустые поля секретов не стирают уже сохранённые ключи.</p>
+    <h1>Мастер настройки контент-машины</h1>
+    <p class="sub">Иди просто сверху вниз по шагам. Все ключи сохраняются локально на твоём ПК и не попадают в Git.</p>
+
+    <div class="progress-box">
+      <div class="progress-top">
+        <span id="progText">Готово 0 из 7 подключений</span>
+        <span id="progHint" class="hint" style="margin:0;">Начни с Шага 1</span>
+      </div>
+      <div class="progress-track"><div id="progFill" class="progress-fill"></div></div>
+    </div>
 
     <div id="banner" class="banner"></div>
 
     <div class="card">
       <div class="card-head">
-        <h2>1. База и Telegram (2 минуты, старт здесь)</h2>
-        <span class="badge ok">Telegram ID уже подставлен</span>
+        <h2>Шаг 1. База и Telegram (2 минуты, начни здесь)</h2>
+        <span class="badge ok">URL и Chat ID уже заполнены</span>
       </div>
-      <div class="links">
-        <a class="link-btn" href="https://supabase.com/dashboard/project/ivdikiopsyhcqkggezid/settings/api" target="_blank" rel="noopener">Открыть ключи Supabase</a>
-        <a class="link-btn" href="https://t.me/BotFather" target="_blank" rel="noopener">Открыть @BotFather в Telegram</a>
-      </div>
+      <ol class="steps">
+        <li><span class="num">1</span><div>Открой настройки ключей Supabase, пролистай до <b>service_role</b>, нажми <b>Reveal</b> и скопируй ключ.<div class="links"><a class="link-btn" href="https://supabase.com/dashboard/project/ivdikiopsyhcqkggezid/settings/api-keys" target="_blank" rel="noopener">1. Открыть ключи Supabase</a></div></div></li>
+        <li><span class="num">2</span><div>Открой <b>@BotFather</b> в Telegram, напиши <code>/mybots</code>, выбери своего бота, нажми <b>API Token</b> и скопируй строку токена.<div class="links"><a class="link-btn" href="https://t.me/BotFather" target="_blank" rel="noopener">2. Открыть @BotFather</a></div></div></li>
+        <li><span class="num">3</span><div>Вставь оба ключа ниже и нажми кнопку проверки. На этом шаге очередь постов и кнопки в Telegram уже заработают.</div></li>
+      </ol>
       <div class="grid grid-2">
         <div>
-          <label for="SUPABASE_URL"><span class="state-dot" data-dot="SUPABASE_URL"></span>Supabase URL</label>
+          <label for="SUPABASE_URL"><span class="state-dot" data-dot="SUPABASE_URL"></span>Supabase URL (готово)</label>
           <input id="SUPABASE_URL" placeholder="https://ivdikiopsyhcqkggezid.supabase.co" />
         </div>
         <div>
-          <label for="TG_OWNER_CHAT_ID"><span class="state-dot" data-dot="TG_OWNER_CHAT_ID"></span>Telegram Chat ID владельца</label>
+          <label for="TG_OWNER_CHAT_ID"><span class="state-dot" data-dot="TG_OWNER_CHAT_ID"></span>Твой Telegram ID (готово)</label>
           <input id="TG_OWNER_CHAT_ID" placeholder="5599520867" />
         </div>
         <div>
-          <label for="SUPABASE_SERVICE_ROLE_KEY"><span class="state-dot" data-dot="SUPABASE_SERVICE_ROLE_KEY"></span>Supabase service_role ключ (секрет)</label>
-          <input id="SUPABASE_SERVICE_ROLE_KEY" type="password" autocomplete="off" placeholder="Вставь service_role из Supabase Settings -> API" />
+          <label for="SUPABASE_SERVICE_ROLE_KEY"><span class="state-dot" data-dot="SUPABASE_SERVICE_ROLE_KEY"></span>Supabase service_role ключ</label>
+          <input id="SUPABASE_SERVICE_ROLE_KEY" type="password" autocomplete="off" placeholder="Вставь длинный ключ eyJ..." />
         </div>
         <div>
-          <label for="TG_BOT_TOKEN"><span class="state-dot" data-dot="TG_BOT_TOKEN"></span>Токен Telegram-бота (TG_BOT_TOKEN)</label>
-          <input id="TG_BOT_TOKEN" type="password" autocomplete="off" placeholder="Токен из @BotFather" />
+          <label for="TG_BOT_TOKEN"><span class="state-dot" data-dot="TG_BOT_TOKEN"></span>Токен Telegram-бота</label>
+          <input id="TG_BOT_TOKEN" type="password" autocomplete="off" placeholder="Вставь токен из @BotFather" />
         </div>
       </div>
-      <p class="hint">После заполнения этой карточки уже можно жать «Сохранить и проверить всё» — очереди и подтверждение в Telegram заработают сразу.</p>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2>2. Meta: Instagram Reels + Facebook + Threads</h2>
-      </div>
-      <div class="links">
-        <a class="link-btn" href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meta Developers Apps</a>
-        <a class="link-btn" href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer</a>
-      </div>
-      <div class="grid grid-2">
-        <div>
-          <label for="META_ACCESS_TOKEN"><span class="state-dot" data-dot="META_ACCESS_TOKEN"></span>Meta Access Token (IG + FB)</label>
-          <input id="META_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Оставь пустым, чтобы не менять" />
-        </div>
-        <div>
-          <label for="IG_USER_ID"><span class="state-dot" data-dot="IG_USER_ID"></span>Instagram Business/Creator User ID</label>
-          <input id="IG_USER_ID" placeholder="Например 178414..." />
-        </div>
-        <div>
-          <label for="FB_PAGE_ID"><span class="state-dot" data-dot="FB_PAGE_ID"></span>Facebook Page ID</label>
-          <input id="FB_PAGE_ID" placeholder="ID страницы Facebook" />
-        </div>
-        <div>
-          <label for="FB_PAGE_ACCESS_TOKEN"><span class="state-dot" data-dot="FB_PAGE_ACCESS_TOKEN"></span>Facebook Page Access Token (если отдельный)</label>
-          <input id="FB_PAGE_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Опционально" />
-        </div>
-        <div>
-          <label for="THREADS_USER_ID"><span class="state-dot" data-dot="THREADS_USER_ID"></span>Threads User ID</label>
-          <input id="THREADS_USER_ID" placeholder="ID или me" />
-        </div>
-        <div>
-          <label for="THREADS_ACCESS_TOKEN"><span class="state-dot" data-dot="THREADS_ACCESS_TOKEN"></span>Threads Access Token</label>
-          <input id="THREADS_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Токен Threads API" />
-        </div>
+      <div class="links" style="margin-top:12px;">
+        <button class="btn-sec" type="button" id="step1Btn">Сохранить и проверить Шаг 1</button>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <h2>3. YouTube Shorts (вход в 1 клик)</h2>
+        <h2>Шаг 2. Instagram + Facebook + Threads (5 минут)</h2>
       </div>
-      <div class="links">
-        <a class="link-btn" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Credentials</a>
-        <button class="link-btn" type="button" id="ytOauthBtn">Войти в Google (YouTube)</button>
+      <ol class="steps">
+        <li><span class="num">1</span><div>Убедись, что Instagram <code>@kirill26092002</code> переключён в <b>Профессиональный</b> аккаунт и привязан к публичной Странице Facebook.<div class="links"><a class="link-btn" href="https://business.facebook.com/latest/settings/instagram_account" target="_blank" rel="noopener">Проверить привязку IG и FB</a></div></div></li>
+        <li><span class="num">2</span><div>Открой <b>Meta for Developers</b> (без старой ссылки /apps/), нажми справа вверху <b>Начать / Мои приложения -> Создать приложение -> Другое -> Бизнес</b>, назови <code>Zaliznyi Content</code> и создай.<div class="links"><a class="link-btn" href="https://developers.facebook.com/" target="_blank" rel="noopener">Открыть Meta for Developers</a></div></div></li>
+        <li><span class="num">3</span><div>Открой <b>Graph API Explorer</b>, выбери справа своё приложение <code>Zaliznyi Content</code>, добавь все 6 прав из рамки ниже и нажми <b>Generate Access Token</b>.<div class="links"><a class="link-btn" href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Открыть Graph API Explorer</a></div>
+          <div class="copy-box"><code id="metaScopes">${META_SCOPES}</code><button class="link-btn" type="button" data-copy="metaScopes">Копировать права</button></div>
+        </div></li>
+        <li><span class="num">4</span><div>Вставь полученный токен ниже и нажми <b>«Найти мой Instagram и Facebook автоматически»</b>. Числовые ID найдутся сами.</div></li>
+      </ol>
+      <div>
+        <label for="META_ACCESS_TOKEN"><span class="state-dot" data-dot="META_ACCESS_TOKEN"></span>Meta Access Token (для Instagram и Facebook)</label>
+        <input id="META_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Вставь токен из Graph API Explorer" />
       </div>
-      <div class="uri-box">
-        <span>Redirect URI для Google Cloud:</span>
-        <code id="redirUri">${redirectUri}</code>
-        <button class="link-btn" type="button" id="copyUriBtn">Копировать</button>
+      <div class="links" style="margin-top:10px;">
+        <button class="btn-sec" type="button" id="metaDiscoverBtn">Найти мой Instagram и Facebook автоматически</button>
       </div>
+      <div id="metaDiscoverMsg" class="inline-res"></div>
+
+      <ol class="steps" style="margin-top:14px;">
+        <li><span class="num">5</span><div>(Для Threads) В том же приложении на <b>developers.facebook.com</b> добавь продукт <b>Threads API</b>, сгенерируй токен с правами <code>threads_basic, threads_content_publish, threads_manage_insights</code> и нажми кнопку ниже.</div></li>
+      </ol>
+      <div>
+        <label for="THREADS_ACCESS_TOKEN"><span class="state-dot" data-dot="THREADS_ACCESS_TOKEN"></span>Threads Access Token</label>
+        <input id="THREADS_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Вставь токен Threads API" />
+      </div>
+      <div class="links" style="margin-top:10px;">
+        <button class="btn-sec" type="button" id="threadsDiscoverBtn">Найти мой Threads автоматически</button>
+      </div>
+      <div id="threadsDiscoverMsg" class="inline-res"></div>
+
+      <details>
+        <summary>Показать найденные ID (заполняются сами после кнопок выше)</summary>
+        <div class="grid grid-2" style="margin-top:10px;">
+          <div>
+            <label for="IG_USER_ID"><span class="state-dot" data-dot="IG_USER_ID"></span>Instagram User ID</label>
+            <input id="IG_USER_ID" placeholder="Найдётся само" />
+          </div>
+          <div>
+            <label for="FB_PAGE_ID"><span class="state-dot" data-dot="FB_PAGE_ID"></span>Facebook Page ID</label>
+            <input id="FB_PAGE_ID" placeholder="Найдётся само" />
+          </div>
+          <div>
+            <label for="FB_PAGE_ACCESS_TOKEN"><span class="state-dot" data-dot="FB_PAGE_ACCESS_TOKEN"></span>Facebook Page Token</label>
+            <input id="FB_PAGE_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Найдётся само" />
+          </div>
+          <div>
+            <label for="THREADS_USER_ID"><span class="state-dot" data-dot="THREADS_USER_ID"></span>Threads User ID</label>
+            <input id="THREADS_USER_ID" placeholder="Найдётся само" />
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Шаг 3. YouTube Shorts (3 минуты, вход в 1 клик)</h2>
+      </div>
+      <ol class="steps">
+        <li><span class="num">1</span><div>Включи YouTube API в Google Cloud (кнопка <b>Enable</b>).<div class="links"><a class="link-btn" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">1. Включить YouTube Data API v3</a></div></div></li>
+        <li><span class="num">2</span><div>Открой экран согласия, выбери <b>External</b> и добавь свою почту Google (от YouTube-канала) в <b>Test users</b>.<div class="links"><a class="link-btn" href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" rel="noopener">2. Настроить Test users</a></div></div></li>
+        <li><span class="num">3</span><div>Создай ключ: <b>+ Create Credentials -> OAuth client ID -> Web application</b>. В поле <b>Authorized redirect URIs</b> вставь адрес из рамки ниже.<div class="links"><a class="link-btn" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">3. Создать OAuth Client ID</a></div>
+          <div class="copy-box"><code id="redirUri">${redirectUri}</code><button class="link-btn" type="button" data-copy="redirUri">Копировать URI</button></div>
+        </li>
+        <li><span class="num">4</span><div>Вставь <b>Client ID</b> и <b>Client Secret</b> ниже и нажми <b>«Войти в Google (YouTube)»</b>. Refresh Token подтянется сам.</div></li>
+      </ol>
       <div class="grid grid-2">
         <div>
-          <label for="YT_CLIENT_ID"><span class="state-dot" data-dot="YT_CLIENT_ID"></span>YouTube OAuth Client ID</label>
+          <label for="YT_CLIENT_ID"><span class="state-dot" data-dot="YT_CLIENT_ID"></span>YouTube Client ID</label>
           <input id="YT_CLIENT_ID" type="password" autocomplete="off" placeholder="...apps.googleusercontent.com" />
         </div>
         <div>
@@ -213,34 +256,41 @@ function renderPage(port) {
           <input id="YT_CLIENT_SECRET" type="password" autocomplete="off" placeholder="GOCSPX-..." />
         </div>
       </div>
-      <div style="margin-top:12px;">
-        <label for="YT_REFRESH_TOKEN"><span class="state-dot" data-dot="YT_REFRESH_TOKEN"></span>YouTube Refresh Token (заполнится сам после «Войти в Google»)</label>
-        <input id="YT_REFRESH_TOKEN" type="password" autocomplete="off" placeholder="Можно не трогать, жми Войти в Google" />
+      <div class="links" style="margin-top:12px;">
+        <button class="btn-sec" type="button" id="ytOauthBtn">Войти в Google (YouTube)</button>
       </div>
+      <details>
+        <summary>Дополнительно: ручной ввод Refresh Token (заполняется сам)</summary>
+        <div style="margin-top:10px;">
+          <label for="YT_REFRESH_TOKEN"><span class="state-dot" data-dot="YT_REFRESH_TOKEN"></span>YouTube Refresh Token</label>
+          <input id="YT_REFRESH_TOKEN" type="password" autocomplete="off" placeholder="Заполнится автоматически после входа через Google" />
+        </div>
+      </details>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <h2>4. TikTok черновики и локальный NDA-фильтр</h2>
+        <h2>Шаг 4. TikTok черновики и защита от спойлеров</h2>
       </div>
-      <div class="links">
-        <a class="link-btn" href="https://developers.tiktok.com/apps/" target="_blank" rel="noopener">TikTok Developers</a>
-      </div>
+      <ol class="steps">
+        <li><span class="num">1</span><div>(По желанию) Открой <b>TikTok for Developers</b>, создай приложение, подключи <b>Content Posting API</b> с правом <code>video.upload</code> и вставь токен. Видео будут падать к тебе в Черновики на телефон.<div class="links"><a class="link-btn" href="https://developers.tiktok.com/" target="_blank" rel="noopener">Открыть TikTok Developers</a></div></div></li>
+        <li><span class="num">2</span><div>(Локальный NDA-фильтр) Можно указать через <code>|</code> слова, которые запрещено выпускать до финала 3 января.</div></li>
+      </ol>
       <div class="grid grid-2">
         <div>
           <label for="TIKTOK_ACCESS_TOKEN"><span class="state-dot" data-dot="TIKTOK_ACCESS_TOKEN"></span>TikTok Access Token</label>
           <input id="TIKTOK_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Токен Content Posting API" />
         </div>
         <div>
-          <label for="NDA_BLOCK_REGEX"><span class="state-dot" data-dot="NDA_BLOCK_REGEX"></span>Локальный NDA-фильтр (regex, опционально)</label>
-          <input id="NDA_BLOCK_REGEX" type="password" autocomplete="off" placeholder="Стоп-слова финала только у тебя на ПК" />
+          <label for="NDA_BLOCK_REGEX"><span class="state-dot" data-dot="NDA_BLOCK_REGEX"></span>Локальный NDA-фильтр (через |)</label>
+          <input id="NDA_BLOCK_REGEX" type="password" autocomplete="off" placeholder="Например: стопслово1|стопслово2" />
         </div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <h2>Статус подключений</h2>
+        <h2>Статус всех подключений</h2>
       </div>
       <div id="statusList" class="status-list"></div>
     </div>
@@ -248,7 +298,7 @@ function renderPage(port) {
 
   <div class="bar">
     <div class="bar-in">
-      <span id="saveNote" class="hint">Готово к сохранению</span>
+      <span id="saveNote" class="hint" style="margin:0;">Заполни Шаг 1 и нажми кнопку справа</span>
       <button id="saveBtn" class="btn-primary" type="button">Сохранить и проверить всё</button>
     </div>
   </div>
@@ -276,7 +326,7 @@ function renderPage(port) {
         const dot = document.querySelector('[data-dot="' + k + '"]');
         if (info.secret) {
           if (dot) dot.classList.toggle('on', Boolean(info.set));
-          $(k).placeholder = info.set ? 'Сохранено (оставь пустым, чтобы не менять)' : $(k).placeholder;
+          if (info.set) $(k).placeholder = 'Сохранено (оставь пустым, чтобы не менять)';
         } else {
           if (dot) dot.classList.toggle('on', Boolean(info.value));
           if (info.value) $(k).value = info.value;
@@ -290,7 +340,10 @@ function renderPage(port) {
       const r = await fetch('/api/check');
       const d = await r.json();
       list.innerHTML = '';
-      for (const item of d.checks || []) {
+      const checks = d.checks || [];
+      let ready = 0;
+      for (const item of checks) {
+        if (item.ok) ready += 1;
         const row = document.createElement('div');
         row.className = 'st-row';
         const left = document.createElement('span');
@@ -301,12 +354,19 @@ function renderPage(port) {
         row.append(left, right);
         list.append(row);
       }
+      $('progText').textContent = 'Готово ' + ready + ' из ' + checks.length + ' подключений';
+      $('progFill').style.width = checks.length ? Math.round((ready / checks.length) * 100) + '%' : '0%';
+      const supaOk = checks.find((c) => c.id === 'supabase')?.ok;
+      const tgOk = checks.find((c) => c.id === 'telegram')?.ok;
+      $('progHint').textContent = supaOk && tgOk ? 'База и Telegram работают!' : 'Начни с Шага 1';
     }
 
     async function saveFields() {
       const patch = {};
       for (const k of KEYS) {
-        const val = $(k).value.trim();
+        const el = $(k);
+        if (!el) continue;
+        const val = el.value.trim();
         if (val) patch[k] = val;
       }
       const r = await fetch('/api/save', {
@@ -317,15 +377,88 @@ function renderPage(port) {
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || 'Save failed');
       for (const k of KEYS) {
-        if ($(k).type === 'password') $(k).value = '';
+        if ($(k)?.type === 'password') $(k).value = '';
       }
       await loadStatus();
     }
 
-    $('copyUriBtn').addEventListener('click', async () => {
-      await navigator.clipboard.writeText($('redirUri').textContent);
-      $('copyUriBtn').textContent = 'Скопировано';
-      setTimeout(() => ($('copyUriBtn').textContent = 'Копировать'), 1500);
+    async function saveAndCheck(noteEl) {
+      await saveFields();
+      await runCheck();
+      if (noteEl) noteEl.textContent = 'Сохранено в content-machine/.env';
+    }
+
+    document.querySelectorAll('[data-copy]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const target = $(btn.getAttribute('data-copy'));
+        if (!target) return;
+        await navigator.clipboard.writeText(target.textContent);
+        const orig = btn.textContent;
+        btn.textContent = 'Скопировано';
+        setTimeout(() => (btn.textContent = orig), 1500);
+      });
+    });
+
+    $('step1Btn').addEventListener('click', async () => {
+      const btn = $('step1Btn');
+      btn.disabled = true;
+      try {
+        await saveAndCheck($('saveNote'));
+      } catch (e) {
+        showBanner('err', e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $('metaDiscoverBtn').addEventListener('click', async () => {
+      const btn = $('metaDiscoverBtn');
+      const out = $('metaDiscoverMsg');
+      btn.disabled = true;
+      out.textContent = 'Ищу привязанные Instagram и Facebook...';
+      try {
+        const token = $('META_ACCESS_TOKEN').value.trim();
+        const r = await fetch('/api/meta-discover', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || 'Не удалось найти аккаунты');
+        $('META_ACCESS_TOKEN').value = '';
+        await loadStatus();
+        await runCheck();
+        out.textContent = 'Найдено: FB "' + d.pageName + '" (ID ' + d.pageId + ')' + (d.igUsername ? ', IG @' + d.igUsername + ' (ID ' + d.igId + ')' : ' (IG пока не привязан к этой странице FB)');
+      } catch (e) {
+        out.textContent = 'Ошибка: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $('threadsDiscoverBtn').addEventListener('click', async () => {
+      const btn = $('threadsDiscoverBtn');
+      const out = $('threadsDiscoverMsg');
+      btn.disabled = true;
+      out.textContent = 'Проверяю Threads токен...';
+      try {
+        const token = $('THREADS_ACCESS_TOKEN').value.trim();
+        const r = await fetch('/api/threads-discover', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || 'Не удалось найти Threads');
+        $('THREADS_ACCESS_TOKEN').value = '';
+        await loadStatus();
+        await runCheck();
+        out.textContent = 'Найдено: Threads @' + d.username + ' (ID ' + d.userId + ')';
+      } catch (e) {
+        out.textContent = 'Ошибка: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     $('ytOauthBtn').addEventListener('click', async () => {
@@ -342,9 +475,7 @@ function renderPage(port) {
       btn.disabled = true;
       $('saveNote').textContent = 'Сохраняю и проверяю...';
       try {
-        await saveFields();
-        await runCheck();
-        $('saveNote').textContent = 'Сохранено в content-machine/.env';
+        await saveAndCheck($('saveNote'));
       } catch (e) {
         showBanner('err', e.message);
         $('saveNote').textContent = 'Ошибка сохранения';
@@ -388,6 +519,70 @@ export function createSetupServer(envPath = DEFAULT_ENV_PATH) {
         const body = await readJsonBody(req);
         await saveEnv(body, envPath);
         return json(res, 200, { ok: true });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/meta-discover') {
+        if (!isAllowedHost(req)) return json(res, 403, { ok: false, error: 'Forbidden host' });
+        const body = await readJsonBody(req);
+        const env = await loadEnv(envPath);
+        const token = String(body.token || env.META_ACCESS_TOKEN || '').trim();
+        if (!token) return json(res, 400, { ok: false, error: 'Сначала вставь Meta Access Token' });
+
+        const q = new URLSearchParams({
+          fields: 'id,name,access_token,instagram_business_account{id,username}',
+          access_token: token,
+        });
+        const r = await fetch(`https://graph.facebook.com/v21.0/me/accounts?${q}`);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.error) {
+          return json(res, 400, { ok: false, error: d.error?.message || `HTTP ${r.status}` });
+        }
+        const pages = Array.isArray(d.data) ? d.data : [];
+        if (!pages.length) {
+          return json(res, 400, { ok: false, error: 'Страницы Facebook не найдены. Проверь галочки pages_show_list и выбери свою страницу при генерации токена.' });
+        }
+        const picked = pages.find((p) => p.instagram_business_account?.id) || pages[0];
+        const ig = picked.instagram_business_account;
+        await saveEnv({
+          META_ACCESS_TOKEN: token,
+          FB_PAGE_ID: picked.id,
+          FB_PAGE_ACCESS_TOKEN: picked.access_token || '',
+          IG_USER_ID: ig?.id || '',
+        }, envPath);
+
+        if (!ig?.id) {
+          return json(res, 200, {
+            ok: true,
+            pageId: picked.id,
+            pageName: picked.name,
+            igId: '',
+            igUsername: '',
+          });
+        }
+        return json(res, 200, {
+          ok: true,
+          pageId: picked.id,
+          pageName: picked.name,
+          igId: ig.id,
+          igUsername: ig.username || ig.id,
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/threads-discover') {
+        if (!isAllowedHost(req)) return json(res, 403, { ok: false, error: 'Forbidden host' });
+        const body = await readJsonBody(req);
+        const env = await loadEnv(envPath);
+        const token = String(body.token || env.THREADS_ACCESS_TOKEN || '').trim();
+        if (!token) return json(res, 400, { ok: false, error: 'Сначала вставь Threads Access Token' });
+
+        const q = new URLSearchParams({ fields: 'id,username', access_token: token });
+        const r = await fetch(`https://graph.threads.net/v1.0/me?${q}`);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.error || !d.id) {
+          return json(res, 400, { ok: false, error: d.error?.message || `HTTP ${r.status}` });
+        }
+        await saveEnv({ THREADS_ACCESS_TOKEN: token, THREADS_USER_ID: d.id }, envPath);
+        return json(res, 200, { ok: true, userId: d.id, username: d.username || d.id });
       }
 
       if (req.method === 'GET' && url.pathname === '/api/check') {
