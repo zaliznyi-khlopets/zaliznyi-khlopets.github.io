@@ -1,6 +1,7 @@
-// Колективний івент після 11 ефіру: «Народні −5 000 кг у відповідь на антибонус» (живий лічильник із Supabase).
+// Колективний івент після 11 ефіру: «Народні −50 000 кг · вага цілого вагона» (живий лічильник із Supabase).
 import { api, now } from './data.js';
 import { plural } from './board.js';
+import { EVENT_GOAL_KG, EVENT_STAGES } from './donate.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const nf = new Intl.NumberFormat('uk-UA');
@@ -19,14 +20,14 @@ export async function initEvent() {
   }
   if (!ev || !ev.ok || (!ev.active && !(ev.total_kg > 0))) return;
 
-  const goal = Math.max(1, Number(ev.goal_kg) || 5000);
+  const goal = Math.max(1, Number(ev.goal_kg) || EVENT_GOAL_KG);
   const kg = Math.max(0, Math.round(Number(ev.total_kg) || 0));
   const runs = Math.max(0, Number(ev.runs) || 0);
   const players = Math.max(0, Number(ev.players) || 0);
   const heroes = Math.max(0, Number(ev.heroes) || 0);
 
   if (kg >= goal) {
-    $('[data-ev-title]', card).textContent = `Ціль −${nf.format(goal)}${NBSP}кг пробита! Б’ємо рекорд далі`;
+    $('[data-ev-title]', card).textContent = `Ціль −${nf.format(goal)}${NBSP}кг пробита! Вагон скинуто, б’ємо рекорд далі`;
   }
   if (!ev.active) {
     $('[data-ev-badge]', card).textContent = 'Підсумок івенту · Проти антибонусу';
@@ -36,7 +37,19 @@ export async function initEvent() {
   $('[data-ev-goal]', card).textContent = `із ${nf.format(goal)}${NBSP}кг`;
   $('[data-ev-bar]', card).style.transform = `scaleX(${Math.min(1, kg / goal).toFixed(4)})`;
 
+  const stagesBox = $('[data-ev-stages]', card);
+  if (stagesBox) {
+    for (const sp of stagesBox.querySelectorAll('[data-stage]')) {
+      sp.toggleAttribute('data-done', kg >= Number(sp.dataset.stage));
+    }
+  }
+  const stageIdx = EVENT_STAGES.findIndex((s) => kg < s.kg);
+  const stagePart = stageIdx >= 0
+    ? `Етап ${stageIdx + 1}/${EVENT_STAGES.length} · до ${EVENT_STAGES[stageIdx].label.split(' · ')[0]} ще ${nf.format(EVENT_STAGES[stageIdx].kg - kg)}${NBSP}кг`
+    : 'Усі 3 етапи пройдено!';
+
   const parts = [
+    stagePart,
     `${nf.format(runs)}${NBSP}${plural(runs, 'забіг', 'забіги', 'забігів')}`,
     `${nf.format(players)}${NBSP}${plural(players, 'гравець', 'гравці', 'гравців')}`,
   ];

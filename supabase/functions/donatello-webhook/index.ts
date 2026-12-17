@@ -7,6 +7,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { codeFromComment, STATIONS, stationIndex } from "../_shared/donate-route.js";
 
+const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
+
 const text = (body: string, status = 200) =>
   new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
@@ -66,7 +68,8 @@ Deno.serve(async (req) => {
   const amountKop = Math.round(amount * 100);
   const idRaw = String(d.pubId ?? d.id ?? d.orderId ?? `${Date.now()}-${amountKop}`).slice(0, 56);
   const opId = `don_${idRaw}`;
-  const msg = `${String(d.message ?? "")} ${String(d.clientName ?? d.nickname ?? "")}`;
+  const clientName = String(d.clientName ?? d.nickname ?? "").trim();
+  const msg = `${String(d.message ?? "")} ${clientName}`;
   const num = codeFromComment(msg);
   const atIso = parseAt(d.createdAt);
 
@@ -81,7 +84,7 @@ Deno.serve(async (req) => {
   const station = STATIONS[stationIndex(prevKop / 100, Date.parse(atIso))].id;
 
   const { data: res, error } = await db.rpc("mono_ingest", {
-    p_ops: [{ op_id: opId, amount_kop: amountKop, balance_kop: prevKop + amountKop, at: atIso, num, station }],
+    p_ops: [{ op_id: opId, amount_kop: amountKop, balance_kop: prevKop + amountKop, at: atIso, num, nick: !num && clientName ? clientName : null, station }],
   });
   if (error) {
     console.error("donatello ingest error:", error.message);
@@ -96,6 +99,34 @@ Deno.serve(async (req) => {
       last_error: null,
       updated_at: new Date().toISOString(),
     }).eq("id", true);
+
+    if (amount >= 2000) {
+      try {
+        const tgToken = Deno.env.get("TG_BOT_TOKEN");
+        if (tgToken) {
+          const [{ data: chats }, { data: ticket }] = await Promise.all([
+            db.from("bot_chats").select("chat_id"),
+            num ? db.from("donate_tickets").select("nick").eq("num", num).maybeSingle() : Promise.resolve({ data: null }),
+          ]);
+          const displayNick = String(ticket?.nick || clientName || "Анонім").trim();
+          const tgText = [
+            `👑 <b>VIP-донат ${Math.round(amount)} ₴!</b>`,
+            `Від: <b>${esc(displayNick)}</b>${num ? ` (код ЗХ-${esc(num)})` : ""}`,
+            `Плюшки «Головного спонсора» (супер-скін «Прайм» + іменний «Тарпан») видано автоматично.`,
+            `Не забудьте відмітити у вечірніх Stories Кирила!`,
+          ].join("\n");
+          for (const row of chats ?? []) {
+            await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ chat_id: row.chat_id, text: tgText, parse_mode: "HTML" }),
+            });
+          }
+        }
+      } catch (e) {
+        console.warn("vip tg notify failed:", e instanceof Error ? e.message : String(e));
+      }
+    }
   }
   return text(`ok:${added}`);
 });

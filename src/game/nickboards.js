@@ -88,20 +88,31 @@ export async function makeNickBoards(scene, passengers) {
 }
 
 // Табло: плашка перекидного табло (--flap), жовтий корінець з місцем у черзі (--shirt), нік теплою емаллю (--flap-ink).
-function paint(g, { nick, seat }) {
+function paint(g, { nick, seat, tier }) {
   g.nick = nick; g.seat = seat;
   const c = g.canvas.getContext('2d');
   c.clearRect(0, 0, CW, CH);
-  c.fillStyle = '#10131C'; round(c, 0, 0, CW, CH, 22); c.fill();
-  c.strokeStyle = 'rgba(245,237,214,0.35)'; c.lineWidth = 4; round(c, 8, 8, CW - 16, CH - 16, 16); c.stroke();
-  const bw = 210;
+  const isLegend = tier === 'legend';
+  const isGold = tier === 'gold' || tier === 'vip';
+  c.fillStyle = isLegend ? '#091324' : isGold ? '#211907' : '#10131C';
+  round(c, 0, 0, CW, CH, 22); c.fill();
+  c.strokeStyle = isLegend ? '#00F5D4' : isGold ? '#FFD23F' : 'rgba(245,237,214,0.35)';
+  c.lineWidth = isLegend || isGold ? 6 : 4;
+  round(c, 8, 8, CW - 16, CH - 16, 16); c.stroke();
+  if (isLegend) {
+    c.strokeStyle = '#FFD23F'; c.lineWidth = 3;
+    round(c, 15, 15, CW - 30, CH - 30, 12); c.stroke();
+  }
+  const bw = isLegend || isGold ? 228 : 210;
   c.fillStyle = '#FFD23F'; round(c, 16, 16, bw, CH - 32, 12); c.fill();
   c.fillStyle = '#050914'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = "700 34px 'Fixel Text', 'Fixel Display', sans-serif"; c.fillText('МІСЦЕ', 16 + bw / 2, 52);
+  c.font = `800 ${isLegend ? 28 : isGold ? 32 : 34}px 'Fixel Text', 'Fixel Display', sans-serif`;
+  c.fillText(isLegend ? '👑 СПОНСОР' : isGold ? '★ VIP' : 'МІСЦЕ', 16 + bw / 2, 52);
   const num = String(seat ?? '');
   c.font = `800 ${num.length > 3 ? 64 : 84}px 'Fixel Display', sans-serif`; c.fillText(num, 16 + bw / 2, 116);
   const x0 = 16 + bw + 28, w = CW - x0 - 32;
-  c.fillStyle = '#F5EDD6'; c.textAlign = 'left';
+  c.fillStyle = isLegend ? '#00F5D4' : isGold ? '#FFD23F' : '#F5EDD6';
+  c.textAlign = 'left';
   let size = 100;
   c.font = `800 ${size}px 'Fixel Display', sans-serif`;
   while (size > 64 && c.measureText(nick).width > w) { size -= 4; c.font = `800 ${size}px 'Fixel Display', sans-serif`; }

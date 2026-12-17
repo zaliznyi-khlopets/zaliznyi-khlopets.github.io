@@ -8,9 +8,9 @@ import { localSeed } from './rng.js';
 import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
-import { SKINS, PERK_MAP, loadDepot, isSkinUnlocked, setEquippedSkin, saveDepotRun } from './perks.js';
+import { SKINS, PERK_MAP, loadDepot, isSkinUnlocked, setEquippedSkin, setDonorTier, saveDepotRun } from './perks.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
-import { getRoute } from '../donate.js';
+import { getRoute, tierAtLeast, getMyDonorTier, myTicket, EVENT_GOAL_KG } from '../donate.js';
 import { api } from '../data.js';
 import { prewarm } from './prewarm.js';
 import { installCutscene } from './cutscene.js';
@@ -178,7 +178,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const box = $('evBox');
     if (!box) return;
     if (!eventState?.ok || !eventState.active) { box.hidden = true; return; }
-    const goal = Math.max(1, Number(eventState.goal_kg) || 5000);
+    const goal = Math.max(1, Number(eventState.goal_kg) || EVENT_GOAL_KG);
     const kg = Math.max(0, Math.round(Number(eventState.total_kg) || 0));
     const pct = Math.min(100, (kg / goal) * 100);
     const evTitle = WINTER ? '❄ Різдвяний експрес · Проти антибонусу' : 'Івент до 21.12 · Проти антибонусу';
@@ -195,10 +195,22 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   const PREP = ['pointermove', 'pointerdown', 'keydown', 'touchstart'];
   const prep = () => { PREP.forEach((e) => removeEventListener(e, prep, true)); sfx.prepare(); };
   PREP.forEach((e) => addEventListener(e, prep, { capture: true, passive: true }));
-  // «Вагон підтримки»: ніки від 200 ₴ на растяжках над коліями, одразу і за порядком місць у черзі
+  // Донатні скіни: синхронізуємо рівень донатера цього пристрою + іменні розтяжки / «Тарпан» спонсора
+  const syncTier = (t) => {
+    if (!t) return;
+    depot = setDonorTier(t);
+    renderDepot();
+  };
+  const savedT = myTicket.get()?.tier;
+  if (savedT) syncTier(savedT);
+  getMyDonorTier().then((r) => { if (r?.tier) syncTier(r.tier); }).catch(() => {});
+
+  // «Вагон підтримки»: ніки від 200 ₴ на растяжках над коліями (500+ золоті, 2000+ спонсорські на «Тарпані»)
   let boards = null;
   routeP.then(async (r) => {
-    const pax = r?.passengers.filter((p) => p.tier === 'wagon') || [];
+    const pax = r?.passengers.filter((p) => tierAtLeast(p.tier, 'wagon')) || [];
+    const legends = r?.passengers.filter((p) => p.tier === 'legend').map((p) => p.nick) || [];
+    if (legends.length) runner.setTarpanSponsors(legends);
     if (!pax.length) return;
     const { makeNickBoards } = await import('./nickboards.js');
     boards = await makeNickBoards(runner.scene, pax);
@@ -716,14 +728,14 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
         eventState.total_kg = Number(eventState.total_kg || 0) + Math.min(500, result.kg);
         eventState.runs = Number(eventState.runs || 0) + 1;
         renderEvBox();
-        const goal = Math.max(1, Number(eventState.goal_kg) || 5000);
+        const goal = Math.max(1, Number(eventState.goal_kg) || EVENT_GOAL_KG);
         const total = Math.round(eventState.total_kg);
         if (result.kg >= 45) {
           endEv.setAttribute('data-hero', '');
           endEv.innerHTML = `<b>★ ПРОТИ АНТИБОНУСУ · −45+ КГ</b><span>Повторив результат Кирила! Золотий штамп уже на картці «У сторіс»</span>`;
         } else {
           endEv.removeAttribute('data-hero');
-          endEv.innerHTML = `<b>+${fmtKg(result.kg)} кг у народні −5 000 кг</b><span>Разом −${nf.format(total)} / ${nf.format(goal)} кг · до штампу ще ${fmtKg(45 - result.kg)} кг</span>`;
+          endEv.innerHTML = `<b>+${fmtKg(result.kg)} кг у народні −${nf.format(goal)} кг</b><span>Разом −${nf.format(total)} / ${nf.format(goal)} кг · до штампу ще ${fmtKg(45 - result.kg)} кг</span>`;
         }
         endEv.hidden = false;
       } else {
@@ -852,7 +864,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     grid.innerHTML = SKINS.map((s) => {
       const ok = isSkinUnlocked(s, depot);
       const eq = depot.skin === s.id;
-      return `<button class="depot__chip" type="button" data-skin="${s.id}" aria-pressed="${eq}" ${ok ? '' : 'data-locked=""'} title="${s.hint}">${ok ? '' : '🔒 '}${s.name}</button>`;
+      const dAttr = s.donor ? ` data-donor="${s.donor}"` : '';
+      return `<button class="depot__chip" type="button" data-skin="${s.id}"${dAttr} aria-pressed="${eq}" ${ok ? '' : 'data-locked=""'} title="${s.hint}">${ok ? '' : '🔒 '}${s.name}</button>`;
     }).join('');
     const cur = SKINS.find((s) => s.id === depot.skin) || SKINS[0];
     if (hint) hint.textContent = `${cur.name} · ${depot.bossesTotal ? `босів ${depot.bossesTotal} · ` : ''}${nf.format(Math.round(depot.totalKg))} кг`;

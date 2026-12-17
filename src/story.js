@@ -1,6 +1,7 @@
 // Картинки для сторис 1080×1920 из canvas: «Табло тижня» и «Мій прогноз». Грузится лениво по кнопке.
 import { config } from './config.js';
 import { fmtKg } from './flap.js';
+import { tierAtLeast } from './donate.js';
 
 const W = 1080, H = 1920;
 const D = "800 1px 'Fixel Display', sans-serif";
@@ -133,19 +134,24 @@ export async function makeStory(kind, data) {
 
 // Квиток на «Тарпан»: «Я 47-й пасажир», нік, вагон/місце/посадка, рівень. Код на картинці не друкуємо.
 function pass(ctx, t) {
+  const isGold = tierAtLeast(t.tier, 'gold');
   const top = 230, h = 1130, cut = top + 700;
   const tk = document.createElement('canvas'); tk.width = W; tk.height = H;
   const tc = tk.getContext('2d');
-  const g = tc.createLinearGradient(0, top, 0, top + h); g.addColorStop(0, '#1a2a5c'); g.addColorStop(1, '#0c1533');
+  const g = tc.createLinearGradient(0, top, 0, top + h);
+  if (isGold) { g.addColorStop(0, '#362708'); g.addColorStop(0.45, '#171c36'); g.addColorStop(1, '#0c1228'); }
+  else { g.addColorStop(0, '#1a2a5c'); g.addColorStop(1, '#0c1533'); }
   tc.fillStyle = g; roundRect(tc, 90, top, W - 180, h, 44); tc.fill();
-  // жовтий корінець згори, як смуга на квитку
-  tc.fillStyle = '#FFD23F'; tc.save(); roundRect(tc, 90, top, W - 180, 120, 44); tc.clip(); tc.fillRect(90, top, W - 180, 120); tc.restore();
+  // корінець згори: золотий для 500+, жовтий для інших
+  tc.fillStyle = isGold ? '#FFD23F' : '#FFD23F'; tc.save(); roundRect(tc, 90, top, W - 180, 120, 44); tc.clip(); tc.fillRect(90, top, W - 180, 120); tc.restore();
   tc.globalCompositeOperation = 'destination-out';
   for (const x of [90, W - 90]) { tc.beginPath(); tc.arc(x, cut, 30, 0, 7); tc.fill(); }
-  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 80; ctx.shadowOffsetY = 30; ctx.drawImage(tk, 0, 0); ctx.restore();
+  ctx.save(); ctx.shadowColor = isGold ? 'rgba(255,210,63,.35)' : 'rgba(0,0,0,.7)'; ctx.shadowBlur = 80; ctx.shadowOffsetY = 30; ctx.drawImage(tk, 0, 0); ctx.restore();
+  if (isGold) { ctx.strokeStyle = '#FFD23F'; ctx.lineWidth = 4; roundRect(ctx, 90, top, W - 180, h, 44); ctx.stroke(); }
 
-  label(ctx, '«Тарпан» · Лозова → Фінал', 150, top + 76, '#050914', 'left', 30);
-  label(ctx, 'Квиток', W - 150, top + 76, '#050914', 'right', 30);
+  const headLeft = t.tier === 'legend' ? '👑 ГОЛОВНИЙ СПОНСОР' : t.tier === 'vip' ? '★ VIP-МАШИНІСТ' : t.tier === 'gold' ? '★ ЗОЛОТИЙ КВИТОК' : '«Тарпан» · Лозова → Фінал';
+  label(ctx, headLeft, 150, top + 76, '#050914', 'left', 30);
+  label(ctx, isGold ? 'VIP' : 'Квиток', W - 150, top + 76, '#050914', 'right', 30);
   ctx.font = font(D, 64); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillText('Я', 150, top + 300);
   const end = flaps(ctx, String(t.seat), 230, top + 180, 200);
@@ -154,7 +160,7 @@ function pass(ctx, t) {
   ctx.fillText('пасажир', 150, top + 500);
   ctx.font = font(T(400), 38); ctx.fillStyle = '#AEB7D6';
   ctx.fillText('потяга до фіналу Кирила', 150, top + 565);
-  ctx.setLineDash([16, 16]); ctx.strokeStyle = '#2f3f78'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(130, cut); ctx.lineTo(W - 130, cut); ctx.stroke(); ctx.setLineDash([]);
+  ctx.setLineDash([16, 16]); ctx.strokeStyle = isGold ? '#FFD23F88' : '#2f3f78'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(130, cut); ctx.lineTo(W - 130, cut); ctx.stroke(); ctx.setLineDash([]);
   label(ctx, 'Пасажир', 150, cut + 80);
   ctx.font = font(D, 72); ctx.fillStyle = '#FFD23F'; ctx.textAlign = 'left';
   ctx.fillText(truncate(ctx, t.nick, W - 300), 150, cut + 160);
@@ -165,7 +171,11 @@ function pass(ctx, t) {
     ctx.font = font(D, i === 2 ? 52 : 64); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'left';
     ctx.fillText(truncate(ctx, v, i === 2 ? W - 150 - x : 220), x, cut + 325);
   });
-  label(ctx, t.tier === 'wagon' ? 'Почесний пасажир · мій нік над коліями в грі' : 'Почесний пасажир', 150, cut + 380, '#35E08B', 'left', 24);
+  const tierLine = t.tier === 'legend' ? '👑 Супер-скін «Прайм» + іменний «Тарпан» у грі'
+    : t.tier === 'vip' ? '★ Ексклюзив «VIP Золото» + золота розтяжка у грі'
+    : t.tier === 'gold' ? '★ Золота розтяжка над коліями у 3D-грі'
+    : t.tier === 'wagon' ? 'Почесний пасажир · мій нік над коліями в грі' : 'Почесний пасажир';
+  label(ctx, tierLine, 150, cut + 380, isGold ? '#FFD23F' : '#35E08B', 'left', 22);
 
   ctx.font = font(D, 56); ctx.fillStyle = '#EEF1FA'; ctx.textAlign = 'center';
   ctx.fillText('Сідай і ти', W / 2, 1490);

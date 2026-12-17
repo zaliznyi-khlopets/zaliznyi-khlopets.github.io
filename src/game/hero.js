@@ -2,7 +2,7 @@
 // худой (heavy = 0), красный костюм, кепка, свисток. Скелет и клипы у обоих одинаковые.
 import {
   AnimationMixer, LoopOnce, Mesh, Group, CylinderGeometry, SphereGeometry, BoxGeometry, ConeGeometry, TorusGeometry,
-  MeshStandardMaterial, PlaneGeometry, MeshBasicMaterial, MathUtils, Color, Vector3,
+  MeshStandardMaterial, PlaneGeometry, MeshBasicMaterial, AdditiveBlending, MathUtils, Color, Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -50,6 +50,53 @@ function makeSantaHat(colorHex = 0xd92626) {
   return hat;
 }
 
+function makeCrown() {
+  const crown = new Group();
+  const gold = new MeshStandardMaterial({ color: '#FFD23F', metalness: 0.9, roughness: 0.14, emissive: '#664400' });
+  const gemMat = new MeshStandardMaterial({ color: '#00F5D4', metalness: 0.2, roughness: 0.1, emissive: '#00F5D4', emissiveIntensity: 1.5 });
+  const base = new Mesh(new TorusGeometry(0.155, 0.024, 8, 24), gold);
+  base.rotation.x = Math.PI / 2;
+  crown.add(base);
+  const spikeGeo = new ConeGeometry(0.042, 0.13, 6);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    const sp = new Mesh(spikeGeo, gold);
+    sp.position.set(Math.cos(a) * 0.14, 0.065, Math.sin(a) * 0.14);
+    crown.add(sp);
+  }
+  const gem = new Mesh(new SphereGeometry(0.032, 10, 8), gemMat);
+  gem.position.set(0, 0.035, 0.155);
+  crown.add(gem);
+  crown.visible = false;
+  return crown;
+}
+
+function makePrimeAura() {
+  const g = new Group();
+  const r1 = new Mesh(
+    new TorusGeometry(0.72, 0.02, 8, 36),
+    new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }),
+  );
+  r1.rotation.set(Math.PI * 0.42, 0.25, 0);
+  r1.position.y = 0.72;
+  const r2 = new Mesh(
+    new TorusGeometry(0.84, 0.018, 8, 36),
+    new MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false }),
+  );
+  r2.rotation.set(-Math.PI * 0.38, -0.3, 0);
+  r2.position.y = 0.82;
+  const disc = new Mesh(
+    new PlaneGeometry(2.7, 2.7),
+    new MeshBasicMaterial({ map: GLOW, color: '#00F5D4', transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.04;
+  g.add(r1, r2, disc);
+  g.userData = { r1, r2, disc };
+  g.visible = false;
+  return g;
+}
+
 class Actor {
   constructor(root, clips, { hat = true } = {}) {
     this.object = new Group();
@@ -87,14 +134,35 @@ class Actor {
         }
       });
     });
-    if (WINTER && hat && this.headBone) {
-      this.santaHat = makeSantaHat(0xd92626);
-      this.object.add(this.santaHat);
+    if (hat && this.headBone) {
+      if (WINTER) {
+        this.santaHat = makeSantaHat(0xd92626);
+        this.object.add(this.santaHat);
+      }
+      this.crown = makeCrown();
+      this.object.add(this.crown);
+      this.primeAura = makePrimeAura();
+      this.object.add(this.primeAura);
+      this.vipHalo = new Mesh(
+        new PlaneGeometry(2.2, 2.2),
+        new MeshBasicMaterial({ map: GLOW, color: '#FFD23F', transparent: true, opacity: 0.65, blending: AdditiveBlending, depthWrite: false }),
+      );
+      this.vipHalo.rotation.x = -Math.PI / 2;
+      this.vipHalo.position.y = 0.04;
+      this.vipHalo.visible = false;
+      this.object.add(this.vipHalo);
+      this.auraT = 0;
       const hv = new Vector3();
       this.updateProps = () => {
         this.headBone.getWorldPosition(hv); this.object.worldToLocal(hv);
-        this.santaHat.position.set(hv.x, hv.y + 0.185, hv.z - 0.01);
-        this.santaHat.rotation.set(-0.08, Math.PI, 0);
+        if (this.santaHat) {
+          this.santaHat.position.set(hv.x, hv.y + 0.185, hv.z - 0.01);
+          this.santaHat.rotation.set(-0.08, Math.PI, 0);
+        }
+        if (this.crown) {
+          this.crown.position.set(hv.x, hv.y + 0.175, hv.z - 0.005);
+          this.crown.rotation.set(-0.04, Math.PI, 0);
+        }
       };
     }
     this.mixer = new AnimationMixer(root);
@@ -129,11 +197,25 @@ class Actor {
       } else if (this.skinId === 'tarpan_night') {
         if (name === 'M_Shirt') { m.color.set('#10235A'); if (m.emissive) m.emissive.set('#0d1c45'); }
         else if (name === 'M_Shoe') { m.color.set('#FFD23F'); if (m.emissive) m.emissive.set('#402d00'); }
+      } else if (this.skinId === 'vip_gold') {
+        if (name === 'M_Shirt' || name === 'M_Shoe') { m.color.set('#FFD23F'); m.metalness = 0.85; m.roughness = 0.18; if (m.emissive) m.emissive.set('#664400'); }
+        else if (name === 'M_Shorts') { m.color.set('#0c101d'); m.metalness = 0.45; m.roughness = 0.3; }
+        else if (name === 'M_Sock' || name === 'M_Sole') { m.color.set('#FFD23F'); if (m.emissive) m.emissive.set('#442f00'); }
+      } else if (this.skinId === 'tarpan_prime') {
+        if (name === 'M_Shirt') { m.color.set('#0b1229'); m.metalness = 0.78; m.roughness = 0.18; if (m.emissive) m.emissive.set('#0c526e'); }
+        else if (name === 'M_Shorts') { m.color.set('#070a14'); m.metalness = 0.65; m.roughness = 0.24; if (m.emissive) m.emissive.set('#071a26'); }
+        else if (name === 'M_Shoe') { m.color.set('#FFD23F'); m.metalness = 0.9; m.roughness = 0.14; if (m.emissive) m.emissive.set('#b86d00'); }
+        else if (name === 'M_Sock' || name === 'M_Sole') { m.color.set('#00F5D4'); if (m.emissive) m.emissive.set('#006b5c'); }
       }
       if (this.ironOn && m.emissive) {
         if (name === 'M_Shirt' || name === 'M_Shoe' || name === 'M_Shorts') m.emissive.set('#7a5400');
       }
     }
+    const isPrime = this.skinId === 'tarpan_prime';
+    if (this.crown) this.crown.visible = isPrime;
+    if (this.primeAura) this.primeAura.visible = isPrime;
+    if (this.santaHat) this.santaHat.visible = !isPrime;
+    if (this.vipHalo) this.vipHalo.visible = this.skinId === 'vip_gold';
   }
 
   setSkin(skinId = 'default') { this.skinId = skinId || 'default'; this.applyClothingLook(); }
@@ -157,7 +239,20 @@ class Actor {
     this.current = next;
   }
 
-  update(dt) { this.mixer.update(dt); }
+  update(dt) {
+    this.mixer.update(dt);
+    this.auraT = (this.auraT || 0) + dt;
+    if (this.primeAura?.visible) {
+      const { r1, r2, disc } = this.primeAura.userData;
+      r1.rotation.z += dt * 1.9;
+      r2.rotation.z -= dt * 1.45;
+      const sc = 1 + 0.08 * Math.sin(this.auraT * 6);
+      disc.scale.setScalar(sc);
+    }
+    if (this.vipHalo?.visible) {
+      this.vipHalo.scale.setScalar(1 + 0.06 * Math.sin(this.auraT * 4.5));
+    }
+  }
 }
 
 function makeCoach(gltf) {

@@ -1,7 +1,7 @@
-// «Підтримати Кирила» — один блок для сайту й гри: пряма оплата в 2 кліки (Apple Pay / Google Pay через PAY.url)
-// або резервний переказ за номером картки банки «На нове життя». Нік прив'язується за кодом квитка в коментарі.
+// «Підтримати Кирила» — один блок для сайту й гри: авто-ідентифікація за ніком у 1 крок + оплата через PAY.url
+// або резервний переказ за номером картки банки «На нове життя». Код ЗХ-xxxx створюється автоматично й сам підставляється в Donatello.
 // Відкривається будь-якою кнопкою з data-card-open="<звідки>" (модуль вантажиться ліниво) або openCard().
-import { CARD, TIERS, PAY, myTicket } from './donate.js';
+import { CARD, TIERS, PAY, myTicket, createTicket } from './donate.js';
 import { track } from './analytics.js';
 import { icons } from './icons.js';
 
@@ -10,13 +10,33 @@ const fmtSum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, NB);
 const groups = CARD.replace(/\D/g, '').match(/.{1,4}/g).join(' ');
 const PRESETS = [
   { sum: 50, note: 'іменний квиток' },
-  { sum: TIERS.wagon, note: 'твій нік у грі', hot: true },
-  { sum: 500, note: '«Тарпан» швидше' },
-  { sum: 1000, note: 'турбо-рейс' },
-  { sum: 2000, note: 'максимальний буст', vip: true },
+  { sum: TIERS.wagon, note: 'нік у 3D-грі', hot: true },
+  { sum: TIERS.gold, note: 'золотий вагон' },
+  { sum: TIERS.vip, note: 'VIP-скін у грі' },
+  { sum: TIERS.legend, note: 'супер-скін «Прайм» + іменний «Тарпан»', vip: true },
 ];
 let dlg = null;
 let selectedSum = TIERS.wagon;
+let nickDebounce = 0;
+let issuingFor = '';
+
+function readLocalNick() {
+  try {
+    return JSON.parse(localStorage.getItem('zk:nick')) || JSON.parse(localStorage.getItem('zk:forecast'))?.nick || '';
+  } catch {
+    return '';
+  }
+}
+
+function perkPreview(sum) {
+  if (!sum) return `Обери суму або впиши свою · від${NB}${TIERS.wagon}${NB}₴ нік у${NB}грі, від${NB}${fmtSum(TIERS.legend)}${NB}₴ супер-скін «Прайм»`;
+  if (sum >= TIERS.legend) return '👑 Головний спонсор: супер-скін «Прайм» + іменний «Тарпан» + VIP у списку + Stories Кирила';
+  if (sum >= TIERS.vip) return '★ VIP-машиніст: ексклюзивний скін «VIP Золото» в Депо + золота розтяжка у 3D-грі';
+  if (sum >= TIERS.gold) return '✨ Золотий вагон: золота розтяжка над коліями + золота картка-квиток для Stories';
+  if (sum >= TIERS.wagon) return '🚆 Вагон підтримки: твій нік на розтяжках над коліями у 3D-грі';
+  if (sum >= TIERS.honor) return '🎫 Почесний пасажир: іменний квиток + значок біля ніку в рекордах';
+  return `💚 Додає кілометри у маршрут! Від${NB}${TIERS.honor}${NB}₴ — іменний квиток`;
+}
 
 /** Скопіювати текст: Clipboard API, далі execCommand зі схованого поля (вбудовані браузери Instagram/TikTok). */
 export async function copyText(text) {
@@ -30,14 +50,22 @@ export async function copyText(text) {
   return ok;
 }
 
-function buildPayUrl(sum, ticket) {
+function currentNickValue() {
+  const inp = dlg?.querySelector('[data-card-nick]');
+  return (inp ? inp.value : readLocalNick()).trim().replace(/\s+/g, ' ');
+}
+
+function buildPayUrl(sum, ticket, liveNick) {
   if (!PAY.url) return '';
   try {
     const u = new URL(PAY.url);
     if (PAY.provider === 'donatello') {
-      if (sum) u.searchParams.set('a', String(sum));
-      if (ticket?.nick) u.searchParams.set('c', ticket.nick);
-      if (ticket?.code) u.searchParams.set('m', ticket.code);
+      if (sum > 0) u.searchParams.set('a', String(sum));
+      const n = (liveNick || ticket?.nick || '').trim();
+      if (n) u.searchParams.set('c', n);
+      if (ticket?.code && (!n || ticket.nick.toLowerCase() === n.toLowerCase())) {
+        u.searchParams.set('m', ticket.code);
+      }
     }
     return u.toString();
   } catch { return PAY.url; }
@@ -52,7 +80,78 @@ function renderPresets() {
       <span class="card-custom__label">Своя сума</span>
       <input class="card-custom__input" type="number" inputmode="numeric" min="10" max="100000" step="10" placeholder="напр. 350" autocomplete="off" data-sum-custom>
       <span class="card-custom__cur" aria-hidden="true">₴</span>
-    </label>`;
+    </label>
+    <p class="card-perk" data-card-perk>${perkPreview(selectedSum)}</p>`;
+}
+
+function setIdStatus(text, tone = '') {
+  const el = dlg?.querySelector('[data-card-id-status]');
+  if (!el) return;
+  el.textContent = text;
+  if (tone) el.dataset.tone = tone;
+  else el.removeAttribute('data-tone');
+}
+
+async function ensureTicketForNick(rawNick) {
+  const clean = rawNick.trim().replace(/\s+/g, ' ');
+  if (!clean) {
+    setIdStatus('Можна без ніку (анонімно), але з ніком отримаєш плюшки!');
+    syncDirectLink();
+    return null;
+  }
+  const existing = myTicket.get();
+  if (existing?.code && existing.nick?.toLowerCase() === clean.toLowerCase()) {
+    setIdStatus(`✓ Код ${existing.code} підставиться в Donatello сам`, 'ok');
+    syncDirectLink();
+    return existing;
+  }
+  if (issuingFor === clean) return existing;
+  issuingFor = clean;
+  setIdStatus(`Готуємо ідентифікатор для «${clean}»…`);
+  try {
+    const t = await createTicket(clean);
+    if (currentNickValue().toLowerCase() !== clean.toLowerCase()) return null;
+    const prev = myTicket.get();
+    const saved = {
+      code: t.code,
+      nick: t.nick,
+      status: prev?.code === t.code ? prev.status : 'waiting',
+      tier: prev?.code === t.code ? prev.tier : undefined,
+      at: new Date().toISOString(),
+    };
+    myTicket.set(saved);
+    try { localStorage.setItem('zk:nick', JSON.stringify(t.nick)); } catch { /* приватний режим */ }
+    setIdStatus(`✓ Код ${t.code} підставиться в Donatello сам`, 'ok');
+    renderTicketBar();
+    syncDirectLink();
+    return saved;
+  } catch (e) {
+    const msg = {
+      nick_rejected: 'Цей нік не підійде, спробуй інший',
+      nick_chars: 'У ніку є недозволені символи',
+      nick_too_long: 'Нік до 20 символів',
+      rate_limited: 'Можна донатити: нік все одно підхопиться автоматично',
+    }[e?.code] || 'Нік підхопиться в Donatello автоматично';
+    setIdStatus(msg, e?.code === 'nick_rejected' || e?.code === 'nick_chars' || e?.code === 'nick_too_long' ? 'err' : '');
+    syncDirectLink();
+    return null;
+  } finally {
+    if (issuingFor === clean) issuingFor = '';
+  }
+}
+
+function renderTicketBar() {
+  const step = dlg?.querySelector('[data-card-step3]');
+  if (!step) return;
+  const t = myTicket.get();
+  if (!t?.code) {
+    step.hidden = true;
+    step.innerHTML = '';
+    return;
+  }
+  step.hidden = false;
+  step.innerHTML = `<p class="card-ticket-bar__text">Авто-код для прив’язки донату (уже вшитий у кнопку):</p>
+    <span class="card-code"><b translate="no">${t.code}</b><button class="btn btn--secondary btn--sm" type="button" data-card-code-copy>${icons.ticket}Скопіювати</button></span>`;
 }
 
 function build() {
@@ -77,11 +176,18 @@ function build() {
       <p class="h3" id="card-title">Підтримати Кирила</p>
       <button class="icon-btn" type="button" data-card-close aria-label="Закрити">${icons.close}</button>
     </div>
-    <p class="card-sheet__lead">Дякую за${NB}підтримку! Кожна гривня штовхає «Тарпан» і${NB}відкриває нове в${NB}грі для${NB}всіх.</p>
+    <p class="card-sheet__lead">Дякую за${NB}підтримку! Кожна гривня штовхає «Тарпан» і${NB}відкриває плюшки в${NB}грі.</p>
     ${renderPresets()}
+    <div class="card-nick">
+      <label class="card-custom" data-card-nick-wrap>
+        <span class="card-custom__label">Твій нік</span>
+        <input class="card-nick__input" type="text" maxlength="20" placeholder="для 3D-гри і списку (необов’язково)" autocomplete="nickname" data-card-nick>
+      </label>
+      <p class="card-id-status" data-card-id-status role="status" aria-live="polite"></p>
+    </div>
     ${directBox}
     ${hasDirect ? '' : cardBox}
-    <div class="card-ticket-bar" data-card-step3></div>
+    <div class="card-ticket-bar" data-card-step3 hidden></div>
     <p class="card-toast" data-card-toast role="status" aria-live="polite"></p>
   </div>`;
   document.body.append(dlg);
@@ -99,12 +205,13 @@ function build() {
       }
       track('cta_click', { id: 'pay_direct', sum: selectedSum });
       const code = myTicket.get()?.code;
-      if (code) copyText(code); // про запас у буфер, якщо сервіс не підставив коментар
+      if (code) copyText(code); // про запас у буфер
       return;
     }
     if (e.target.closest('[data-card-copy]')) copyCard();
     if (e.target.closest('[data-card-code-copy]')) copyCode();
   });
+
   const customInput = dlg.querySelector('[data-sum-custom]');
   const customWrap = dlg.querySelector('[data-sum-custom-wrap]');
   customInput?.addEventListener('input', () => {
@@ -123,6 +230,18 @@ function build() {
     customWrap?.setAttribute('data-active', '');
     syncDirectLink();
   });
+
+  const nickInput = dlg.querySelector('[data-card-nick]');
+  nickInput?.addEventListener('input', () => {
+    clearTimeout(nickDebounce);
+    const v = currentNickValue();
+    syncDirectLink();
+    if (!v) {
+      setIdStatus('Можна без ніку (анонімно), але з ніком отримаєш плюшки!');
+      return;
+    }
+    nickDebounce = setTimeout(() => { ensureTicketForNick(v); }, 450);
+  });
 }
 
 function selectSum(sum) {
@@ -136,8 +255,10 @@ function selectSum(sum) {
 
 function syncDirectLink() {
   const a = dlg?.querySelector('[data-pay-direct]');
+  const perk = dlg?.querySelector('[data-card-perk]');
+  if (perk) perk.textContent = perkPreview(selectedSum);
   if (!a) return;
-  a.href = buildPayUrl(selectedSum, myTicket.get());
+  a.href = buildPayUrl(selectedSum, myTicket.get(), currentNickValue());
   const lbl = dlg.querySelector('[data-pay-label]');
   if (lbl) lbl.textContent = selectedSum > 0 ? `Підтримати · ${fmtSum(selectedSum)}${NB}₴` : 'Підтримати вільною сумою';
 }
@@ -169,16 +290,24 @@ function selectNumber() {
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);
 }
 
-/** Відкрити блок. from — звідки (для аналітики), board — функція відкриття посадки по код квитка. */
-export function openCard({ from = 'site', board } = {}) {
+/** Відкрити блок. from — звідки (для аналітики). */
+export function openCard({ from = 'site' } = {}) {
   if (!dlg) build();
   const t = myTicket.get();
-  const step = dlg.querySelector('[data-card-step3]');
-  step.innerHTML = t?.code
-    ? `<p class="card-ticket-bar__text">Встав код у${NB}повідомлення до${NB}донату:</p><span class="card-code"><b translate="no">${t.code}</b><button class="btn btn--secondary btn--sm" type="button" data-card-code-copy>${icons.ticket}Скопіювати</button></span>`
-    : `<p class="card-ticket-bar__text">Від${NB}${TIERS.honor}${NB}₴ — іменний квиток, від${NB}${TIERS.wagon}${NB}₴ — твій нік у${NB}грі. ${board ? `<button class="card-link" type="button" data-card-board>Отримати код</button>` : `<a class="card-link" href="/#banka">Отримати код</a>`}</p>`;
-  step.querySelector('[data-card-board]')?.addEventListener('click', () => { dlg.close(); board(); });
+  const initialNick = t?.nick || readLocalNick() || '';
+  const nickInput = dlg.querySelector('[data-card-nick]');
+  if (nickInput && !nickInput.value) nickInput.value = initialNick;
+  renderTicketBar();
   syncDirectLink();
+  if (initialNick) {
+    if (t?.code && t.nick?.toLowerCase() === initialNick.toLowerCase()) {
+      setIdStatus(`✓ Код ${t.code} підставиться в Donatello сам`, 'ok');
+    } else {
+      ensureTicketForNick(initialNick);
+    }
+  } else {
+    setIdStatus('Впиши нік, щоб потрапити у 3D-гру і список (можна й анонімно)');
+  }
   dlg.querySelector('[data-card-toast]').removeAttribute('data-on');
   if (!dlg.open) dlg.showModal();
   track('jar_open', { from });
