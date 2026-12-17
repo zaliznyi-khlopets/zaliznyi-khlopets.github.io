@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validatePost } from '../content-machine/validate.mjs';
 import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
+import { createSetupServer } from '../content-machine/setup.mjs';
 
 const VALID_POST = {
   slug: 'ep11-wanted',
@@ -85,6 +86,32 @@ test('saveEnv та loadEnv зберігають секрети при порож
     const loaded = await loadEnv(envPath);
     assert.equal(loaded.TG_BOT_TOKEN, '12345:secret-token line2');
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('setup server віддає покроковий майстер з робочими Meta посиланнями та не розкриває секрети', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cm-srv-'));
+  const envPath = join(dir, '.env');
+  await saveEnv({ TG_BOT_TOKEN: 'secret-bot-tok-xyz', TG_OWNER_CHAT_ID: '5599520867' }, envPath);
+  const server = createSetupServer(envPath);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = server.address();
+    const pageRes = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(pageRes.status, 200);
+    const body = await pageRes.text();
+    assert.match(body, /https:\/\/developers\.facebook\.com\//);
+    assert.equal(body.includes('developers.facebook.com/apps/'), false);
+
+    const statusRes = await fetch(`http://127.0.0.1:${port}/api/status`);
+    assert.equal(statusRes.status, 200);
+    const statusJson = await statusRes.json();
+    assert.deepEqual(statusJson.fields.TG_BOT_TOKEN, { secret: true, set: true });
+    assert.deepEqual(statusJson.fields.TG_OWNER_CHAT_ID, { secret: false, value: '5599520867' });
+    assert.equal(JSON.stringify(statusJson).includes('secret-bot-tok-xyz'), false);
+  } finally {
+    await new Promise((r) => server.close(r));
     await rm(dir, { recursive: true, force: true });
   }
 });
