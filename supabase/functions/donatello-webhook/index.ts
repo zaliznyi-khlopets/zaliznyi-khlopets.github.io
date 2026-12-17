@@ -1,7 +1,9 @@
-// Webhook Donatello → «Маршрут до фіналу» (Apple Pay / Google Pay донати в реальному часі).
-// Налаштування в кабінеті Donatello → API / Webhooks:
-//   URL: https://ivdikiopsyhcqkggezid.supabase.co/functions/v1/donatello-webhook?secret=<DONATELLO_WEBHOOK_SECRET>
-//   (або заголовок X-Donatello-Secret / X-Token). Імен платників і повних коментарів не зберігаємо — лише код «ЗХ-…» і суму.
+// Callback Donatello → «Маршрут до фіналу» (оплата карткою, Apple Pay, Google Pay, крипто в реальному часі).
+// Налаштування в кабінеті Donatello → API → Колбеки (https://donatello.to/panel/doc-api?tab=callbacks):
+//   Метод: POST
+//   API Key: <DONATELLO_WEBHOOK_SECRET> (Donatello шле в заголовку X-Key)
+//   URL: https://ivdikiopsyhcqkggezid.supabase.co/functions/v1/donatello-webhook
+// Імен платників і повних коментарів не зберігаємо — лише код «ЗХ-…» і суму.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { codeFromComment, STATIONS, stationIndex } from "../_shared/donate-route.js";
 
@@ -14,6 +16,32 @@ function safeEqual(a: string, b: string): boolean {
   let d = x.length ^ y.length;
   for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return d === 0;
+}
+
+/** Розбирає createdAt від Donatello: Unix у секундах (10 цифр), мілісекундах (13 цифр) або ISO-рядок. */
+function parseAt(v: unknown): string {
+  if (typeof v === "number" && Number.isFinite(v)) {
+    return new Date(v < 1e12 ? v * 1000 : v).toISOString();
+  }
+  if (typeof v === "string" && v.trim()) {
+    const s = v.trim();
+    if (/^\d{10,13}$/.test(s)) {
+      const n = Number(s);
+      return new Date(n < 1e12 ? n * 1000 : n).toISOString();
+    }
+    const ms = Date.parse(s);
+    if (!Number.isNaN(ms)) return new Date(ms).toISOString();
+  }
+  return new Date().toISOString();
+}
+
+/** Сума в гривнях: прямий UAH-донат або actualAmount/actualCurrency після конвертації EU/крипто. */
+function resolveUahAmount(d: Record<string, unknown>): number {
+  const cur = String(d.currency ?? "UAH").toUpperCase();
+  const actCur = String(d.actualCurrency ?? "").toUpperCase();
+  if (cur === "UAH") return Number(d.amount ?? d.amount_uah ?? 0);
+  if (actCur === "UAH") return Number(d.actualAmount ?? 0);
+  return 0;
 }
 
 Deno.serve(async (req) => {
@@ -32,18 +60,15 @@ Deno.serve(async (req) => {
     return text("bad json", 400);
   }
   const d = (raw.data && typeof raw.data === "object" ? raw.data : raw) as Record<string, unknown>;
-  const amount = Number(d.amount ?? d.amount_uah ?? 0);
-  const currency = String(d.currency ?? "UAH").toUpperCase();
-  if (!Number.isFinite(amount) || amount <= 0 || currency !== "UAH") return text("ignored", 200);
+  const amount = resolveUahAmount(d);
+  if (!Number.isFinite(amount) || amount <= 0) return text("ignored", 200);
 
   const amountKop = Math.round(amount * 100);
   const idRaw = String(d.pubId ?? d.id ?? d.orderId ?? `${Date.now()}-${amountKop}`).slice(0, 56);
   const opId = `don_${idRaw}`;
   const msg = `${String(d.message ?? "")} ${String(d.clientName ?? d.nickname ?? "")}`;
   const num = codeFromComment(msg);
-  const atIso = typeof d.createdAt === "string" && !Number.isNaN(Date.parse(d.createdAt))
-    ? new Date(d.createdAt).toISOString()
-    : new Date().toISOString();
+  const atIso = parseAt(d.createdAt);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const { data: st } = await db.from("donate_state").select("jar_kop").eq("id", true).single();
