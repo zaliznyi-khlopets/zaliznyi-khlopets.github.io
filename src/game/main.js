@@ -688,6 +688,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     });
   }
   $('endRouteLink').addEventListener('click', () => track('train_click', { from: 'game_end' }));
+  $('endAvenue')?.addEventListener('click', () => track('avenue_click', { where: 'game_result' }));
 
   $('shareCard').addEventListener('click', async () => {
     if (!lastResult) return;

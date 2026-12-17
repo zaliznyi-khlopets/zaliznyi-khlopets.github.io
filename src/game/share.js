@@ -64,6 +64,7 @@ export async function renderCard(res, { achievements = [], daily = true, best = 
   g.fillStyle = C.ink3; g.font = T(34, 400);
   g.fillText(`kyrylo.site/game${daily ? ` · Рейс дня ${dayLabel(res.seed)}` : ''}`, W / 2, 1826);
   if (best) { g.fillStyle = C.ink5; g.font = T(28, 400); g.fillText(best, W / 2, 1872); }
+  g.fillStyle = C.ink5; g.font = T(22, 600); g.fillText('made by Avenue Digital', W / 2, best ? 1904 : 1874);
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
 

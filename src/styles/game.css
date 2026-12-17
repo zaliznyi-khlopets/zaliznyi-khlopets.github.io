@@ -242,6 +242,11 @@
 .btn__kbd { margin-left: auto; padding: 3px 6px; border-radius: 6px; background: #05091422; font: 600 11px/1 var(--font-text); letter-spacing: .04em; }
 .gsheet__row .btn .ico { width: 18px; height: 18px; }
 .tasks--end { margin-top: 0; }
+.endcard__credit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid #b8431a55; background: radial-gradient(120% 140% at 100% 100%, #b8431a22, #0a1228cc); color: var(--ink-300); text-decoration: none; font: 500 13px/1.2 var(--font-text); transition: border-color var(--t-fast), color var(--t-fast); }
+.endcard__credit:hover { border-color: #ff6b35aa; color: var(--ink-100); }
+.endcard__credit b { color: var(--ink-100); font-weight: 700; }
+.endcard__credit .ico { width: 15px; height: 15px; color: #ff8559; transition: transform var(--t-short) var(--ease-out); }
+.endcard__credit:hover .ico { transform: translateX(3px); }
 .cardview { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; align-content: center; gap: 12px; padding: 56px 20px calc(24px + env(safe-area-inset-bottom)); background: #050914f2; }
 .cardview img { max-height: 78dvh; max-width: 100%; border-radius: 16px; box-shadow: var(--shadow-deep); -webkit-touch-callout: default; user-select: auto; }
 .cardview p { color: var(--ink-300); font: 600 14px/1.3 var(--font-text); }
