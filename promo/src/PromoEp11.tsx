@@ -47,6 +47,46 @@ const FONT_CSS = `
 
 const SAFE = { left: 64, right: 112 };
 
+const SNOW_FLAKES = Array.from({ length: 36 }, (_, i) => {
+  const s = (i * 197 + 41) % 997;
+  return {
+    x0: (s * 73) % 1080,
+    y0: (s * 139) % 1920,
+    r: 3 + (i % 5) * 1.6,
+    sp: 3.6 + (i % 4) * 1.2,
+    sway: 14 + (i % 3) * 8,
+    op: 0.28 + (i % 4) * 0.1,
+  };
+});
+
+const SnowOverlay: React.FC = () => {
+  const frame = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ pointerEvents: 'none', opacity: 0.55 }}>
+      {SNOW_FLAKES.map((f, i) => {
+        const y = (f.y0 + frame * f.sp) % 1960 - 20;
+        const x = f.x0 + Math.sin(frame * 0.04 + i) * f.sway;
+        return (
+          <div
+            key={i}
+            style={{
+              position: 'absolute',
+              left: x,
+              top: y,
+              width: f.r * 2,
+              height: f.r * 2,
+              borderRadius: '50%',
+              backgroundColor: '#EEF6FF',
+              opacity: f.op,
+              boxShadow: '0 0 8px rgba(238,246,255,0.65)',
+            }}
+          />
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
+
 const FilmGrain: React.FC = () => {
   const frame = useCurrentFrame();
   return (
@@ -558,7 +598,7 @@ const SceneGameIntroBoss: React.FC = () => {
             <span style={{ color: C.shirt }}>З КОЛІЇ — НІ!</span>
           </div>
           <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 30, color: C.ink300, textShadow: '0 4px 18px #000' }}>
-            Нова 3D-графіка та 3 бос-раунди
+            Різдвяне оновлення 2.0 · 3 боси · Подарунки
           </div>
         </div>
       ) : (
@@ -577,9 +617,9 @@ const SceneGameIntroBoss: React.FC = () => {
             }}
           >
             <ChapterPill label="01 / НОВІ БОСИ" />
-            <BossHpBar label="БОС-РАУНД · ГРА 2.0" title="ПОТЯГ-БУФЕТ" ratio={hpRatio} />
+            <BossHpBar label="БОС-РАУНД · ГРА 2.0" title="СВЯТКОВИЙ БУФЕТ" ratio={hpRatio} />
           </div>
-          <BottomBadge text="Збивай замки гантелями або відбивай ↓" color={C.shirt} />
+          <BottomBadge text="Не здайся олів’є! Збивай замки або відбивай ↓" color={C.shirt} />
         </>
       )}
 
@@ -939,7 +979,7 @@ const SceneEventStoryCard: React.FC = () => {
 
       <div style={{ position: 'absolute', top: 174, left: SAFE.left, right: SAFE.right }}>
         <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 23, letterSpacing: '0.14em', color: C.sodium, textTransform: 'uppercase' }}>
-          ІВЕНТ ДО 20 ГРУДНЯ · ПРОТИ АНТИБОНУСУ
+          ❄ РІЗДВЯНИЙ ЕКСПРЕС · ПРОТИ АНТИБОНУСУ
         </div>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8 }}>
           <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 78, lineHeight: 1, color: C.green, textShadow: '0 0 40px rgba(53,224,139,0.5)' }}>
@@ -993,8 +1033,8 @@ const SceneEventStoryCard: React.FC = () => {
           textAlign: 'center',
         }}
       >
-        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 32, color: C.shirt, textShadow: '0 4px 18px #000' }}>
-          ★ СКИНЬ −45 КГ У ГРІ → ЗОЛОТИЙ ШТАМП ★
+        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 31, color: C.shirt, textShadow: '0 4px 18px #000' }}>
+          ★ СКИНЬ −45 КГ → РІЗДВЯНИЙ ШТАМП У STORIES ★
         </div>
         <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 26, color: C.ink100, textShadow: '0 4px 18px #000' }}>
           ТОП-3 «Рейсу дня» → репост у Stories Кирила
@@ -1064,7 +1104,7 @@ const SceneHorizonPoll: React.FC = () => {
         </div>
 
         <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 29, color: C.ink100 }}>
-          Гра 2.0 · Прогноз ваги · Підтримати Кирила
+          Зимова Гра 2.0 · Прогноз · Підтримати Кирила
         </div>
 
         <div
@@ -1145,6 +1185,7 @@ export const PromoEp11: React.FC = () => {
         {/* 2. Graphics 2.0 & Boss 2 Train-Buffet (210f) */}
         <TransitionSeries.Sequence durationInFrames={210}>
           <SceneGameIntroBoss />
+          <SnowOverlay />
         </TransitionSeries.Sequence>
 
         <TransitionSeries.Transition
@@ -1156,6 +1197,7 @@ export const PromoEp11: React.FC = () => {
         {/* 3. Boss 3 Anti-Bonus Neon Gates (210f) */}
         <TransitionSeries.Sequence durationInFrames={210}>
           <SceneAntiBonusGates />
+          <SnowOverlay />
         </TransitionSeries.Sequence>
 
         <TransitionSeries.Transition
@@ -1167,6 +1209,7 @@ export const PromoEp11: React.FC = () => {
         {/* 4. Dark Tunnel, Perks & Iron Will 2.0 (210f) */}
         <TransitionSeries.Sequence durationInFrames={210}>
           <SceneDarkIronWill />
+          <SnowOverlay />
         </TransitionSeries.Sequence>
 
         <TransitionSeries.Transition
@@ -1178,6 +1221,7 @@ export const PromoEp11: React.FC = () => {
         {/* 5. Темний перегін + Live Site (210f) */}
         <TransitionSeries.Sequence durationInFrames={210}>
           <SceneDarkStretch />
+          <SnowOverlay />
         </TransitionSeries.Sequence>
 
         <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 10 })} />
@@ -1185,6 +1229,7 @@ export const PromoEp11: React.FC = () => {
         {/* 6. Collective Event + 2.0 Story Card (210f) */}
         <TransitionSeries.Sequence durationInFrames={210}>
           <SceneEventStoryCard />
+          <SnowOverlay />
         </TransitionSeries.Sequence>
 
         <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 12 })} />
@@ -1192,6 +1237,7 @@ export const PromoEp11: React.FC = () => {
         {/* 7. Cinema Horizon + Debate Poll (248f) -> Total = 1508 - 68 = 1440f (48.00s) */}
         <TransitionSeries.Sequence durationInFrames={248}>
           <SceneHorizonPoll />
+          <SnowOverlay />
         </TransitionSeries.Sequence>
       </TransitionSeries>
 

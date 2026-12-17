@@ -4,16 +4,16 @@
 //  • Коридор (заборы, гаражи, хаты, дома, деревья…) — чанки по 40 м: пулы InstancedModel из common.glb,
 //    раскладка детерминирована номером чанка, позади — выгрузка в пул. В кадре нет аллокаций.
 //  • Символы городов (Держпром, Біла альтанка, Батьківщина-мати…) — отдельные GLB, грузятся лениво за ~700 м.
-import {
-  Group, Mesh, InstancedMesh, BoxGeometry, PlaneGeometry, SphereGeometry, CylinderGeometry, BufferGeometry, Float32BufferAttribute,
+import { Group, Mesh, InstancedMesh, BoxGeometry, PlaneGeometry, SphereGeometry, CylinderGeometry, BufferGeometry, Float32BufferAttribute,
   MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial, PointsMaterial, Points, Color, Fog, Vector2,
   HemisphereLight, DirectionalLight, CanvasTexture, SRGBColorSpace, LinearSRGBColorSpace, RepeatWrapping, AdditiveBlending,
-  BackSide, DoubleSide, Matrix4, MathUtils, LineSegments, LineBasicMaterial, PMREMGenerator, Scene,
+  BackSide, DoubleSide, Matrix4, MathUtils, LineSegments, LineBasicMaterial, PMREMGenerator, Scene, BufferAttribute,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT_LIFT, RIM, loadKit, distantMaterials } from './kit.js';
 import { ROUTE, FINISH_AT } from './route.js';
 import { GRADE } from './post.js';
+import { WINTER } from '../season.js';
 
 export const LANE = 3.3;            // шаг колей, м
 export const LANES = [-LANE, 0, LANE];
@@ -354,6 +354,33 @@ export class World {
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pts, 3));
     this.wireMat = new LineBasicMaterial({ color: 0x0b1230, transparent: true, opacity: 0.85 });
     this.wires = new LineSegments(g, this.wireMat); this.wires.frustumCulled = false;
+    if (WINTER) {
+      const gPos = [], gCol = [], pal = [0xffd23f, 0xff9f43, 0xff5544, 0x35e08b], tc = new Color();
+      let ci = 0;
+      for (let z = 40; z > 40 - L; z -= this.mastPeriod) {
+        for (let b = 0; b <= 10; b++) {
+          const u = b / 10, x = MathUtils.lerp(-8.8, 8.8, u), y = 6.35 - Math.sin(u * Math.PI) * 0.95;
+          gPos.push(x, y, z);
+          tc.setHex(pal[ci++ % pal.length]);
+          gCol.push(tc.r, tc.g, tc.b);
+        }
+        for (const sx of [-13.2, 13.2]) {
+          for (let h = 0; h < 3; h++) {
+            gPos.push(sx, 2.1 + h * 0.95, z - 12);
+            tc.setHex(pal[(ci + h) % pal.length]);
+            gCol.push(tc.r, tc.g, tc.b);
+          }
+        }
+      }
+      const gg = new BufferGeometry();
+      gg.setAttribute('position', new Float32BufferAttribute(gPos, 3));
+      gg.setAttribute('color', new Float32BufferAttribute(gCol, 3));
+      this.garlands = new Points(gg, new PointsMaterial({
+        map: GLOW, size: 0.72, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, opacity: 0.95,
+      }));
+      this.garlands.frustumCulled = false;
+      this.catenary.add(this.garlands);
+    }
     this.root.add(this.catenary, this.wires);
   }
 
@@ -398,7 +425,26 @@ export class World {
     this.dustMat = new PointsMaterial({ map: GLOW, color: 0xffdca8, size: 0.22, transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending });
     this.dust = new Points(dg, this.dustMat); this.dust.frustumCulled = false;
     this.root.add(this.lampGroup, this.dust);
+    if (WINTER && !this.reduced) {
+      const SN = 280, sr = prng(79);
+      this.snowPos = new Float32Array(SN * 3);
+      this.snowPhase = new Float32Array(SN);
+      for (let i = 0; i < SN; i++) {
+        this.snowPos[i * 3] = (sr() - 0.5) * 28;
+        this.snowPos[i * 3 + 1] = 0.4 + sr() * 11.6;
+        this.snowPos[i * 3 + 2] = 8 - sr() * 83;
+        this.snowPhase[i] = sr() * Math.PI * 2;
+      }
+      const sg = new BufferGeometry();
+      sg.setAttribute('position', new BufferAttribute(this.snowPos, 3));
+      this.snowMat = new PointsMaterial({ map: GLOW, color: 0xeef6ff, size: 0.28, transparent: true, opacity: 0.78, depthWrite: false, blending: AdditiveBlending });
+      this.snow = new Points(sg, this.snowMat);
+      this.snow.frustumCulled = false;
+      this.scene.add(this.snow);
+    }
   }
+
+  setSnow(on) { if (this.snow) this.snow.visible = !!on; }
 
   // ---------------------------------------------------------------- коридор
   buildProps(kit) {
@@ -442,7 +488,7 @@ export class World {
       } else {
         this.put(ch, 'bushes', s * (11.8 + rnd() * 2), z(rnd() * 18), { rot: rnd() * 0.4 });
         this.put(ch, 'bushes', s * (12.2 + rnd() * 2), z(20 + rnd() * 18), { rot: rnd() * 0.4, scale: 0.8 + rnd() * 0.4 });
-        this.put(ch, rnd() < 0.5 ? 'poplar' : 'spruce', s * (13.5 + rnd() * 4), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.85 + rnd() * 0.35 });
+        this.put(ch, rnd() < (WINTER ? 0.72 : 0.5) ? 'spruce' : 'poplar', s * (13.5 + rnd() * 4), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.85 + rnd() * 0.35 });
       }
       // середня смуга: що за парканом — село, гаражі/склади чи місто. Перед символом міста — лише низьке, щоб його було видно
       const r2 = rnd();
@@ -462,7 +508,8 @@ export class World {
       } else if (r2 < 0.7 + u * 0.3 + 0.08) { // місто: хрущовки ближче, дев'ятиповерхівки далі
         this.put(ch, 'khrush', s * (24 + rnd() * 6), z(20), { rot: (rnd() - 0.5) * 0.1 });
       } else { // лісосмуга
-        for (let i = 0; i < 4; i++) this.put(ch, ['spruce', 'tree_round', 'poplar'][(rnd() * 3) | 0], s * (17 + rnd() * 12), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.5 });
+        const trees = WINTER ? ['spruce', 'spruce', 'tree_round', 'poplar'] : ['spruce', 'tree_round', 'poplar'];
+        for (let i = 0; i < 4; i++) this.put(ch, trees[(rnd() * trees.length) | 0], s * (17 + rnd() * 12), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.5 });
       }
       // дальній план: силует міста (у тумані), щільніший біля станцій
       if (rnd() < 0.25 + u * 0.6) this.put(ch, rnd() < 0.55 ? 'block9' : 'khrush', s * (52 + rnd() * 50), z(rnd() * CHUNK), { rot: (rnd() - 0.5) * 0.6, scale: 1 + rnd() * 0.5 });
@@ -521,6 +568,10 @@ export class World {
     this.baseFogCol.copy(c.fog);
     this.scene.fog.color.copy(c.fog);
     this.groundMat.color.copy(c.grass).lerp(c.ground, 0.35).multiplyScalar(2.8); this.bedMat.color.copy(c.bed).multiplyScalar(2.6);
+    if (WINTER) {
+      this.groundMat.color.lerp(this.tmpA.set(0xd8e4f5), 0.58);
+      this.bedMat.color.lerp(this.tmpA.set(0xcbd6e8), 0.28);
+    }
     this.baseHemi = L(A.hemi[2], B.hemi[2], t);
     this.baseKey = L(A.key[1], B.key[1], t);
     this.baseMoon = L(A.moon[1], B.moon[1], t);
@@ -587,6 +638,19 @@ export class World {
     this.ground.position.z = snap(16) - VIEW / 2 + 30;
     this.bed.position.z = snap(2.5) - (VIEW + 60) / 2 + 40;
     this.sky.position.copy(camera.position); this.stars.position.copy(camera.position);
+    if (this.snow && this.snow.visible) {
+      const sp = this.snowPos, ph = this.snowPhase, cz = camera.position.z;
+      const zMin = cz - 75, zMax = cz + 8;
+      for (let i = 0; i < ph.length; i++) {
+        const i3 = i * 3;
+        sp[i3] += Math.sin(ph[i] + z * 0.08) * dt * 0.9;
+        sp[i3 + 1] -= dt * (2.2 + (ph[i] % 1.4));
+        if (sp[i3 + 1] < 0.2) sp[i3 + 1] = 12.0;
+        if (sp[i3 + 2] > zMax) sp[i3 + 2] -= 83;
+        else if (sp[i3 + 2] < zMin) sp[i3 + 2] += 83;
+      }
+      this.snow.geometry.attributes.position.needsUpdate = true;
+    }
     this.key.position.set(11, 15, z + 6); this.key.target.position.set(0, 0, z - 12); this.key.target.updateMatrixWorld();
     this.moon.position.set(-8, 14, z + 8); this.moon.target.position.set(0, 0, z - 10); this.moon.target.updateMatrixWorld();
     // свет города включается заранее (PAL_LEAD до перрона), чтобы город встречал в своей палитре; телепорт — сразу

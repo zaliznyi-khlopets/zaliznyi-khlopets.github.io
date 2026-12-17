@@ -14,6 +14,7 @@ import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes } from './patter
 import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
 import { pickPerkPair } from './perks.js';
+import { WINTER } from '../season.js';
 
 export { speedAt };
 export { bakeTextures } from './world.js';
@@ -41,6 +42,7 @@ export const ITEMS = {
   whistle: { model: 'item_whistle', power: 'whistle', label: 'Свисток машиніста', prop: true },
   magnet: { model: 'item_magnet', power: 'magnet', label: 'Магніт', prop: true },
   heart: { model: 'item_heart', power: 'heart', label: 'Друге дихання', prop: true },
+  gift: { model: 'item_gift', power: 'gift', label: 'Різдвяний подарунок', prop: true },
 };
 
 const OLD_MODELS = ['tarpan_head', 'tarpan_car', 'elektrychka_head', 'elektrychka_car', 'loco_electric', 'loco_diesel', 'coach', 'boxcar', 'tank', 'flatcar'];
@@ -230,6 +232,7 @@ export class Runner {
     this.coachGap = 9; this.state = 'idle'; this.stationNext = 1; this.paused = false; this.shoutT = 0; this.clackD = 0;
     this.will = 0; this.willSent = -1; this.hitStop = 0; this.perkPause = false; this.perkOptions = null;
     this.perks = new Set(); this.bossesTriggered = new Set(); this.nextExpressBossD = FINISH_AT + 480;
+    this.nextGiftD = 320;
     this.darkBannerShown = false; this.darkK = 0; this.forceDark = null; this.skinSparksT = 0;
     this.endSent = false; this.endT = 0; this.shake = 0; this.crashO = null; this.coachX = 0; this.speed = 0; this.endReason = '';
     this.coachCommanded = false; this.squatStarted = false; this.camEnd = 0;
@@ -244,6 +247,7 @@ export class Runner {
     };
     this.boss.reset();
     this.world.setDarkness(0);
+    this.world.setSnow?.(!this.reduced && !this.bloomOff);
     this.world.goTo(0, true);
     this.world.station(0, this.park);
     this.boostTrain.visible = false; this.water.visible = false; this.heroBeam.visible = false;
@@ -538,7 +542,7 @@ export class Runner {
         if (this.state === 'intro') this.updateIntro(dt);
         else if (this.state === 'run') this.updateRun(dt);
         else if (this.state === 'dead' || this.state === 'finish') this.updateEnd(dt, simDt);
-        this.kirill.update(simDt); this.coach.update(simDt); this.coach.updateProps?.();
+        this.kirill.update(simDt); this.kirill.updateProps?.(); this.coach.update(simDt); this.coach.updateProps?.();
         this.animatePickups(simDt);
         this.updateFx(simDt);
         this.updateShockAndTrail(simDt);
@@ -660,6 +664,14 @@ export class Runner {
     if (this.heroBeam.visible) {
       this.heroBeam.position.set(p.x, p.y + 0.12, -d);
       this.heroBeam.material.opacity = this.darkK * (this.skin === 'tarpan_night' ? 0.92 : 0.72);
+    }
+
+    // Періодичні різдвяні подарунки на вільній колії (Тільки WINTER)
+    if (WINTER && !this.boss.active && d >= this.nextGiftD - 45) {
+      const targetD = this.nextGiftD;
+      const lane = [1, 0, 2].find((l) => !this.obstacles.some((o) => o.solid && o.lane === l && o.dFar > targetD - 3 && o.dNear < targetD + 3)) ?? 1;
+      this.pickup({ kind: 'gift', lane, d: targetD, y: 1.05 });
+      this.nextGiftD += 420;
     }
 
     // Боси на станціях і в Експресі
@@ -887,6 +899,14 @@ export class Runner {
       else if (def.power === 'whistle') this.whistle();
       else if (def.power === 'magnet') { p.magnetT = MAGNET_T; this.stats.magnets++; sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Магніт!', kind: 'power', label: 'корисне летить саме' }); }
       else if (def.power === 'heart') { p.hearts++; sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Друге дихання', kind: 'power', label: 'тренер спіймає — вирвешся' }); this.emit('heart', { n: p.hearts }); }
+      else if (def.power === 'gift') {
+        this.addKg(-5.0, true);
+        this.addWill(45);
+        sfx.jingle(); vibrate([15, 25, 40]);
+        this.burst(px, py, pz, 0xf4f7ff, 22, 4.6, 5.4);
+        this.triggerRing(px, p.y + 0.12, pz, 0xffd23f);
+        this.emit('popup', { text: '−5,0 кг · ПОДАРУНОК!', kind: 'power', label: '❄ +45% Залізної волі' });
+      }
       return;
     }
     this.stats[it.kind]++;
@@ -1033,6 +1053,10 @@ export class Runner {
     this.emit('perks', [...this.perks]);
     this.emit('perkChoice', { options: null });
     this.emit('popup', { text: opt.title.toUpperCase(), kind: 'power', label: 'перк активовано' });
+  }
+
+  spawnGiftAhead(dist = 24, lane = this.p.lane) {
+    this.pickup({ kind: 'gift', lane, d: this.d + dist, y: 1.05 });
   }
 
   /** Розчистити колію [d, d + range]: те, що ще не на сцені, не з'явиться; що стоїть — прибрати (boost) чи прогнати (свисток). */
@@ -1391,6 +1415,7 @@ export class Runner {
         this.renderer.shadowMap.enabled = false;
         this.bloomOff = true;
         GRADE.bloom.value = 0;
+        this.world.setSnow?.(false);
       }
     }
   }
@@ -1488,14 +1513,14 @@ export class Runner {
     }
 
     const p = this.p;
-    const showTrail = this.state === 'run' && !this.reduced && (p.ironT > 0 || p.boostT > 0 || p.airJumps > 0 || this.skin === 'neon' || this.skin === 'gold');
+    const showTrail = this.state === 'run' && !this.reduced && (p.ironT > 0 || p.boostT > 0 || p.airJumps > 0 || this.skin === 'neon' || this.skin === 'gold' || this.skin === 'christmas');
     this.trailMesh.visible = showTrail;
     if (!showTrail) return;
 
     for (let i = this.trailN - 1; i > 0; i--) this.trailPts[i].copy(this.trailPts[i - 1]);
     this.trailPts[0].set(p.x, p.y + (p.slideT > 0 ? 0.35 : 0.72), -this.d + 0.15);
     const half = p.ironT > 0 ? 0.42 : p.boostT > 0 ? 0.55 : 0.22;
-    this.trailMat.color.setHex(p.ironT > 0 || this.skin === 'gold' ? 0xffd23f : p.boostT > 0 ? 0xff9f43 : 0x00f5d4);
+    this.trailMat.color.setHex(p.ironT > 0 || this.skin === 'gold' ? 0xffd23f : p.boostT > 0 ? 0xff9f43 : this.skin === 'christmas' ? 0xfff2c2 : 0x00f5d4);
     this.trailMat.opacity = p.ironT > 0 ? 0.52 : p.boostT > 0 ? 0.48 : 0.28;
     for (let i = 0; i < this.trailN; i++) {
       const k = 1 - i / (this.trailN - 1);

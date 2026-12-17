@@ -135,6 +135,7 @@ export const sfx = {
   perkPick() { if (!on()) return; [587, 880, 1175].forEach((f, i) => tone('sine', f, f, 0.2, 0.11, i * 0.055)); },
   shockwave() { if (!on()) return; tone('sine', 220, 48, 0.26, 0.26); hiss(1400, 160, 0.24, 0.22, 0.7, 'lowpass'); },
   gateGood() { if (!on()) return; [659, 988, 1318].forEach((f, i) => tone('triangle', f, f, 0.16, 0.1, i * 0.04)); },
+  jingle() { if (!on()) return; [1318, 1568, 2093, 2637].forEach((f, i) => tone(i % 2 ? 'sine' : 'triangle', f, f, 0.24, 0.09, i * 0.045)); hiss(5500, 3200, 0.08, 0.05, 3); },
   gateBad() { if (!on()) return; tone('sawtooth', 180, 95, 0.28, 0.14); tone('square', 130, 82, 0.26, 0.09, 0.05); },
   /** Стук колёс: пара щелчков на каждый «стык». */
   clack() { hiss(3200, 1800, 0.035, 0.05, 2.5); hiss(3000, 1700, 0.035, 0.045, 2.5, 'bandpass', 0.09); },

@@ -1,4 +1,6 @@
 import { api, myForecast, mode, now } from './data.js';
+import { WINTER } from './season.js';
+if (WINTER) document.documentElement.dataset.winter = '1';
 import { track, trackPageOpen, watchSections } from './analytics.js';
 import { icons } from './icons.js';
 import { config } from './config.js';

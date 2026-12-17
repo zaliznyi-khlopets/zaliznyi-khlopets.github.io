@@ -44,6 +44,7 @@ export function pickPerkPair(seed, bossIdx, owned = new Set()) {
 
 export const SKINS = [
   { id: 'default', name: 'Класик', hint: 'Базова форма Кирила', test: () => true },
+  { id: 'christmas', name: 'Різдво', hint: '1 забіг у Різдвяному експресі', test: (d) => d.runs >= 1 },
   { id: 'neon', name: 'Неон', hint: 'Здолай 1 боса', test: (d) => d.bossesTotal >= 1 },
   { id: 'gold', name: 'Золото', hint: '3 боси за один забіг', test: (d) => d.maxBosses >= 3 },
   { id: 'tarpan_night', name: 'Тарпан', hint: '500 кг скинуто сумарно', test: (d) => d.totalKg >= 500 },

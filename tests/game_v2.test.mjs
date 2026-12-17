@@ -27,12 +27,14 @@ test('pickPerkPair виключає вже взяті перки і корект
 });
 
 test('пороги відкриття скінів у Депо відповідають умовам 2.0', () => {
-  const base = { totalKg: 0, bossesTotal: 0, maxBosses: 0 };
+  const base = { totalKg: 0, bossesTotal: 0, maxBosses: 0, runs: 0 };
   assert.equal(isSkinUnlocked(SKINS.find((s) => s.id === 'default'), base), true);
+  assert.equal(isSkinUnlocked(SKINS.find((s) => s.id === 'christmas'), base), false);
   assert.equal(isSkinUnlocked(SKINS.find((s) => s.id === 'neon'), base), false);
   assert.equal(isSkinUnlocked(SKINS.find((s) => s.id === 'gold'), base), false);
   assert.equal(isSkinUnlocked(SKINS.find((s) => s.id === 'tarpan_night'), base), false);
 
+  assert.equal(isSkinUnlocked('christmas', { ...base, runs: 1 }), true);
   assert.equal(isSkinUnlocked('neon', { ...base, bossesTotal: 1 }), true);
   assert.equal(isSkinUnlocked('gold', { ...base, maxBosses: 3 }), true);
   assert.equal(isSkinUnlocked('tarpan_night', { ...base, totalKg: 500 }), true);

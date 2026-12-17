@@ -122,7 +122,7 @@ async function captureGameplayClip(browser, filename, framesCount, initInPageStr
   const page = await ctx.newPage();
   const assertNoErrors = attachErrorGuard(page);
 
-  await page.goto(`${base}/game/?mock=ep11`, { waitUntil: 'load', timeout: 60000 });
+  await page.goto(`${base}/game/?mock=ep11&winter=1`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForSelector('#start:not([hidden])', { timeout: 120000 });
   await page.addStyleTag({ content: HIDE_HUD_CSS });
   await page.click('#go');
@@ -245,6 +245,7 @@ try {
       };
     `,
     `
+      if (frameIdx === 18) g.spawnGift?.(14, r.p.lane);
       if (frameIdx === 95) g.triggerBoss(2);
       if ((frameIdx === 140 || frameIdx === 178) && r.boss.active) {
         r.boss.hp = Math.max(r.boss.hp, 2);
@@ -301,6 +302,7 @@ try {
     'ep11-shot3-iron.mp4',
     210,
     `
+      g.setSkin('christmas');
       g.setDarkStretch(true);
       r.updateCamera = (dt, snap = false) => {
         const f = r.__ep11F;
@@ -336,7 +338,7 @@ try {
     const page = await ctx.newPage();
     const assertNoErrors = attachErrorGuard(page);
 
-    await page.goto(`${base}/?mock=ep11`, { waitUntil: 'networkidle', timeout: 60000 });
+    await page.goto(`${base}/?mock=ep11&winter=1`, { waitUntil: 'networkidle', timeout: 60000 });
     await page.waitForSelector('[data-event]:not([hidden])', { timeout: 15000 });
     await page.evaluate(() => {
       document.querySelectorAll('.reveal').forEach((el) => el.setAttribute('data-in', ''));
@@ -395,7 +397,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
     const assertNoErrors = attachErrorGuard(page);
-    await page.goto(`${base}/game/?mock=ep11`, { waitUntil: 'load', timeout: 60000 });
+    await page.goto(`${base}/game/?mock=ep11&winter=1`, { waitUntil: 'load', timeout: 60000 });
     await page.waitForSelector('#start:not([hidden])', { timeout: 60000 });
     await page.click('#go');
     await page.waitForFunction(() => window.__zkGame?.runner?.state === 'run', null, { timeout: 30000 });

@@ -205,6 +205,16 @@ function addIronRoar(buf, t0) {
   for (let i = Math.floor(t0 * SR); i < Math.min(N, Math.floor((t0 + 0.75) * SR)); i++) addSample(buf, i, tmp.L[i], tmp.R[i]);
 }
 
+function addJingleBells(buf, t0) {
+  const tmp = makeBuffers();
+  [1318.51, 1567.98, 2093.0, 2637.02].forEach((f, i) => {
+    addTone(tmp, t0 + i * 0.055, 0.34, f, f * 1.005, 0.065, i % 2 ? 'sine' : 'tri', (i - 1.5) * 0.22, 0.003, 2.0);
+  });
+  addNoise(tmp, t0, 0.14, 0.09, 0.94, 0.88, 0.1);
+  addReverbTail(tmp, t0, 0.35, ROOM_TAPS, 0.48);
+  for (let i = Math.floor(t0 * SR); i < Math.min(N, Math.floor((t0 + 0.75) * SR)); i++) addSample(buf, i, tmp.L[i], tmp.R[i]);
+}
+
 function add808Glide(buf, t0, dur, fStart, fEnd, amp, beatLen) {
   const s0 = Math.floor(t0 * SR);
   const len = Math.floor(dur * SR);
@@ -247,10 +257,12 @@ function populateSfx(buf) {
   // 5.17s (f=155): CRT TV Power-Off -> мертва тиша 5.55s..6.45s
   addCrtKill(buf, 5.17);
 
-  // === ЧАСТИНА 2 (6.67s - 13.27s): Нові боси + Потяг-Буфет ===
+  // === ЧАСТИНА 2 (6.67s - 13.27s): Нові боси + Подарунок + Святковий Стіл-Буфет ===
   addNoise(buf, 6.45, 0.22, 0.24, 0.6, 0.65, 0, true);
   addBraam(buf, 6.67, 55.0, 1.35);
   addHorn(buf, 6.70, 1.05);
+  addJingleBells(buf, 6.75);
+  addJingleBells(buf, 8.30);
   addParryClang(buf, 11.33);
   addTone(buf, 11.36, 0.45, 108, 34, 0.48, 'sine', 0, 0.004, 1.4);
   addWhoosh(buf, 13.05, 0.44, 1, 0.34);
@@ -258,6 +270,7 @@ function populateSfx(buf) {
   // === ЧАСТИНА 3 (13.27s - 19.87s): Суддя Антибонусу + Неонові ворота ===
   addBraam(buf, 13.30, 61.74, 1.15);
   addParryClang(buf, 16.40);
+  addJingleBells(buf, 16.40);
   addParryClang(buf, 18.60);
   addWhoosh(buf, 19.65, 0.44, -1, 0.34);
 
@@ -278,6 +291,7 @@ function populateSfx(buf) {
 
   // === ЧАСТИНА 6 (33.13s - 39.73s): Народні −5 000 кг + Story Card 2.0 ===
   addBraam(buf, 33.15, 65.41, 1.15);
+  addJingleBells(buf, 33.30);
   [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) =>
     addTone(buf, 34.40 + i * 0.12, 0.42, f, f * 1.015, 0.10, 'tri', (i - 2) * 0.22, 0.008, 1.5),
   );
@@ -286,6 +300,7 @@ function populateSfx(buf) {
   // === ЧАСТИНА 7 (39.73s - 48.00s): KYRYLO.SITE + Голосування ===
   addBraam(buf, 39.73, 55.0, 1.55);
   addHorn(buf, 39.80, 1.2);
+  addJingleBells(buf, 40.10);
   [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) =>
     addTone(buf, 40.20 + i * 0.10, 0.85, f, f, 0.09, 'tri', (i - 2) * 0.16, 0.01, 1.5),
   );

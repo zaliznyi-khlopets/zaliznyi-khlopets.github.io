@@ -111,8 +111,19 @@ function heart() { // «Друге дихання»: серце з двох ку
     piece(new ConeGeometry(0.255, 0.36, 14), c, 0, -0.14, 0, Math.PI, 0, 0), piece(new SphereGeometry(0.05, 6, 4), '#FFD0D8', -0.15, 0.16, 0.12),
   ], [], { height: 0.5 });
 }
+function gift() { // «Різдвяний подарунок»: червона коробка зі золотою стрічкою й бантом
+  return model([
+    box(0.56, 0.5, 0.56, '#D9262B', 0, 0, 0),
+    box(0.60, 0.1, 0.60, '#B91C22', 0, 0.22, 0),
+  ], [
+    box(0.61, 0.53, 0.12, YELLOW, 0, 0.02, 0),
+    box(0.12, 0.53, 0.61, YELLOW, 0, 0.02, 0),
+    piece(new TorusGeometry(0.11, 0.035, 6, 12), YELLOW, -0.11, 0.33, 0, 0, 0, 0.4),
+    piece(new TorusGeometry(0.11, 0.035, 6, 12), YELLOW, 0.11, 0.33, 0, 0, 0, -0.4),
+  ], { height: 0.62 });
+}
 
-const BUILDERS = { barrier_post: barrierPost, barrier_arm: barrierArm, cart, buffer_stop: buffer, tunnel_portal: tunnelPortal, tunnel_tube: tunnelTube, bridge_truss: bridgeTruss, item_whistle: whistle, item_magnet: magnet, item_heart: heart };
+const BUILDERS = { barrier_post: barrierPost, barrier_arm: barrierArm, cart, buffer_stop: buffer, tunnel_portal: tunnelPortal, tunnel_tube: tunnelTube, bridge_truss: bridgeTruss, item_whistle: whistle, item_magnet: magnet, item_heart: heart, item_gift: gift };
 
 /** Адаптер: instanced(name, n) — з park.glb, якщо є, інакше процедурна модель. */
 export function makeProps(park) {

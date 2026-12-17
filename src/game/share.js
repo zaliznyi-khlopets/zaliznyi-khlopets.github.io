@@ -2,6 +2,7 @@
 // Малюється на 2D-canvas «афішею»: велика цифра, штамп фіналу, колія-прогрес, досягнення, адреса гри.
 // Розвідка трьох напрямів (кадр гри, табло, афіша) — docs/review/s5g/explore/README.md.
 import { ROUTE } from './route.js';
+import { WINTER } from '../season.js';
 
 const W = 1080, H = 1920;
 const C = { night: '#050914', night9: '#0A1228', night8: '#111C3D', night7: '#1B2A57', ink: '#EEF1FA', ink3: '#AEB7D6', ink5: '#7D8AB4',
@@ -39,6 +40,7 @@ export async function renderCard(res, { achievements = [], daily = true, best = 
   const sky = g.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#03060F'); sky.addColorStop(0.45, C.night9); sky.addColorStop(1, C.night);
   g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  if (WINTER) drawWinterDecor(g);
   const gained = res.weight > 190;
   const kgText = `${gained ? '+' : '−'}${fmtKg(gained ? res.weight - 190 : res.kg)} кг`;
   const st = ROUTE[res.station];
@@ -115,9 +117,9 @@ function chip(g, x, y, text) {
   g.textAlign = 'left'; g.fillText(text, x + 64, y + 45);
 }
 function eventBadge(g, y) {
-  const txt = '★ ПРОТИ АНТИБОНУСУ · −45+ КГ · 11 ЕФІР ★';
+  const txt = WINTER ? '❄ РІЗДВЯНИЙ РЕЙС · ПРОТИ АНТИБОНУСУ · −45+ КГ ❄' : '★ ПРОТИ АНТИБОНУСУ · −45+ КГ · 11 ЕФІР ★';
   g.font = D(30);
-  const w = Math.min(W - 140, g.measureText(txt).width + 92);
+  const w = Math.min(W - 96, g.measureText(txt).width + 88);
   const x = (W - w) / 2;
   g.save();
   g.shadowColor = '#FFD23F55'; g.shadowBlur = 24;
@@ -125,7 +127,37 @@ function eventBadge(g, y) {
   g.restore();
   g.strokeStyle = C.shirt; g.lineWidth = 3; round(g, x, y, w, 68, 16); g.stroke();
   g.strokeStyle = '#FFD23F55'; g.lineWidth = 1.5; round(g, x + 6, y + 6, w - 12, 56, 11); g.stroke();
-  g.fillStyle = C.shirt; g.textAlign = 'center'; g.fillText(txt, W / 2, y + 45);
+  g.fillStyle = C.shirt;
+  fit(g, txt, W / 2, y + 45, w - 36, 'center');
+}
+function drawWinterDecor(g) {
+  // Тонка різдвяна гірлянда вздовж верхнього краю картки
+  g.save();
+  g.strokeStyle = 'rgba(255,210,63,0.32)'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(0, 32); g.quadraticCurveTo(W * 0.25, 68, W * 0.5, 36); g.quadraticCurveTo(W * 0.75, 68, W, 32); g.stroke();
+  const cols = ['#FFD23F', '#FF5544', '#35E08B', '#FF9F43'];
+  for (let i = 0; i <= 16; i++) {
+    const u = i / 16, x = u * W;
+    const localU = (u % 0.5) * 2;
+    const y = 34 + Math.sin(localU * Math.PI) * 20;
+    const col = cols[i % cols.length];
+    const rg = g.createRadialGradient(x, y, 0, x, y, 18);
+    rg.addColorStop(0, `${col}dd`); rg.addColorStop(1, `${col}00`);
+    g.fillStyle = rg; g.beginPath(); g.arc(x, y, 18, 0, 7); g.fill();
+    g.fillStyle = col; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill();
+  }
+  // Детерміновані м’які сніжинки по краях картки (не перекривають центр)
+  let s = 2026;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 42; i++) {
+    const side = i % 2 ? 1 : -1;
+    const x = side < 0 ? rnd() * 210 : W - rnd() * 210;
+    const y = 90 + rnd() * (H - 180);
+    const r = 2.2 + rnd() * 4.5;
+    g.fillStyle = `rgba(238,246,255,${(0.16 + rnd() * 0.28).toFixed(2)})`;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  g.restore();
 }
 function fit(g, text, x, y, maxW, align = 'left') {
   g.textAlign = align;

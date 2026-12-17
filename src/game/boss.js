@@ -6,10 +6,18 @@ import {
 } from 'three';
 import { LANES, GLOW } from './world.js';
 import { sfx, vibrate } from './audio.js';
+import { WINTER } from '../season.js';
 
 export const BOSS_DEFS = [
   { id: 1, at: 765, name: 'ТРЕНЕР: ВОГНЯНА РОЗМИНКА', short: 'Тренер', baseHp: 4, rewardKg: 8, hint: 'Лови гантелі або ↓ щоб ВІДБИТИ!', duration: 24 },
-  { id: 2, at: 1515, name: 'ПОТЯГ-БУФЕТ', short: 'Потяг-Буфет', baseHp: 5, rewardKg: 10, hint: 'Збивай замки гантелями або ↓ ВІДБИВ!', duration: 26 },
+  {
+    id: 2, at: 1515,
+    name: WINTER ? 'СВЯТКОВИЙ СТІЛ-БУФЕТ' : 'ПОТЯГ-БУФЕТ',
+    short: WINTER ? 'Святковий Буфет' : 'Потяг-Буфет',
+    baseHp: 5, rewardKg: 10,
+    hint: WINTER ? 'Не здайся олів’є! Збивай замки або ↓ ВІДБИВ!' : 'Збивай замки гантелями або ↓ ВІДБИВ!',
+    duration: 26,
+  },
   { id: 3, at: 2215, name: 'СУДДЯ АНТИБОНУСУ', short: 'Антибонус', baseHp: 4, rewardKg: 12, hint: 'Залітай у ЗЕЛЕНІ ворота · обходь ЧЕРВОНІ!', duration: 26 },
 ];
 
@@ -141,6 +149,17 @@ export class BossController {
       this.buffetGroup.add(lock);
       return lock;
     });
+    if (WINTER) {
+      const bGeo = new BoxGeometry(0.22, 0.22, 0.22);
+      const bCols = [0xffd23f, 0xff5544, 0x35e08b, 0x00f5d4];
+      for (let i = 0; i < 8; i++) {
+        const bx = MathUtils.lerp(-1.32, 1.32, i / 7);
+        const by = 4.18 - Math.sin((i / 7) * Math.PI) * 0.28;
+        const bulb = new Mesh(bGeo, new MeshBasicMaterial({ color: bCols[i % bCols.length], toneMapped: false }));
+        bulb.position.set(bx, by, rearZ + 0.12);
+        this.buffetGroup.add(bulb);
+      }
+    }
     this.buffetGroup.visible = false;
     this.scene.add(this.buffetGroup);
 
@@ -465,6 +484,7 @@ export class BossController {
           const riskMult = r.perks.has('riskX2') ? 1.6 : 1;
           if (p.lane === w.goodLane) {
             sfx.gateGood();
+            if (WINTER) sfx.jingle();
             r.addKg(-3.0 * riskMult, true);
             r.addWill(22);
             r.burst(p.x, p.y + 1.2, -r.d, 0x35e08b, 24, 4.4, 5);
