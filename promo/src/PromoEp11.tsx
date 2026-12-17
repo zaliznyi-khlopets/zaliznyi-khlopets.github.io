@@ -859,68 +859,181 @@ const SceneFinalVerdict: React.FC = () => {
   );
 };
 
-// Окрема 4K-sourced 1080×1920 обкладинка WANTED для Reels/Shorts
+// Окрема чорна вірусна 1080×1920 обкладинка WANTED для Reels/Shorts (неон + металік + 1:1 grid safe)
 export const WantedCover: React.FC = () => {
   return (
-    <AbsoluteFill style={{ backgroundColor: C.night950 }}>
+    <AbsoluteFill style={{ backgroundColor: '#020306' }}>
       <style>{FONT_CSS}</style>
-      <AbsoluteFill style={{ filter: 'contrast(1.2) saturate(1.1) brightness(0.84)' }}>
+
+      <AbsoluteFill>
         <Img
-          src={staticFile('clips/ep11-wanted-portrait.png')}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 34%' }}
-          effects={[vignette({ amount: 0.62, radius: 0.56, feather: 0.45 })]}
+          src={staticFile('clips/ep11-wanted-cover-bg.png')}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 44%' }}
         />
       </AbsoluteFill>
-      <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(4,7,17,0.82) 0%, rgba(10,20,48,0.14) 36%, rgba(4,7,17,0.90) 72%, #040711 100%)' }} />
-      <SnowOverlay staticPos />
 
+      {/* Кольорова неонова атмосфера по краях (червоно-золотий вогонь зліва, холодний неон справа) */}
+      <AbsoluteFill
+        style={{
+          pointerEvents: 'none',
+          mixBlendMode: 'screen',
+          background:
+            'radial-gradient(circle at 12% 52%, rgba(255,58,36,0.28) 0%, transparent 46%), radial-gradient(circle at 88% 42%, rgba(0,212,255,0.24) 0%, transparent 44%), radial-gradient(circle at 50% 74%, rgba(255,180,35,0.20) 0%, transparent 42%)',
+        }}
+      />
+
+      {/* М'яке розчинення верху і низу в глибокий чорний для максимального контрасту типографіки */}
+      <AbsoluteFill
+        style={{
+          pointerEvents: 'none',
+          background:
+            'linear-gradient(180deg, #020306 0%, rgba(2,3,6,0.72) 15%, rgba(2,3,6,0) 27%, rgba(2,3,6,0) 60%, rgba(2,3,6,0.88) 76%, #020306 90%)',
+        }}
+      />
+
+      {/* Тонкі кіно-рамки досьє по кутах */}
+      <div style={{ position: 'absolute', inset: 46, pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', top: 0, left: 0, width: 54, height: 54, borderTop: '3px solid rgba(255,210,63,0.65)', borderLeft: '3px solid rgba(255,210,63,0.65)' }} />
+        <div style={{ position: 'absolute', top: 0, right: 0, width: 54, height: 54, borderTop: '3px solid rgba(0,229,255,0.60)', borderRight: '3px solid rgba(0,229,255,0.60)' }} />
+        <div style={{ position: 'absolute', bottom: 0, left: 0, width: 54, height: 54, borderBottom: '3px solid rgba(255,72,56,0.65)', borderLeft: '3px solid rgba(255,72,56,0.65)' }} />
+        <div style={{ position: 'absolute', bottom: 0, right: 0, width: 54, height: 54, borderBottom: '3px solid rgba(255,210,63,0.65)', borderRight: '3px solid rgba(255,210,63,0.65)' }} />
+      </div>
+
+      {/* Верхній клікабельний гачок (у зоні 3:4 стрічки, повністю над волоссям) */}
       <div
         style={{
           position: 'absolute',
-          top: 280,
+          top: 205,
           left: '50%',
-          transform: 'translateX(-50%)',
-          padding: '12px 28px',
-          borderRadius: 999,
-          backgroundColor: 'rgba(255,72,56,0.95)',
-          boxShadow: '0 14px 36px rgba(255,72,56,0.45)',
-          whiteSpace: 'nowrap',
-          fontFamily: 'Fixel Display, sans-serif',
-          fontWeight: 800,
-          fontSize: 30,
-          letterSpacing: '0.08em',
-          color: '#FFFFFF',
+          transform: 'translateX(-50%) rotate(-1.6deg)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 12,
         }}
       >
-        −5 КГ І ВИЛІТ ЧЕРЕЗ АНТИБОНУС
+        <div
+          style={{
+            padding: '14px 36px',
+            borderRadius: 18,
+            backgroundColor: 'rgba(6, 7, 12, 0.94)',
+            border: '2.5px solid #FF3B30',
+            boxShadow: '0 0 42px rgba(255,59,48,0.48), 0 18px 40px rgba(0,0,0,0.95)',
+            whiteSpace: 'nowrap',
+            fontFamily: 'Fixel Display, sans-serif',
+            fontWeight: 800,
+            fontSize: 48,
+            letterSpacing: '0.02em',
+            color: '#FFFFFF',
+          }}
+        >
+          <span style={{ color: '#35E08B', textShadow: '0 0 22px rgba(53,224,139,0.7)' }}>−5 КГ</span>
+          <span> → </span>
+          <span style={{ color: '#FF3B30', textShadow: '0 0 26px rgba(255,59,48,0.85)' }}>ВИЛІТ?!</span>
+        </div>
+        <div
+          style={{
+            padding: '6px 20px',
+            borderRadius: 999,
+            backgroundColor: 'rgba(12, 14, 22, 0.92)',
+            border: '1px solid rgba(255,210,63,0.55)',
+            fontFamily: 'Fixel Text, sans-serif',
+            fontWeight: 600,
+            fontSize: 22,
+            letterSpacing: '0.16em',
+            color: C.shirt,
+            textTransform: 'uppercase',
+          }}
+        >
+          АНТИБОНУС +2 КГ · 11 ЕФІР
+        </div>
       </div>
 
-      <div style={{ position: 'absolute', top: 1090, left: 48, right: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+      {/* Геройський металік-блок WANTED ★ ★ ★ ★ ★ (строго у квадраті 1:1 профілю та нижче підборіддя) */}
+      <div style={{ position: 'absolute', top: 1095, left: 44, right: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+        <div style={{ position: 'relative', display: 'inline-block' }}>
+          <div
+            aria-hidden="true"
+            style={{
+              fontFamily: 'Fixel Display, sans-serif',
+              fontWeight: 800,
+              fontSize: 170,
+              lineHeight: 0.9,
+              letterSpacing: '0.03em',
+              color: 'transparent',
+              WebkitTextStroke: '14px #040508',
+              textShadow: '0 0 65px rgba(255,168,36,0.68), 0 0 110px rgba(255,59,48,0.42), 0 20px 44px #000',
+            }}
+          >
+            WANTED
+          </div>
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              fontFamily: 'Fixel Display, sans-serif',
+              fontWeight: 800,
+              fontSize: 170,
+              lineHeight: 0.9,
+              letterSpacing: '0.03em',
+              backgroundImage: 'linear-gradient(180deg, #FFFDF0 0%, #FFE169 36%, #FFB703 68%, #FF6B1A 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              color: C.shirt,
+            }}
+          >
+            WANTED
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 22, marginTop: 12, width: '86%', justifyContent: 'center' }}>
+          <div style={{ flex: 1, height: 2, background: 'linear-gradient(90deg, transparent, #FF3B30, #FFD23F)' }} />
+          <div style={{ display: 'flex', gap: 14 }}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span
+                key={i}
+                style={{
+                  fontSize: 58,
+                  color: '#FFD23F',
+                  textShadow: '0 0 28px rgba(255,190,40,0.95), 0 0 10px rgba(255,90,20,0.8)',
+                }}
+              >
+                ★
+              </span>
+            ))}
+          </div>
+          <div style={{ flex: 1, height: 2, background: 'linear-gradient(270deg, transparent, #00E5FF, #FFD23F)' }} />
+        </div>
+
         <div
           style={{
             fontFamily: 'Fixel Display, sans-serif',
             fontWeight: 800,
-            fontSize: 162,
-            lineHeight: 0.9,
+            fontSize: 38,
+            color: '#FFFFFF',
+            marginTop: 14,
             letterSpacing: '0.03em',
-            color: C.shirt,
-            WebkitTextStroke: '5px #050914',
-            textShadow: '0 0 70px rgba(255,210,63,0.8), 0 18px 42px #000',
+            textShadow: '0 4px 20px #000',
           }}
         >
-          WANTED
-        </div>
-        <div style={{ display: 'flex', gap: 18, marginTop: 14 }}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <span key={i} style={{ fontSize: 64, color: C.shirt, textShadow: '0 0 28px rgba(255,210,63,0.95)' }}>
-              ★
-            </span>
-          ))}
-        </div>
-        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 40, color: C.ink100, marginTop: 24, textShadow: '0 6px 20px #000' }}>
           ЗАЛІЗНИЙ ХЛОПЕЦЬ · ПОЇЗД №102
         </div>
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 28, letterSpacing: '0.14em', color: C.shirt, marginTop: 10, textShadow: '0 4px 16px #000' }}>
+
+        <div
+          style={{
+            marginTop: 12,
+            padding: '9px 26px',
+            borderRadius: 999,
+            backgroundColor: 'rgba(10, 12, 18, 0.92)',
+            border: '1.5px solid rgba(255,210,63,0.72)',
+            boxShadow: '0 0 30px rgba(255,210,63,0.22)',
+            fontFamily: 'Fixel Text, sans-serif',
+            fontWeight: 600,
+            fontSize: 24,
+            letterSpacing: '0.16em',
+            color: C.shirt,
+          }}
+        >
           KYRYLO.SITE · ФІНАЛ 3 СІЧНЯ
         </div>
       </div>
