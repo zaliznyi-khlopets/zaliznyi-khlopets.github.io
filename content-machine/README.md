@@ -4,7 +4,11 @@
 
 ## Быстрый старт
 
-1. Скопируй `content-machine/.env.example` в `content-machine/.env` (файл в `.gitignore`).
+1. Открой визуальный мастер настройки (без ручного редактирования файлов):
+   ```powershell
+   npm run cm:setup
+   ```
+   и перейди на `http://127.0.0.1:4190` (или вручную скопируй `content-machine/.env.example` в `content-machine/.env`, файл в `.gitignore`).
 2. Проверь готовность токенов:
    ```powershell
    npm run cm:doctor

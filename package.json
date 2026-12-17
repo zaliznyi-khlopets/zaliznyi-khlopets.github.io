@@ -9,6 +9,7 @@
     "shot": "node scripts/shot.mjs",
     "og": "node scripts/og.mjs",
     "cm:doctor": "node content-machine/cli.mjs doctor",
+    "cm:setup": "node content-machine/setup.mjs",
     "cm:enqueue": "node content-machine/cli.mjs enqueue",
     "cm:run": "node content-machine/cli.mjs run",
     "cm:insights": "node content-machine/cli.mjs insights"
