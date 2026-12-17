@@ -3,7 +3,6 @@ import {
   AbsoluteFill,
   Easing,
   Img,
-  Sequence,
   Solid,
   interpolate,
   spring,
@@ -15,7 +14,6 @@ import { Video } from '@remotion/media';
 import { TransitionSeries, linearTiming, springTiming } from '@remotion/transitions';
 import { fade } from '@remotion/transitions/fade';
 import { slide } from '@remotion/transitions/slide';
-import { chromaticAberration } from '@remotion/effects/chromatic-aberration';
 import { colorCorrection } from '@remotion/effects/color-correction';
 import { lightLeak } from '@remotion/effects/light-leak';
 import { scanlines } from '@remotion/effects/scanlines';
@@ -37,6 +35,7 @@ const C = {
   sodium: '#FF9F43',
   green: '#35E08B',
   red: '#FF4838',
+  cyan: '#00F5D4',
   flapInk: '#F7F0DC',
 };
 
@@ -48,16 +47,15 @@ const FONT_CSS = `
 
 const SAFE = { left: 64, right: 112 };
 
-// 35mm кіно-зерно (глобальний шар фактури)
 const FilmGrain: React.FC = () => {
   const frame = useCurrentFrame();
   return (
     <AbsoluteFill
       style={{
         pointerEvents: 'none',
-        opacity: 0.045,
+        opacity: 0.035,
         mixBlendMode: 'overlay',
-        backgroundImage: `radial-gradient(rgba(255,255,255,0.45) 1px, transparent 0)`,
+        backgroundImage: 'radial-gradient(rgba(255,255,255,0.45) 1px, transparent 0)',
         backgroundSize: '4px 4px',
         backgroundPosition: `${(frame * 17) % 19}px ${(frame * 23) % 17}px`,
       }}
@@ -65,7 +63,92 @@ const FilmGrain: React.FC = () => {
   );
 };
 
-// Горизонтальний анаморфний спалах фари «Тарпана»
+const SceneGradient: React.FC = () => (
+  <AbsoluteFill
+    style={{
+      background:
+        'linear-gradient(180deg, rgba(4,7,17,0.82) 0%, rgba(4,7,17,0.0) 27%, rgba(4,7,17,0.0) 66%, rgba(4,7,17,0.88) 100%)',
+      pointerEvents: 'none',
+    }}
+  />
+);
+
+const ChapterPill: React.FC<{ label: string; color?: string }> = ({ label, color = C.shirt }) => (
+  <div
+    style={{
+      alignSelf: 'flex-start',
+      padding: '8px 18px',
+      borderRadius: 999,
+      backgroundColor: 'rgba(10, 18, 40, 0.88)',
+      border: `1.5px solid ${color}`,
+      fontFamily: 'Fixel Text, sans-serif',
+      fontWeight: 600,
+      fontSize: 21,
+      letterSpacing: '0.12em',
+      color,
+      textTransform: 'uppercase',
+    }}
+  >
+    {label}
+  </div>
+);
+
+const BossHpBar: React.FC<{ label: string; title: string; ratio: number; accent?: string }> = ({
+  label,
+  title,
+  ratio,
+  accent = C.red,
+}) => (
+  <div
+    style={{
+      padding: '12px 18px',
+      borderRadius: 18,
+      backgroundColor: 'rgba(10, 16, 34, 0.90)',
+      border: `2px solid ${accent}`,
+      boxShadow: '0 12px 34px rgba(0,0,0,0.72)',
+    }}
+  >
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+      <span style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 19, letterSpacing: '0.12em', color: accent }}>
+        {label}
+      </span>
+      <span style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 22, color: C.shirt }}>
+        {title}
+      </span>
+    </div>
+    <div style={{ height: 10, borderRadius: 999, backgroundColor: '#141c38', overflow: 'hidden' }}>
+      <div
+        style={{
+          width: `${Math.max(0, Math.min(1, ratio)) * 100}%`,
+          height: '100%',
+          background: `linear-gradient(90deg, ${accent}, ${C.shirt})`,
+        }}
+      />
+    </div>
+  </div>
+);
+
+const BottomBadge: React.FC<{ text: string; color?: string }> = ({ text, color = C.shirt }) => (
+  <div style={{ position: 'absolute', bottom: 344, left: SAFE.left, right: SAFE.right, display: 'flex', justifyContent: 'center' }}>
+    <div
+      style={{
+        padding: '14px 26px',
+        borderRadius: 18,
+        backgroundColor: 'rgba(6, 11, 26, 0.90)',
+        border: `2px solid ${color}`,
+        fontFamily: 'Fixel Display, sans-serif',
+        fontWeight: 800,
+        fontSize: 28,
+        color: C.ink100,
+        textAlign: 'center',
+        boxShadow: '0 14px 36px rgba(0,0,0,0.82)',
+      }}
+    >
+      {text}
+    </div>
+  </div>
+);
+
 const AnamorphicFlare: React.FC<{ intensity: number; top?: number; color?: string }> = ({
   intensity,
   top = 960,
@@ -100,11 +183,10 @@ const AnamorphicFlare: React.FC<{ intensity: number; top?: number; color?: strin
   );
 };
 
-// Справжній механічний 3D split-flap символ (відкидається верхня/нижня стулка)
 const SplitFlapChar: React.FC<{
   fromChar: string;
   toChar: string;
-  flipProgress: number; // 0..1
+  flipProgress: number;
   w?: number;
 }> = ({ fromChar, toChar, flipProgress, w = 114 }) => {
   const p = Math.max(0, Math.min(1, flipProgress));
@@ -138,32 +220,12 @@ const SplitFlapChar: React.FC<{
 
   return (
     <div style={cellStyle}>
-      {/* Верхня підкладка: нове значення */}
-      <div
-        style={{
-          ...halfBase,
-          top: 0,
-          alignItems: 'flex-end',
-          background: 'linear-gradient(#23293E, #141826)',
-          borderRadius: '14px 14px 0 0',
-        }}
-      >
+      <div style={{ ...halfBase, top: 0, alignItems: 'flex-end', background: 'linear-gradient(#23293E, #141826)', borderRadius: '14px 14px 0 0' }}>
         <span style={{ lineHeight: '154px', transform: 'translateY(50%)' }}>{toChar}</span>
       </div>
-      {/* Нижня підкладка: поточне значення поки не перекриється */}
-      <div
-        style={{
-          ...halfBase,
-          bottom: 0,
-          alignItems: 'flex-start',
-          background: 'linear-gradient(#0E111B, #070910)',
-          borderRadius: '0 0 14px 14px',
-        }}
-      >
+      <div style={{ ...halfBase, bottom: 0, alignItems: 'flex-start', background: 'linear-gradient(#0E111B, #070910)', borderRadius: '0 0 14px 14px' }}>
         <span style={{ lineHeight: '154px', transform: 'translateY(-50%)' }}>{fromChar}</span>
       </div>
-
-      {/* Рухома верхня стулка (перша половина оберту) */}
       {p < 0.5 ? (
         <div
           style={{
@@ -180,8 +242,6 @@ const SplitFlapChar: React.FC<{
           <span style={{ lineHeight: '154px', transform: 'translateY(50%)' }}>{fromChar}</span>
         </div>
       ) : null}
-
-      {/* Рухома нижня стулка (друга половина оберту) */}
       {p >= 0.5 ? (
         <div
           style={{
@@ -198,97 +258,74 @@ const SplitFlapChar: React.FC<{
           <span style={{ lineHeight: '154px', transform: 'translateY(-50%)' }}>{showChar}</span>
         </div>
       ) : null}
-
-      {/* Горизонтальна вісь шарніра */}
       <div style={{ position: 'absolute', left: 0, right: 0, top: '50%', height: 3, marginTop: -1.5, backgroundColor: '#020307', zIndex: 4 }} />
     </div>
   );
 };
 
-// АКТ 1 (124f = 4.13s): Зважування 150 -> 145 кг, RGB-глітч + «АНТИБОНУС · І ВИЛІТ» + CRT TV Power-Off Match-Cut
+// ГЛАВА 1 (210f = 7.00s): 150 -> 145 кг (0..55f), АЛЕ АНТИБОНУС… (55..105f), −5 КГ І ВИЛІТ З ШОУ (105..155f), CRT off (155..172f), титр (172..210f)
 const SceneBroadcastKill: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Механічні флепи крутяться з 6 по 26 кадр
-  const flipP = interpolate(frame, [6, 26], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: Easing.bezier(0.22, 1, 0.36, 1),
-  });
-  const flipP2 = interpolate(frame, [10, 30], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: Easing.bezier(0.22, 1, 0.36, 1),
-  });
+  const flipP = interpolate(frame, [8, 32], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.bezier(0.22, 1, 0.36, 1) });
+  const flipP2 = interpolate(frame, [12, 36], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.bezier(0.22, 1, 0.36, 1) });
+  const greenBadge = spring({ frame: Math.max(0, frame - 30), fps, config: { damping: 14, stiffness: 220 } });
 
-  const greenBadge = spring({ frame: Math.max(0, frame - 24), fps, config: { damping: 14, stiffness: 240 } });
-
-  // Удар «АНТИБОНУС» (кадр 38)
-  const breach = frame >= 38;
+  const breach = frame >= 55;
   const tvAmount =
-    frame >= 38 && frame < 44
-      ? interpolate(frame, [38, 40, 44], [0.1, 0.68, 0.08], { extrapolateRight: 'clamp' })
-      : frame >= 64 && frame < 68
-        ? 0.38
+    frame >= 55 && frame < 63
+      ? interpolate(frame, [55, 58, 63], [0.1, 0.62, 0.08], { extrapolateRight: 'clamp' })
+      : frame >= 105 && frame < 110
+        ? 0.34
         : 0;
-  const noiseAmount = frame >= 38 && frame < 46 ? 0.55 : frame >= 92 && frame < 99 ? 0.65 : 0.04;
-  const glitchSplit = breach && frame < 48 ? Math.sin(frame * 4.5) * 9 : 0;
+  const noiseAmount = frame >= 55 && frame < 63 ? 0.48 : frame >= 150 && frame < 158 ? 0.55 : 0.035;
+  const glitchSplit = breach && frame < 63 ? Math.sin(frame * 4.2) * 8 : 0;
 
-  const slam1 = spring({ frame: Math.max(0, frame - 39), fps, config: { damping: 12, stiffness: 280 } });
-  const slam2 = spring({ frame: Math.max(0, frame - 64), fps, config: { damping: 11, stiffness: 290 } });
+  const slam1 = spring({ frame: Math.max(0, frame - 56), fps, config: { damping: 13, stiffness: 250 } });
+  const slam2 = spring({ frame: Math.max(0, frame - 105), fps, config: { damping: 13, stiffness: 250 } });
   const shakeX =
-    (frame >= 38 && frame < 48 ? Math.sin(frame * 3.3) * (48 - frame) * 1.8 : 0) +
-    (frame >= 64 && frame < 74 ? Math.cos(frame * 3.7) * (74 - frame) * 1.9 : 0);
+    (frame >= 55 && frame < 64 ? Math.sin(frame * 3.1) * (64 - frame) * 1.5 : 0) +
+    (frame >= 105 && frame < 114 ? Math.cos(frame * 3.4) * (114 - frame) * 1.6 : 0);
   const shakeY =
-    (frame >= 38 && frame < 48 ? Math.cos(frame * 3.9) * (48 - frame) * 1.4 : 0) +
-    (frame >= 64 && frame < 74 ? Math.sin(frame * 4.1) * (74 - frame) * 1.4 : 0);
+    (frame >= 55 && frame < 64 ? Math.cos(frame * 3.5) * (64 - frame) * 1.2 : 0) +
+    (frame >= 105 && frame < 114 ? Math.sin(frame * 3.8) * (114 - frame) * 1.2 : 0);
 
-  // CRT Power-Off Collapse (кадри 96..124)
-  const crtClosing = frame >= 96;
+  const crtClosing = frame >= 155;
   const scaleY =
-    frame < 96
+    frame < 155
       ? 1
-      : frame < 105
-        ? interpolate(frame, [96, 105], [1, 0.008], { easing: Easing.bezier(0.7, 0, 0.9, 0.4), extrapolateRight: 'clamp' })
+      : frame < 164
+        ? interpolate(frame, [155, 164], [1, 0.008], { easing: Easing.bezier(0.7, 0, 0.9, 0.4), extrapolateRight: 'clamp' })
         : 0.008;
   const scaleX =
-    frame < 105
+    frame < 164
       ? 1
-      : frame < 112
-        ? interpolate(frame, [105, 112], [1, 0.005], { easing: Easing.bezier(0.6, 0, 1, 1), extrapolateRight: 'clamp' })
+      : frame < 171
+        ? interpolate(frame, [164, 171], [1, 0.005], { easing: Easing.bezier(0.6, 0, 1, 1), extrapolateRight: 'clamp' })
         : 0;
-  const whiteFlash = frame >= 96 && frame < 112 ? interpolate(frame, [96, 103, 112], [0, 0.95, 0], { extrapolateRight: 'clamp' }) : 0;
-  const dotGlow = frame >= 109 && frame < 120 ? interpolate(frame, [109, 112, 120], [0, 1, 0], { extrapolateRight: 'clamp' }) : 0;
-  const finalSilenceOp = frame >= 111 ? interpolate(frame, [111, 116], [0, 1], { extrapolateRight: 'clamp' }) : 0;
+  const whiteFlash = frame >= 155 && frame < 171 ? interpolate(frame, [155, 162, 171], [0, 0.95, 0], { extrapolateRight: 'clamp' }) : 0;
+  const dotGlow = frame >= 168 && frame < 178 ? interpolate(frame, [168, 171, 178], [0, 1, 0], { extrapolateRight: 'clamp' }) : 0;
+  const finalSilenceOp = frame >= 172 ? interpolate(frame, [172, 180], [0, 1], { extrapolateRight: 'clamp' }) : 0;
 
-  // Таймкод ефіру
   const secStr = String(Math.floor(frame / 30)).padStart(2, '0');
   const frmStr = String(frame % 30).padStart(2, '0');
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#020409' }}>
-      {/* Контейнер ефірного екрану, який схлопується як старий ТБ */}
-      <AbsoluteFill
-        style={{
-          transform: `translate(${shakeX}px, ${shakeY}px) scale(${scaleX}, ${scaleY})`,
-          transformOrigin: '50% 50%',
-          overflow: 'hidden',
-        }}
-      >
+      <AbsoluteFill style={{ transform: `translate(${shakeX}px, ${shakeY}px) scale(${scaleX}, ${scaleY})`, transformOrigin: '50% 50%', overflow: 'hidden' }}>
         <Solid
           width={1080}
           height={1920}
           color={breach ? '#14060A' : '#060C1D'}
           effects={[
-            scanlines({ amount: 0.22, spacing: 5, thickness: 1.5 }),
+            scanlines({ amount: 0.2, spacing: 5, thickness: 1.5 }),
             whiteNoise({ amount: noiseAmount, seed: frame + 1 }),
             ...(tvAmount > 0 ? [tvSignalOff({ amount: tvAmount })] : []),
             vignette({ amount: 0.55, radius: 0.58, feather: 0.45 }),
           ]}
         />
 
-        {/* ТБ-рухлива фонова сітка прожекторів */}
         <div
           style={{
             position: 'absolute',
@@ -299,18 +336,7 @@ const SceneBroadcastKill: React.FC = () => {
           }}
         />
 
-        {/* Верхній ефірний HUD */}
-        <div
-          style={{
-            position: 'absolute',
-            top: 176,
-            left: SAFE.left,
-            right: SAFE.right,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
+        <div style={{ position: 'absolute', top: 176, left: SAFE.left, right: SAFE.right, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span
               style={{
@@ -321,44 +347,17 @@ const SceneBroadcastKill: React.FC = () => {
                 boxShadow: `0 0 14px ${C.red}`,
               }}
             />
-            <span
-              style={{
-                fontFamily: 'Fixel Text, sans-serif',
-                fontWeight: 600,
-                fontSize: 23,
-                letterSpacing: '0.16em',
-                color: C.ink100,
-              }}
-            >
+            <span style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 23, letterSpacing: '0.16em', color: C.ink100 }}>
               ЕФІР 11 · ЗВАЖУВАННЯ
             </span>
           </div>
-          <span
-            style={{
-              fontFamily: 'monospace',
-              fontWeight: 700,
-              fontSize: 22,
-              color: breach ? C.red : C.ink300,
-            }}
-          >
+          <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 22, color: breach ? C.red : C.ink300 }}>
             00:11:{secStr}:{frmStr}
           </span>
         </div>
 
-        {/* Фаза 1: Табло 150 -> 145 */}
         {!breach ? (
-          <div
-            style={{
-              position: 'absolute',
-              top: 460,
-              left: SAFE.left,
-              right: SAFE.right,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 34,
-            }}
-          >
+          <div style={{ position: 'absolute', top: 470, left: SAFE.left, right: SAFE.right, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 36 }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12 }}>
               <SplitFlapChar fromChar="1" toChar="1" flipProgress={1} w={116} />
               <SplitFlapChar fromChar="5" toChar="4" flipProgress={flipP} w={116} />
@@ -389,7 +388,7 @@ const SceneBroadcastKill: React.FC = () => {
                 letterSpacing: '0.12em',
                 textTransform: 'uppercase',
                 color: C.ink300,
-                opacity: frame >= 24 ? 1 : 0,
+                opacity: frame >= 30 ? 1 : 0,
               }}
             >
               −45 КГ ВІД СТАРТУ
@@ -397,10 +396,9 @@ const SceneBroadcastKill: React.FC = () => {
           </div>
         ) : null}
 
-        {/* Фаза 2: Бруталістська кінетична типографіка «АНТИБОНУС» -> «−5 КГ І ВИЛІТ.» */}
-        {breach && frame < 64 ? (
+        {breach && frame < 105 ? (
           <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', padding: '0 64px' }}>
-            <div style={{ position: 'relative', textAlign: 'center', transform: `scale(${interpolate(slam1, [0, 1], [2.1, 1])})` }}>
+            <div style={{ position: 'relative', textAlign: 'center', transform: `scale(${interpolate(slam1, [0, 1], [1.85, 1])})` }}>
               {glitchSplit !== 0 ? (
                 <div
                   style={{
@@ -408,38 +406,38 @@ const SceneBroadcastKill: React.FC = () => {
                     inset: 0,
                     fontFamily: 'Fixel Display, sans-serif',
                     fontWeight: 800,
-                    fontSize: 136,
-                    lineHeight: 0.9,
+                    fontSize: 118,
+                    lineHeight: 0.94,
                     color: '#00F0FF',
-                    opacity: 0.55,
+                    opacity: 0.5,
                     transform: `translate(${glitchSplit}px, -4px)`,
                   }}
                 >
-                  АНТИ
+                  АЛЕ
                   <br />
-                  БОНУС
+                  АНТИБОНУС…
                 </div>
               ) : null}
               <div
                 style={{
                   fontFamily: 'Fixel Display, sans-serif',
                   fontWeight: 800,
-                  fontSize: 136,
-                  lineHeight: 0.9,
+                  fontSize: 118,
+                  lineHeight: 0.94,
                   letterSpacing: '-0.03em',
                   color: C.red,
-                  textShadow: '0 0 60px rgba(255,72,56,0.7)',
+                  textShadow: '0 0 56px rgba(255,72,56,0.7)',
                 }}
               >
-                АНТИ
+                <span style={{ color: C.ink100 }}>АЛЕ</span>
                 <br />
-                <span style={{ color: C.ink100 }}>БОНУС</span>
+                АНТИБОНУС…
               </div>
             </div>
           </AbsoluteFill>
         ) : null}
 
-        {frame >= 64 ? (
+        {frame >= 105 ? (
           <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', padding: '0 64px' }}>
             <div
               style={{
@@ -448,43 +446,32 @@ const SceneBroadcastKill: React.FC = () => {
                 alignItems: 'center',
                 textAlign: 'center',
                 gap: 18,
-                transform: `scale(${interpolate(slam2, [0, 1], [1.9, 1])})`,
+                transform: `scale(${interpolate(slam2, [0, 1], [1.75, 1])})`,
               }}
             >
-              <div
-                style={{
-                  fontFamily: 'Fixel Display, sans-serif',
-                  fontWeight: 800,
-                  fontSize: 56,
-                  color: C.green,
-                  letterSpacing: '0.02em',
-                }}
-              >
+              <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 56, color: C.green, letterSpacing: '0.02em' }}>
                 −5 КГ І…
               </div>
               <div
                 style={{
                   fontFamily: 'Fixel Display, sans-serif',
                   fontWeight: 800,
-                  fontSize: 146,
-                  lineHeight: 0.9,
+                  fontSize: 118,
+                  lineHeight: 0.94,
                   letterSpacing: '-0.03em',
                   color: C.red,
-                  textShadow: '0 0 70px rgba(255,72,56,0.8)',
+                  textShadow: '0 0 64px rgba(255,72,56,0.8)',
                 }}
               >
-                ВИЛІТ.
+                ВИЛІТ З ШОУ.
               </div>
             </div>
           </AbsoluteFill>
         ) : null}
 
-        {crtClosing && whiteFlash > 0 ? (
-          <AbsoluteFill style={{ backgroundColor: '#FFFFFF', opacity: whiteFlash, pointerEvents: 'none' }} />
-        ) : null}
+        {crtClosing && whiteFlash > 0 ? <AbsoluteFill style={{ backgroundColor: '#FFFFFF', opacity: whiteFlash, pointerEvents: 'none' }} /> : null}
       </AbsoluteFill>
 
-      {/* Світлова крапка після CRT-вимкнення + титр у повній тиші */}
       {dotGlow > 0 ? (
         <div
           style={{
@@ -505,20 +492,15 @@ const SceneBroadcastKill: React.FC = () => {
 
       {finalSilenceOp > 0 ? (
         <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', padding: '0 84px', opacity: finalSilenceOp }}>
-          <div
-            style={{
-              fontFamily: 'Fixel Text, sans-serif',
-              fontWeight: 600,
-              fontSize: 40,
-              lineHeight: 1.25,
-              textAlign: 'center',
-              color: C.ink100,
-              letterSpacing: '0.01em',
-            }}
-          >
-            На ТБ мене більше
-            <br />
-            <span style={{ color: C.shirt }}>не покажуть.</span>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, textAlign: 'center' }}>
+            <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 44, lineHeight: 1.22, color: C.ink100 }}>
+              На ТБ мене більше
+              <br />
+              <span style={{ color: C.shirt }}>не покажуть.</span>
+            </div>
+            <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 28, color: C.ink300 }}>
+              Але домашній рейс тільки почався.
+            </div>
           </div>
         </AbsoluteFill>
       ) : null}
@@ -526,300 +508,301 @@ const SceneBroadcastKill: React.FC = () => {
   );
 };
 
-// АКТ 2 (154f): Гра 2.0 4-кат монтаж — Боси, Неонові ворота, Залізна воля, Потяг-Буфет + Перки
-const SceneHyperChase: React.FC = () => {
+// ГЛАВА 2 (210f = 7.00s): Графіка 2.0 + знайомство з Босом 2 (Потяг-Буфет) у реальній швидкості 1.0×
+const SceneGameIntroBoss: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const introZoom = interpolate(frame, [0, 12], [0.42, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const impact2Zoom = frame >= 34 && frame < 44 ? interpolate(frame, [34, 44], [0.36, 0], { extrapolateRight: 'clamp' }) : 0;
-  const impact3Zoom = frame >= 84 && frame < 94 ? interpolate(frame, [84, 94], [0.38, 0], { extrapolateRight: 'clamp' }) : 0;
-  const impact4Zoom = frame >= 122 && frame < 132 ? interpolate(frame, [122, 132], [0.32, 0], { extrapolateRight: 'clamp' }) : 0;
-  const beatHit = frame % 13 < 3 ? 6.5 : 1.5;
+  const introZoom = frame < 10 ? interpolate(frame, [0, 10], [0.28, 0], { extrapolateRight: 'clamp' }) : 0;
+  const flareInt = frame < 18 ? interpolate(frame, [0, 4, 18], [0.95, 0.75, 0], { extrapolateRight: 'clamp' }) : 0;
 
-  const t1 = spring({ frame: Math.max(0, frame - 2), fps, config: { damping: 14, stiffness: 260 } });
-  const t2 = spring({ frame: Math.max(0, frame - 34), fps, config: { damping: 13, stiffness: 260 } });
-  const t3 = spring({ frame: Math.max(0, frame - 84), fps, config: { damping: 12, stiffness: 250 } });
-  const t4 = spring({ frame: Math.max(0, frame - 122), fps, config: { damping: 14, stiffness: 240 } });
+  const beatA = spring({ frame: Math.max(0, frame - 4), fps, config: { damping: 16, stiffness: 200 } });
+  const beatB = spring({ frame: Math.max(0, frame - 95), fps, config: { damping: 15, stiffness: 200 } });
 
-  const flareInt =
-    frame < 16
-      ? interpolate(frame, [0, 4, 16], [1.0, 0.85, 0], { extrapolateRight: 'clamp' })
-      : frame >= 83 && frame < 102
-        ? interpolate(frame, [83, 88, 102], [0, 0.95, 0], { extrapolateRight: 'clamp' })
-        : 0;
-
-  const bossHpPct = interpolate(frame, [44, 72], [1, 0.35], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const hpRatio = frame < 140 ? 1.0 : frame < 178 ? interpolate(frame, [140, 148], [1.0, 0.65], { extrapolateRight: 'clamp' }) : interpolate(frame, [178, 186], [0.65, 0.3], { extrapolateRight: 'clamp' });
 
   return (
     <AbsoluteFill style={{ backgroundColor: C.night950 }}>
-      {/* Свіжі 4-кат 3D-кадри Графіки 2.0 з ep11-action-hyper.mp4 (210f) */}
-      <Sequence from={0} durationInFrames={34}>
-        <Video
-          src={staticFile('clips/ep11-action-hyper.mp4')}
-          trimBefore={0}
-          playbackRate={1.35}
-          muted
-          objectFit="cover"
-          style={{ width: '100%', height: '100%' }}
-          effects={[
-            ...(introZoom > 0 ? [zoomBlur({ amount: introZoom, center: [0.5, 0.45], samples: 16 })] : []),
-            chromaticAberration({ amount: beatHit }),
-            vignette({ amount: 0.42, radius: 0.62, feather: 0.45 }),
-          ]}
-        />
-      </Sequence>
-      <Sequence from={34} durationInFrames={50}>
-        <Video
-          src={staticFile('clips/ep11-action-hyper.mp4')}
-          trimBefore={50}
-          playbackRate={1.15}
-          muted
-          objectFit="cover"
-          style={{ width: '100%', height: '100%' }}
-          effects={[
-            ...(impact2Zoom > 0 ? [zoomBlur({ amount: impact2Zoom, center: [0.5, 0.45], samples: 14 })] : []),
-            chromaticAberration({ amount: beatHit }),
-            vignette({ amount: 0.38, radius: 0.64, feather: 0.45 }),
-          ]}
-        />
-      </Sequence>
-      <Sequence from={84} durationInFrames={38}>
-        <Video
-          src={staticFile('clips/ep11-action-hyper.mp4')}
-          trimBefore={110}
-          playbackRate={1.25}
-          muted
-          objectFit="cover"
-          style={{ width: '100%', height: '100%' }}
-          effects={[
-            ...(impact3Zoom > 0 ? [zoomBlur({ amount: impact3Zoom, center: [0.5, 0.55], samples: 14 })] : []),
-            chromaticAberration({ amount: beatHit + 3 }),
-            vignette({ amount: 0.36, radius: 0.65, feather: 0.45 }),
-          ]}
-        />
-      </Sequence>
-      <Sequence from={122} durationInFrames={32}>
-        <Video
-          src={staticFile('clips/ep11-action-hyper.mp4')}
-          trimBefore={160}
-          playbackRate={1.45}
-          muted
-          objectFit="cover"
-          style={{ width: '100%', height: '100%' }}
-          effects={[
-            ...(impact4Zoom > 0 ? [zoomBlur({ amount: impact4Zoom, center: [0.5, 0.48], samples: 14 })] : []),
-            chromaticAberration({ amount: beatHit + 1.5 }),
-            vignette({ amount: 0.4, radius: 0.64, feather: 0.45 }),
-          ]}
-        />
-      </Sequence>
-
-      {/* Кінематографічний градієнт для 100% читабельності */}
-      <AbsoluteFill
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(4,7,17,0.78) 0%, rgba(4,7,17,0.0) 28%, rgba(4,7,17,0.0) 64%, rgba(4,7,17,0.88) 100%)',
-          pointerEvents: 'none',
-        }}
+      <Video
+        src={staticFile('clips/ep11-shot1-run.mp4')}
+        trimBefore={0}
+        playbackRate={1}
+        muted
+        objectFit="cover"
+        style={{ width: '100%', height: '100%' }}
+        effects={[
+          ...(introZoom > 0 ? [zoomBlur({ amount: introZoom, center: [0.5, 0.45], samples: 12 })] : []),
+          vignette({ amount: 0.38, radius: 0.64, feather: 0.45 }),
+        ]}
       />
+      <SceneGradient />
+      <AnamorphicFlare intensity={flareInt} top={940} />
 
-      {/* Анаморфний спалах фари */}
-      <AnamorphicFlare intensity={flareInt} top={frame < 20 ? 960 : 520} />
-
-      {/* CUT 1 (0..34f): З ШОУ ЗНЯЛИ. З КОЛІЇ — НІ! */}
-      {frame < 34 ? (
-        <div style={{ position: 'absolute', top: 195, left: SAFE.left, right: SAFE.right }}>
-          <div
-            style={{
-              fontFamily: 'Fixel Display, sans-serif',
-              fontWeight: 800,
-              fontSize: 88,
-              lineHeight: 0.94,
-              letterSpacing: '-0.03em',
-              color: C.ink100,
-              textShadow: '0 14px 40px rgba(0,0,0,0.95)',
-              transform: `translateX(${interpolate(t1, [0, 1], [-80, 0])}px)`,
-              opacity: interpolate(t1, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
-            }}
-          >
+      {frame < 92 ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: 184,
+            left: SAFE.left,
+            right: SAFE.right,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            opacity: interpolate(beatA, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }) * interpolate(frame, [80, 92], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+            transform: `translateY(${interpolate(beatA, [0, 1], [32, 0])}px)`,
+          }}
+        >
+          <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 82, lineHeight: 0.96, letterSpacing: '-0.025em', color: C.ink100, textShadow: '0 12px 36px rgba(0,0,0,0.95)' }}>
             З ШОУ <span style={{ color: C.red }}>ЗНЯЛИ.</span>
             <br />
             <span style={{ color: C.shirt }}>З КОЛІЇ — НІ!</span>
           </div>
+          <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 30, color: C.ink300, textShadow: '0 4px 18px #000' }}>
+            Нова 3D-графіка та 3 бос-раунди
+          </div>
         </div>
-      ) : null}
-
-      {/* CUT 2 (34..84f): БОС-РАУНД 2.0 + НЕОНОВІ ВОРОТА АНТИБОНУСУ */}
-      {frame >= 34 && frame < 84 ? (
-        <div style={{ position: 'absolute', top: 184, left: SAFE.left, right: SAFE.right, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* In-video Boss HP UI */}
+      ) : (
+        <>
           <div
             style={{
-              padding: '12px 18px',
-              borderRadius: 18,
-              backgroundColor: 'rgba(14, 18, 36, 0.88)',
-              border: `2px solid ${C.red}`,
-              boxShadow: '0 12px 34px rgba(0,0,0,0.7)',
+              position: 'absolute',
+              top: 180,
+              left: SAFE.left,
+              right: SAFE.right,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              opacity: interpolate(beatB, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
+              transform: `translateY(${interpolate(beatB, [0, 1], [24, 0])}px)`,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 19, letterSpacing: '0.12em', color: C.red }}>
-                БОС-РАУНД · ГРА 2.0
-              </span>
-              <span style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 22, color: C.shirt }}>
-                СУДДЯ АНТИБОНУСУ
-              </span>
-            </div>
-            <div style={{ height: 10, borderRadius: 999, backgroundColor: '#141c38', overflow: 'hidden' }}>
-              <div style={{ width: `${bossHpPct * 100}%`, height: '100%', background: `linear-gradient(90deg, ${C.red}, ${C.shirt})` }} />
-            </div>
+            <ChapterPill label="01 / НОВІ БОСИ" />
+            <BossHpBar label="БОС-РАУНД · ГРА 2.0" title="ПОТЯГ-БУФЕТ" ratio={hpRatio} />
           </div>
+          <BottomBadge text="Збивай замки гантелями або відбивай ↓" color={C.shirt} />
+        </>
+      )}
 
-          <div
-            style={{
-              fontFamily: 'Fixel Display, sans-serif',
-              fontWeight: 800,
-              fontSize: 82,
-              lineHeight: 0.94,
-              letterSpacing: '-0.03em',
-              color: C.ink100,
-              textShadow: '0 14px 44px rgba(0,0,0,0.96)',
-              transform: `scale(${interpolate(t2, [0, 1], [1.35, 1])})`,
-              transformOrigin: 'left center',
-            }}
-          >
-            ЗЛАМАЙ
-            <br />
-            <span style={{ color: C.green, textShadow: '0 0 42px rgba(53,224,139,0.65)' }}>АНТИБОНУС!</span>
-          </div>
-        </div>
-      ) : null}
-
-      {/* CUT 3 (84..122f): ЗАЛІЗНА ВОЛЯ + ВІДБИВ! ×2 */}
-      {frame >= 84 && frame < 122 ? (
-        <div style={{ position: 'absolute', top: 194, left: SAFE.left, right: SAFE.right, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ alignSelf: 'flex-start', padding: '10px 20px', borderRadius: 999, backgroundColor: 'rgba(0, 245, 212, 0.16)', border: '2px solid #00F5D4', fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 28, color: '#00F5D4', boxShadow: '0 0 30px rgba(0,245,212,0.45)' }}>
-            ВІДБИВ! ×2 · СЛІПИЙ ПЕРЕГІН
-          </div>
-          <div
-            style={{
-              fontFamily: 'Fixel Display, sans-serif',
-              fontWeight: 800,
-              fontSize: 94,
-              lineHeight: 0.92,
-              letterSpacing: '-0.03em',
-              color: C.shirt,
-              textShadow: '0 0 54px rgba(255,210,63,0.65), 0 12px 36px rgba(0,0,0,0.95)',
-              transform: `scale(${interpolate(t3, [0, 1], [1.45, 1])})`,
-              transformOrigin: 'left center',
-            }}
-          >
-            ЗАЛІЗНА
-            <br />
-            ВОЛЯ 2.0
-          </div>
-        </div>
-      ) : null}
-
-      {/* CUT 4 (122..154f): ПОТЯГ-БУФЕТ + РОГАЛІК-ПЕРКИ */}
-      {frame >= 122 ? (
-        <div style={{ position: 'absolute', top: 190, left: SAFE.left, right: SAFE.right, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div
-            style={{
-              fontFamily: 'Fixel Display, sans-serif',
-              fontWeight: 800,
-              fontSize: 78,
-              lineHeight: 0.96,
-              letterSpacing: '-0.025em',
-              color: C.ink100,
-              textShadow: '0 12px 36px rgba(0,0,0,0.95)',
-              transform: `translateY(${interpolate(t4, [0, 1], [44, 0])}px)`,
-            }}
-          >
-            3 БОСИ · <span style={{ color: C.shirt }}>ПЕРКИ · СКІНИ</span>
-          </div>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            {['⚡ Подвійний стрибок', '🏋️ Турбо-гантеля'].map((lbl) => (
-              <span
-                key={lbl}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: 14,
-                  backgroundColor: 'rgba(10, 18, 40, 0.9)',
-                  border: `1.5px solid ${C.shirt}`,
-                  fontFamily: 'Fixel Text, sans-serif',
-                  fontWeight: 600,
-                  fontSize: 24,
-                  color: C.ink100,
-                }}
-              >
-                {lbl}
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {/* Рухомий бегущий рядок у безпечній зоні внизу */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: 344,
-          left: 0,
-          right: 0,
-          height: 58,
-          backgroundColor: 'rgba(255, 210, 63, 0.95)',
-          display: 'flex',
-          alignItems: 'center',
-          overflow: 'hidden',
-          boxShadow: '0 10px 34px rgba(0,0,0,0.75)',
-        }}
-      >
-        <div
-          style={{
-            whiteSpace: 'nowrap',
-            fontFamily: 'Fixel Display, sans-serif',
-            fontWeight: 800,
-            fontSize: 26,
-            letterSpacing: '0.06em',
-            color: C.night950,
-            transform: `translateX(${-frame * 9}px)`,
-          }}
-        >
-          НОВА ГРА 2.0 · 3 БОСИ · ПЕРКИ · ЗАЛІЗНА ВОЛЯ · ФІНАЛ 3 СІЧНЯ · НОВА ГРА 2.0 · 3 БОСИ · ПЕРКИ ·
-        </div>
-      </div>
-
-      {frame < 16 || (frame >= 83 && frame < 99) ? (
-        <AbsoluteFill style={{ pointerEvents: 'none', mixBlendMode: 'screen', opacity: 0.8 }}>
-          <Solid
-            width={1080}
-            height={1920}
-            color="transparent"
-            effects={[lightLeak({ seed: frame >= 83 ? 7 : 2, hueShift: 18, progress: ((frame >= 83 ? frame - 83 : frame) % 16) / 15 })]}
-          />
+      {frame < 16 ? (
+        <AbsoluteFill style={{ pointerEvents: 'none', mixBlendMode: 'screen', opacity: 0.72 }}>
+          <Solid width={1080} height={1920} color="transparent" effects={[lightLeak({ seed: 2, hueShift: 18, progress: frame / 15 })]} />
         </AbsoluteFill>
       ) : null}
     </AbsoluteFill>
   );
 };
 
-// АКТ 3 (126f): Едіторіал «Темний перегін» + живий запис сайту ep11-site-live.mp4
+// ГЛАВА 3 (210f = 7.00s): Бос 3 Суддя Антибонусу + неонові ворота вибору (1.0×)
+const SceneAntiBonusGates: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const introZoom = frame < 8 ? interpolate(frame, [0, 8], [0.24, 0], { extrapolateRight: 'clamp' }) : 0;
+  const beatA = spring({ frame: Math.max(0, frame - 3), fps, config: { damping: 16, stiffness: 200 } });
+  const beatB = spring({ frame: Math.max(0, frame - 90), fps, config: { damping: 15, stiffness: 210 } });
+
+  const hpRatio = frame < 92 ? 1.0 : frame < 160 ? interpolate(frame, [92, 102], [1.0, 0.55], { extrapolateRight: 'clamp' }) : interpolate(frame, [160, 170], [0.55, 0.12], { extrapolateRight: 'clamp' });
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: C.night950 }}>
+      <Video
+        src={staticFile('clips/ep11-shot2-gates.mp4')}
+        trimBefore={0}
+        playbackRate={1}
+        muted
+        objectFit="cover"
+        style={{ width: '100%', height: '100%' }}
+        effects={[
+          ...(introZoom > 0 ? [zoomBlur({ amount: introZoom, center: [0.5, 0.45], samples: 12 })] : []),
+          vignette({ amount: 0.36, radius: 0.65, feather: 0.45 }),
+        ]}
+      />
+      <SceneGradient />
+
+      {frame < 90 ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: 180,
+            left: SAFE.left,
+            right: SAFE.right,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            opacity: interpolate(beatA, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }) * interpolate(frame, [78, 90], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+            transform: `translateY(${interpolate(beatA, [0, 1], [28, 0])}px)`,
+          }}
+        >
+          <ChapterPill label="02 / БОС ЕФІРУ 11" color={C.green} />
+          <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 66, lineHeight: 0.98, letterSpacing: '-0.025em', color: C.ink100, textShadow: '0 12px 34px rgba(0,0,0,0.96)' }}>
+            ПРОЙДИ ВОРОТА
+            <br />
+            <span style={{ color: C.green }}>АНТИБОНУСУ</span>
+          </div>
+          <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 28, color: C.ink300, textShadow: '0 4px 18px #000' }}>
+            Обирай зелену колію — бий боса
+          </div>
+        </div>
+      ) : (
+        <>
+          <div
+            style={{
+              position: 'absolute',
+              top: 180,
+              left: SAFE.left,
+              right: SAFE.right,
+              opacity: interpolate(beatB, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
+              transform: `translateY(${interpolate(beatB, [0, 1], [22, 0])}px)`,
+            }}
+          >
+            <BossHpBar label="БОС 3 · ВОРОТА ВИБОРУ" title="СУДДЯ АНТИБОНУСУ" ratio={hpRatio} accent={C.green} />
+          </div>
+          <BottomBadge text="ПРОРИВ! УДАР ПО БОСУ ⚡" color={C.green} />
+        </>
+      )}
+    </AbsoluteFill>
+  );
+};
+
+// ГЛАВА 4 (210f = 7.00s): Сліпий перегін + Перки -> Золотий скін і Залізна воля 2.0 (1.0×)
+const SceneDarkIronWill: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const introZoom = frame < 8 ? interpolate(frame, [0, 8], [0.24, 0], { extrapolateRight: 'clamp' }) : 0;
+  const ironZoom = frame >= 95 && frame < 105 ? interpolate(frame, [95, 105], [0.30, 0], { extrapolateRight: 'clamp' }) : 0;
+  const flareInt = frame >= 95 && frame < 114 ? interpolate(frame, [95, 99, 114], [0, 0.95, 0], { extrapolateRight: 'clamp' }) : 0;
+
+  const beatA = spring({ frame: Math.max(0, frame - 3), fps, config: { damping: 16, stiffness: 200 } });
+  const perk1 = spring({ frame: Math.max(0, frame - 30), fps, config: { damping: 14, stiffness: 220 } });
+  const perk2 = spring({ frame: Math.max(0, frame - 52), fps, config: { damping: 14, stiffness: 220 } });
+  const beatB = spring({ frame: Math.max(0, frame - 98), fps, config: { damping: 14, stiffness: 220 } });
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: C.night950 }}>
+      <Video
+        src={staticFile('clips/ep11-shot3-iron.mp4')}
+        trimBefore={0}
+        playbackRate={1}
+        muted
+        objectFit="cover"
+        style={{ width: '100%', height: '100%' }}
+        effects={[
+          ...(introZoom + ironZoom > 0 ? [zoomBlur({ amount: introZoom + ironZoom, center: [0.5, 0.5], samples: 12 })] : []),
+          vignette({ amount: 0.35, radius: 0.65, feather: 0.45 }),
+        ]}
+      />
+      <SceneGradient />
+      <AnamorphicFlare intensity={flareInt} top={560} />
+
+      {frame < 96 ? (
+        <>
+          <div
+            style={{
+              position: 'absolute',
+              top: 180,
+              left: SAFE.left,
+              right: SAFE.right,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              opacity: interpolate(beatA, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }) * interpolate(frame, [84, 96], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+              transform: `translateY(${interpolate(beatA, [0, 1], [26, 0])}px)`,
+            }}
+          >
+            <ChapterPill label="03 / НОВІ МЕХАНІКИ" color={C.cyan} />
+            <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 66, lineHeight: 0.98, letterSpacing: '-0.025em', color: C.ink100, textShadow: '0 12px 34px rgba(0,0,0,0.96)' }}>
+              СЛІПИЙ ПЕРЕГІН
+              <br />
+              <span style={{ color: C.shirt }}>І ПЕРКИ</span>
+            </div>
+          </div>
+
+          <div style={{ position: 'absolute', bottom: 344, left: SAFE.left, right: SAFE.right, display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {[
+              { label: '⚡ Подвійний стрибок', sp: perk1 },
+              { label: '🏋️ Турбо-гантеля', sp: perk2 },
+            ].map(({ label, sp }) => (
+              <span
+                key={label}
+                style={{
+                  padding: '12px 22px',
+                  borderRadius: 16,
+                  backgroundColor: 'rgba(10, 18, 40, 0.92)',
+                  border: `1.5px solid ${C.shirt}`,
+                  fontFamily: 'Fixel Text, sans-serif',
+                  fontWeight: 600,
+                  fontSize: 25,
+                  color: C.ink100,
+                  transform: `translateY(${interpolate(sp, [0, 1], [28, 0])}px) scale(${interpolate(sp, [0, 1], [0.9, 1])})`,
+                  opacity: interpolate(sp, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
+                }}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div
+            style={{
+              position: 'absolute',
+              top: 184,
+              left: SAFE.left,
+              right: SAFE.right,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              opacity: interpolate(beatB, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
+              transform: `scale(${interpolate(beatB, [0, 1], [1.22, 1])})`,
+              transformOrigin: 'left center',
+            }}
+          >
+            <ChapterPill label="ЗОЛОТИЙ РЕЖИМ" color={C.shirt} />
+            <div
+              style={{
+                fontFamily: 'Fixel Display, sans-serif',
+                fontWeight: 800,
+                fontSize: 82,
+                lineHeight: 0.94,
+                letterSpacing: '-0.03em',
+                color: C.shirt,
+                textShadow: '0 0 48px rgba(255,210,63,0.6), 0 12px 36px rgba(0,0,0,0.95)',
+              }}
+            >
+              ЗАЛІЗНА
+              <br />
+              ВОЛЯ 2.0
+            </div>
+          </div>
+          <BottomBadge text="Золотий режим · зносить усе на шляху" color={C.shirt} />
+        </>
+      )}
+
+      {frame >= 95 && frame < 111 ? (
+        <AbsoluteFill style={{ pointerEvents: 'none', mixBlendMode: 'screen', opacity: 0.72 }}>
+          <Solid width={1080} height={1920} color="transparent" effects={[lightLeak({ seed: 7, hueShift: 18, progress: (frame - 95) / 15 })]} />
+        </AbsoluteFill>
+      ) : null}
+    </AbsoluteFill>
+  );
+};
+
+// ГЛАВА 5 (210f = 7.00s): Темний перегін + спокійний живий огляд сайту ep11-site-live.mp4 (1.0×)
 const SceneDarkStretch: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   const headerIn = spring({ frame, fps, config: { damping: 16, stiffness: 190 } });
-  const dashDraw = interpolate(frame, [14, 72], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const qPop = spring({ frame: Math.max(0, frame - 64), fps, config: { damping: 12, stiffness: 220 } });
-  const phoneY = interpolate(spring({ frame: Math.max(0, frame - 8), fps, config: { damping: 15, stiffness: 160 } }), [0, 1], [120, 0]);
-  const rotY = interpolate(frame, [0, 126], [-10, 6]);
-  const shineP = interpolate(frame, [42, 92], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const dashDraw = interpolate(frame, [18, 92], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const qPop = spring({ frame: Math.max(0, frame - 80), fps, config: { damping: 12, stiffness: 200 } });
+  const phoneY = interpolate(spring({ frame: Math.max(0, frame - 8), fps, config: { damping: 16, stiffness: 160 } }), [0, 1], [100, 0]);
+  const rotY = interpolate(frame, [0, 210], [-4, 3]);
+  const shineP = interpolate(frame, [70, 145], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
   return (
     <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 34%, #1A2F72 0%, ${C.night900} 46%, ${C.night950} 86%)` }}>
-      {/* Перспективна архітектурна сітка */}
       <div
         style={{
           position: 'absolute',
@@ -839,71 +822,68 @@ const SceneDarkStretch: React.FC = () => {
           left: SAFE.left,
           right: SAFE.right,
           opacity: interpolate(headerIn, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
-          transform: `translateY(${interpolate(headerIn, [0, 1], [36, 0])}px)`,
+          transform: `translateY(${interpolate(headerIn, [0, 1], [32, 0])}px)`,
         }}
       >
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 25, letterSpacing: '0.16em', color: C.sodium, textTransform: 'uppercase' }}>
-          3 ТИЖНІ ПОВНОЇ ТИШІ
+        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 24, letterSpacing: '0.16em', color: C.sodium, textTransform: 'uppercase' }}>
+          3 ТИЖНІ ДО ФІНАЛУ
         </div>
-        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 78, lineHeight: 0.96, color: C.ink100, marginTop: 8 }}>
-          ТЕМНИЙ
-          <span style={{ color: C.shirt }}> ПЕРЕГІН</span>
+        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 74, lineHeight: 0.96, color: C.ink100, marginTop: 8 }}>
+          ТЕМНИЙ <span style={{ color: C.shirt }}>ПЕРЕГІН</span>
         </div>
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 400, fontSize: 30, color: C.ink300, marginTop: 10 }}>
+        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 400, fontSize: 29, color: C.ink300, marginTop: 10 }}>
           Вгадай мою вагу на фіналі 3 січня
         </div>
       </div>
 
-      {/* Світлова крива 190 -> 145 -> ? кг */}
       <div
         style={{
           position: 'absolute',
-          top: 446,
+          top: 432,
           left: SAFE.left,
           right: SAFE.right,
-          padding: '22px 24px 16px',
+          padding: '20px 24px 14px',
           borderRadius: 24,
           backgroundColor: 'rgba(5, 9, 20, 0.85)',
           border: '1.5px solid rgba(255, 210, 63, 0.38)',
           boxShadow: '0 24px 60px rgba(0,0,0,0.8)',
         }}
       >
-        <svg viewBox="0 0 820 210" style={{ width: '100%', height: 'auto', overflow: 'visible' }}>
-          <rect x="520" y="10" width="260" height="158" rx="14" fill="rgba(255,210,63,0.08)" />
-          <line x1="32" y1="168" x2="788" y2="168" stroke={C.night700} strokeWidth="2" />
+        <svg viewBox="0 0 820 205" style={{ width: '100%', height: 'auto', overflow: 'visible' }}>
+          <rect x="520" y="10" width="260" height="154" rx="14" fill="rgba(255,210,63,0.08)" />
+          <line x1="32" y1="164" x2="788" y2="164" stroke={C.night700} strokeWidth="2" />
           <polyline points="42,36 205,74 365,100 520,118" fill="none" stroke={C.shirt} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-          <line x1="520" y1="118" x2="755" y2="152" stroke={C.shirt} strokeWidth="5" strokeDasharray="14 11" strokeDashoffset={dashDraw * 250} />
+          <line x1="520" y1="118" x2="755" y2="148" stroke={C.shirt} strokeWidth="5" strokeDasharray="14 11" strokeDashoffset={dashDraw * 250} />
           <circle cx="520" cy="118" r="9" fill={C.shirt} />
           <text x="520" y="92" textAnchor="middle" fill={C.ink100} fontFamily="Fixel Display, sans-serif" fontWeight="800" fontSize="24">
             145 кг
           </text>
-          <g transform={`translate(755, 152) scale(${qPop})`}>
+          <g transform={`translate(755, 148) scale(${qPop})`}>
             <circle cx="0" cy="0" r="13" fill={C.night900} stroke={C.shirt} strokeWidth="5" strokeDasharray="6 4" />
             <text x="-8" y="-22" textAnchor="end" fill={C.shirt} fontFamily="Fixel Display, sans-serif" fontWeight="800" fontSize="34">
               ? кг
             </text>
           </g>
-          <text x="42" y="196" textAnchor="middle" fill={C.ink500} fontFamily="Fixel Text, sans-serif" fontWeight="600" fontSize="21">
+          <text x="42" y="192" textAnchor="middle" fill={C.ink500} fontFamily="Fixel Text, sans-serif" fontWeight="600" fontSize="21">
             190
           </text>
-          <text x="520" y="196" textAnchor="middle" fill={C.ink300} fontFamily="Fixel Text, sans-serif" fontWeight="600" fontSize="21">
+          <text x="520" y="192" textAnchor="middle" fill={C.ink300} fontFamily="Fixel Text, sans-serif" fontWeight="600" fontSize="21">
             11 ЕФІР
           </text>
-          <text x="755" y="196" textAnchor="middle" fill={C.shirt} fontFamily="Fixel Text, sans-serif" fontWeight="600" fontSize="21">
+          <text x="755" y="192" textAnchor="middle" fill={C.shirt} fontFamily="Fixel Text, sans-serif" fontWeight="600" fontSize="21">
             3.01
           </text>
         </svg>
       </div>
 
-      {/* Свіжий запис реального сайту ep11-site-live.mp4 зі скляним відблиском */}
       <div
         style={{
           position: 'absolute',
-          top: 760,
+          top: 736,
           left: '50%',
-          transform: `translate(-50%, ${phoneY}px) perspective(1300px) rotateY(${rotY}deg) rotateX(4deg)`,
-          width: 446,
-          height: 830,
+          transform: `translate(-50%, ${phoneY}px) perspective(1400px) rotateY(${rotY}deg) rotateX(2deg)`,
+          width: 460,
+          height: 856,
           borderRadius: 50,
           padding: 12,
           background: 'linear-gradient(145deg, #324990, #0d1532)',
@@ -915,7 +895,7 @@ const SceneDarkStretch: React.FC = () => {
           <Video
             src={staticFile('clips/ep11-site-live.mp4')}
             trimBefore={0}
-            playbackRate={0.95}
+            playbackRate={1}
             muted
             objectFit="cover"
             style={{ width: '100%', height: '100%' }}
@@ -927,38 +907,39 @@ const SceneDarkStretch: React.FC = () => {
   );
 };
 
-// АКТ 4 (126f): Колективний івент «Народні −5 000 кг» + РЕАЛЬНА золота картка для сторіс із shine()
+// ГЛАВА 6 (210f = 7.00s): Колективний івент «Народні −5 000 кг» + золота Story Card 2.0
 const SceneEventStoryCard: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const countKg = Math.round(interpolate(frame, [6, 72], [1200, 5000], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }));
-  const barW = interpolate(frame, [6, 72], [0.24, 1.0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+  const countKg = Math.round(
+    interpolate(frame, [10, 125], [1200, 5000], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) }),
+  );
+  const barW = interpolate(frame, [10, 125], [0.24, 1.0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
 
   const cardSpring = spring({ frame: Math.max(0, frame - 8), fps, config: { damping: 14, stiffness: 170 } });
-  const cardRotY = interpolate(frame, [0, 126], [-16, 6]);
-  const shineProg = interpolate(frame, [26, 78], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const cardRotY = interpolate(frame, [0, 210], [-6, 4]);
+  const shineProg = interpolate(frame, [45, 130], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
   return (
     <AbsoluteFill style={{ backgroundColor: C.night950 }}>
       <Video
-        src={staticFile('clips/ep11-action-hyper.mp4')}
-        trimBefore={112}
-        playbackRate={0.95}
+        src={staticFile('clips/ep11-shot3-iron.mp4')}
+        trimBefore={95}
+        playbackRate={0.5}
         muted
         objectFit="cover"
         style={{ width: '100%', height: '100%' }}
         effects={[
-          colorCorrection({ exposure: -0.35, contrast: 1.25, saturation: 0.65 }),
+          colorCorrection({ exposure: -0.35, contrast: 1.2, saturation: 0.6 }),
           vignette({ amount: 0.55, radius: 0.6, feather: 0.45 }),
         ]}
       />
-      <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(4,7,17,0.88) 0%, rgba(4,7,17,0.52) 45%, rgba(4,7,17,0.92) 100%)' }} />
+      <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(4,7,17,0.90) 0%, rgba(4,7,17,0.56) 45%, rgba(4,7,17,0.92) 100%)' }} />
 
-      {/* Верхній блок мети */}
       <div style={{ position: 'absolute', top: 174, left: SAFE.left, right: SAFE.right }}>
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 24, letterSpacing: '0.14em', color: C.sodium, textTransform: 'uppercase' }}>
-          ІВЕНТ ДО 20.12 · ПРОТИ АНТИБОНУСУ
+        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 23, letterSpacing: '0.14em', color: C.sodium, textTransform: 'uppercase' }}>
+          ІВЕНТ ДО 20 ГРУДНЯ · ПРОТИ АНТИБОНУСУ
         </div>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8 }}>
           <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 78, lineHeight: 1, color: C.green, textShadow: '0 0 40px rgba(53,224,139,0.5)' }}>
@@ -978,19 +959,18 @@ const SceneEventStoryCard: React.FC = () => {
         </div>
       </div>
 
-      {/* Справжня 1080×1920 картка зі золотим штампом «★ ПРОТИ АНТИБОНУСУ ★» у 3D-рамці */}
       <div
         style={{
           position: 'absolute',
-          top: 400,
+          top: 396,
           left: '50%',
-          width: 472,
-          height: 840,
+          width: 480,
+          height: 854,
           borderRadius: 34,
           overflow: 'hidden',
           border: `3px solid ${C.shirt}`,
           boxShadow: '0 36px 96px rgba(0,0,0,0.92), 0 0 70px rgba(255,210,63,0.28)',
-          transform: `translateX(-50%) scale(${interpolate(cardSpring, [0, 1], [0.76, 1])}) perspective(1100px) rotateY(${cardRotY}deg)`,
+          transform: `translateX(-50%) scale(${interpolate(cardSpring, [0, 1], [0.8, 1])}) perspective(1200px) rotateY(${cardRotY}deg)`,
           opacity: interpolate(cardSpring, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
         }}
       >
@@ -1001,7 +981,6 @@ const SceneEventStoryCard: React.FC = () => {
         />
       </div>
 
-      {/* Нижній блок призів у safe-zone */}
       <div
         style={{
           position: 'absolute',
@@ -1014,49 +993,47 @@ const SceneEventStoryCard: React.FC = () => {
           textAlign: 'center',
         }}
       >
-        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 34, color: C.shirt, textShadow: '0 4px 18px #000' }}>
-          ★ СКИНЬ −45+ КГ → ЗОЛОТИЙ ШТАМП ★
+        <div style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 32, color: C.shirt, textShadow: '0 4px 18px #000' }}>
+          ★ СКИНЬ −45 КГ У ГРІ → ЗОЛОТИЙ ШТАМП ★
         </div>
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 27, color: C.ink100, textShadow: '0 4px 18px #000' }}>
-          ТОП-3 «РЕЙСУ ДНЯ» → В STORIES КИРИЛА
+        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 26, color: C.ink100, textShadow: '0 4px 18px #000' }}>
+          ТОП-3 «Рейсу дня» → репост у Stories Кирила
         </div>
       </div>
     </AbsoluteFill>
   );
 };
 
-// АКТ 5 (128f): Горизонт рейсу + KYRYLO.SITE + Інтерактивне голосування-байт
+// ГЛАВА 7 (248f = 8.27s): KYRYLO.SITE + Голосування-байт (6.7с часу прочитати й проголосувати)
 const SceneHorizonPoll: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   const lockup = spring({ frame, fps, config: { damping: 14, stiffness: 185 } });
-  const pulse = 1 + Math.sin(frame * 0.25) * 0.025;
-  const pollSpring = spring({ frame: Math.max(0, frame - 14), fps, config: { damping: 15, stiffness: 190 } });
-  const barNo = interpolate(frame, [26, 56], [0, 0.84], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
-  const barYes = interpolate(frame, [26, 56], [0, 0.16], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+  const pulse = 1 + Math.sin(frame * 0.2) * 0.025;
+  const pollSpring = spring({ frame: Math.max(0, frame - 45), fps, config: { damping: 15, stiffness: 180 } });
+  const barNo = interpolate(frame, [62, 108], [0, 0.84], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+  const barYes = interpolate(frame, [62, 108], [0, 0.16], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
 
   return (
     <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 38%, #203A86 0%, ${C.night900} 46%, ${C.night950} 86%)` }}>
-      {/* Горизонт колії, що мчить у світло фари */}
       <svg viewBox="0 0 1080 1920" style={{ position: 'absolute', inset: 0, opacity: 0.34 }}>
         <line x1="540" y1="680" x2="-80" y2="1920" stroke={C.shirt} strokeWidth="5" />
         <line x1="540" y1="680" x2="1160" y2="1920" stroke={C.shirt} strokeWidth="5" />
         {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-          const t = (i / 7 + frame * 0.016) % 1;
+          const t = (i / 7 + frame * 0.014) % 1;
           const y = 700 + t * t * 1200;
           const hw = 24 + t * t * 580;
           return <line key={i} x1={540 - hw} y1={y} x2={540 + hw} y2={y} stroke={C.shirt} strokeWidth={2 + t * 5} opacity={t} />;
         })}
       </svg>
 
-      <AnamorphicFlare intensity={interpolate(frame, [0, 16], [0.95, 0.28], { extrapolateRight: 'clamp' })} top={680} />
+      <AnamorphicFlare intensity={interpolate(frame, [0, 20], [0.95, 0.28], { extrapolateRight: 'clamp' })} top={680} />
 
-      {/* Головний домен і заклик */}
       <div
         style={{
           position: 'absolute',
-          top: 230,
+          top: 224,
           left: SAFE.left,
           right: SAFE.right,
           display: 'flex',
@@ -1068,7 +1045,7 @@ const SceneHorizonPoll: React.FC = () => {
           opacity: interpolate(lockup, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
         }}
       >
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 25, letterSpacing: '0.18em', color: C.ink300, textTransform: 'uppercase' }}>
+        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 24, letterSpacing: '0.18em', color: C.ink300, textTransform: 'uppercase' }}>
           ДОМАШНІЙ РЕЙС · ФІНАЛ 3 СІЧНЯ
         </div>
 
@@ -1086,8 +1063,8 @@ const SceneHorizonPoll: React.FC = () => {
           KYRYLO.SITE
         </div>
 
-        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 30, color: C.ink100 }}>
-          Гра 2.0 з босами · Прогноз · Темний перегін
+        <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 29, color: C.ink100 }}>
+          Гра 2.0 · Прогноз ваги · Підтримати Кирила
         </div>
 
         <div
@@ -1108,7 +1085,6 @@ const SceneHorizonPoll: React.FC = () => {
         </div>
       </div>
 
-      {/* Інтерактивний байт-опитування під зону коментарів */}
       <div
         style={{
           position: 'absolute',
@@ -1133,7 +1109,6 @@ const SceneHorizonPoll: React.FC = () => {
           <span style={{ color: C.shirt }}>СПРАВЕДЛИВО ЧИ НІ? 👇</span>
         </div>
 
-        {/* Опція 1 */}
         <div style={{ position: 'relative', height: 64, borderRadius: 14, backgroundColor: '#121A36', overflow: 'hidden', border: '1px solid rgba(53,224,139,0.4)' }}>
           <div style={{ position: 'absolute', inset: 0, width: `${barNo * 100}%`, background: 'linear-gradient(90deg, rgba(53,224,139,0.35), rgba(255,210,63,0.3))' }} />
           <div style={{ position: 'relative', height: '100%', padding: '0 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 25, color: C.ink100 }}>
@@ -1142,7 +1117,6 @@ const SceneHorizonPoll: React.FC = () => {
           </div>
         </div>
 
-        {/* Опція 2 */}
         <div style={{ position: 'relative', height: 64, borderRadius: 14, backgroundColor: '#121A36', overflow: 'hidden', border: '1px solid rgba(255,72,56,0.35)' }}>
           <div style={{ position: 'absolute', inset: 0, width: `${barYes * 100}%`, background: 'rgba(255,72,56,0.3)' }} />
           <div style={{ position: 'relative', height: '100%', padding: '0 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 25, color: C.ink300 }}>
@@ -1161,44 +1135,62 @@ export const PromoEp11: React.FC = () => {
       <style>{FONT_CSS}</style>
 
       <TransitionSeries>
-        {/* 1. Weigh-in & CRT TV Kill (124f) */}
-        <TransitionSeries.Sequence durationInFrames={124}>
+        {/* 1. Weigh-in & CRT TV Kill (210f) */}
+        <TransitionSeries.Sequence durationInFrames={210}>
           <SceneBroadcastKill />
-        </TransitionSeries.Sequence>
-
-        <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 8 })} />
-
-        {/* 2. Game 2.0 Bosses, Gates & Iron Will (154f) */}
-        <TransitionSeries.Sequence durationInFrames={154}>
-          <SceneHyperChase />
-        </TransitionSeries.Sequence>
-
-        <TransitionSeries.Transition
-          presentation={slide({ direction: 'from-right' })}
-          timing={springTiming({ durationInFrames: 10, config: { damping: 18, stiffness: 220 } })}
-          motionBlur={{ shutterAngle: 180, samples: 12 }}
-        />
-
-        {/* 3. Темний перегін + live site (114f) */}
-        <TransitionSeries.Sequence durationInFrames={114}>
-          <SceneDarkStretch />
-        </TransitionSeries.Sequence>
-
-        <TransitionSeries.Transition
-          presentation={slide({ direction: 'from-bottom' })}
-          timing={springTiming({ durationInFrames: 10, config: { damping: 18, stiffness: 220 } })}
-          motionBlur={{ shutterAngle: 180, samples: 12 }}
-        />
-
-        {/* 4. Collective Event + Real 2.0 Story Card (122f) */}
-        <TransitionSeries.Sequence durationInFrames={122}>
-          <SceneEventStoryCard />
         </TransitionSeries.Sequence>
 
         <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 10 })} />
 
-        {/* 5. Cinema Horizon + Live Debate Poll (124f) -> Total = 638 - 38 = 600f */}
-        <TransitionSeries.Sequence durationInFrames={124}>
+        {/* 2. Graphics 2.0 & Boss 2 Train-Buffet (210f) */}
+        <TransitionSeries.Sequence durationInFrames={210}>
+          <SceneGameIntroBoss />
+        </TransitionSeries.Sequence>
+
+        <TransitionSeries.Transition
+          presentation={slide({ direction: 'from-right' })}
+          timing={springTiming({ durationInFrames: 12, config: { damping: 18, stiffness: 220 } })}
+          motionBlur={{ shutterAngle: 180, samples: 12 }}
+        />
+
+        {/* 3. Boss 3 Anti-Bonus Neon Gates (210f) */}
+        <TransitionSeries.Sequence durationInFrames={210}>
+          <SceneAntiBonusGates />
+        </TransitionSeries.Sequence>
+
+        <TransitionSeries.Transition
+          presentation={slide({ direction: 'from-right' })}
+          timing={springTiming({ durationInFrames: 12, config: { damping: 18, stiffness: 220 } })}
+          motionBlur={{ shutterAngle: 180, samples: 12 }}
+        />
+
+        {/* 4. Dark Tunnel, Perks & Iron Will 2.0 (210f) */}
+        <TransitionSeries.Sequence durationInFrames={210}>
+          <SceneDarkIronWill />
+        </TransitionSeries.Sequence>
+
+        <TransitionSeries.Transition
+          presentation={slide({ direction: 'from-bottom' })}
+          timing={springTiming({ durationInFrames: 12, config: { damping: 18, stiffness: 220 } })}
+          motionBlur={{ shutterAngle: 180, samples: 12 }}
+        />
+
+        {/* 5. Темний перегін + Live Site (210f) */}
+        <TransitionSeries.Sequence durationInFrames={210}>
+          <SceneDarkStretch />
+        </TransitionSeries.Sequence>
+
+        <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 10 })} />
+
+        {/* 6. Collective Event + 2.0 Story Card (210f) */}
+        <TransitionSeries.Sequence durationInFrames={210}>
+          <SceneEventStoryCard />
+        </TransitionSeries.Sequence>
+
+        <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 12 })} />
+
+        {/* 7. Cinema Horizon + Debate Poll (248f) -> Total = 1508 - 68 = 1440f (48.00s) */}
+        <TransitionSeries.Sequence durationInFrames={248}>
           <SceneHorizonPoll />
         </TransitionSeries.Sequence>
       </TransitionSeries>

@@ -1,10 +1,11 @@
-// Студійний кіно-саунд-дизайн для PromoEp11 (20.00 с = 600 кадрів @ 30fps, 44100 Гц stereo WAV):
+// Студійний кіно-саунд-дизайн для PromoEp11 (48.00 с = 1440 кадрів @ 30fps, 44100 Гц stereo WAV):
 //   1) public/audio/ep11-sfx.wav  — тільки кінематографічні SFX (під войс Кирила чи трендовий звук)
-//   2) public/audio/ep11-full.wav — SFX + Dark Train 138 BPM саундтрек (808 glide bass, sidechain, reverb, металева колія)
+//   2) public/audio/ep11-full.wav — SFX + Dark Train 138 BPM саундтрек з динамікою на 7 глав
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const SR = 44100;
-const DUR = 20.0;
+const DUR = 48.0;
+const START_MUSIC = 6.67;
 const N = Math.floor(SR * DUR);
 mkdirSync('public/audio', { recursive: true });
 
@@ -217,7 +218,7 @@ function add808Glide(buf, t0, dur, fStart, fEnd, amp, beatLen) {
     phase += (2 * Math.PI * f) / SR;
     const raw = Math.sin(phase) + 0.22 * Math.sin(phase * 2) + 0.08 * Math.sin(phase * 3);
     // Sidechain pumping в такт кіку (перші ~90 мс кожної долі)
-    const phaseBeat = ((tAbs - 4.13) % beatLen + beatLen) % beatLen;
+    const phaseBeat = ((tAbs - START_MUSIC) % beatLen + beatLen) % beatLen;
     const sc = phaseBeat < 0.095 ? Math.pow(phaseBeat / 0.095, 1.5) : 1.0;
     const env = Math.min(1, k / (SR * 0.01)) * Math.pow(1 - u, 1.2) * (0.28 + 0.72 * sc);
     const out = Math.tanh(raw * 1.15) * env * amp;
@@ -226,69 +227,75 @@ function add808Glide(buf, t0, dur, fStart, fEnd, amp, beatLen) {
 }
 
 function populateSfx(buf) {
-  // === ACT 1 (0.00s - 4.13s): Табло 150 -> 145, пульс, шок «АНТИБОНУС · ВИБУВ», CRT Kill @ 3.25s ===
-  addTone(buf, 0.0, 3.2, 46, 44, 0.14, 'sine', 0, 0.15, 0.8); // суб-дрон напряжения
-  addHeartbeat(buf, 0.15);
-  addHeartbeat(buf, 0.82);
-  for (let i = 0; i < 6; i++) addFlapClick(buf, 0.24 + i * 0.075, i % 2 ? 0.25 : -0.25);
-  addTone(buf, 0.82, 0.36, 659.25, 659.25, 0.14, 'sine', -0.2);
-  addTone(buf, 0.92, 0.45, 880.0, 880.0, 0.15, 'sine', 0.2);
+  // === ЧАСТИНА 1 (0.00s - 6.67s): Зважування 150 -> 145, АНТИБОНУС, ВИЛІТ, CRT Kill @ 5.17s -> тиша ===
+  addTone(buf, 0.0, 5.1, 46, 44, 0.13, 'sine', 0, 0.2, 0.8);
+  addHeartbeat(buf, 0.20);
+  addHeartbeat(buf, 0.95);
+  for (let i = 0; i < 8; i++) addFlapClick(buf, 0.33 + i * 0.10, i % 2 ? 0.24 : -0.24);
+  addTone(buf, 1.27, 0.38, 659.25, 659.25, 0.14, 'sine', -0.2);
+  addTone(buf, 1.37, 0.45, 880.0, 880.0, 0.15, 'sine', 0.2);
 
-  // Frame 38..40 (~1.28s): ШОК «АНТИБОНУС!» — саб-удар + глитч-свист + браам
-  addNoise(buf, 1.26, 0.14, 0.35, 0.85, 0.45, -0.3);
-  addTone(buf, 1.28, 0.78, 118, 28, 0.62, 'sine', 0, 0.004, 1.3);
-  addBraam(buf, 1.32, 73.42, 1.35);
+  // 1.83s (f=55): «АЛЕ АНТИБОНУС…»
+  addNoise(buf, 1.80, 0.14, 0.34, 0.85, 0.45, -0.3);
+  addTone(buf, 1.83, 0.78, 118, 28, 0.60, 'sine', 0, 0.004, 1.3);
+  addBraam(buf, 1.86, 73.42, 1.35);
 
-  // Frame 64 (~2.13s): «−5 КГ І ВИЛІТ.» — второй тяжелый акцент
-  addTone(buf, 2.13, 0.55, 92, 30, 0.52, 'sine', 0, 0.004, 1.4);
-  addNoise(buf, 2.13, 0.18, 0.28, 0.5, 0.4, 0.25);
+  // 3.50s (f=105): «−5 КГ І ВИЛІТ З ШОУ.»
+  addTone(buf, 3.50, 0.58, 92, 30, 0.54, 'sine', 0, 0.004, 1.4);
+  addNoise(buf, 3.50, 0.18, 0.28, 0.5, 0.4, 0.25);
 
-  // Frame 97 (~3.25s): CRT TV Power-Off -> тишина 3.65s..4.10s!
-  addCrtKill(buf, 3.25);
+  // 5.17s (f=155): CRT TV Power-Off -> мертва тиша 5.55s..6.45s
+  addCrtKill(buf, 5.17);
 
-  // === ACT 2 (3.87s - 9.00s): Пробудження + Боси 2.0 + Неонові ворота + Залізна воля ===
-  addNoise(buf, 3.68, 0.20, 0.22, 0.6, 0.65, 0, true);
-  addBraam(buf, 3.87, 55.0, 1.25);
-  addHorn(buf, 3.90, 0.95);
-  // 5.00s (Cut 2: Бос 3 Суддя Антибонусу + прохід крізь зелені ворота)
-  addParryClang(buf, 5.00);
-  addTone(buf, 5.02, 0.45, 108, 34, 0.50, 'sine', 0, 0.004, 1.4);
-  addWhoosh(buf, 5.80, 0.32, 1, 0.28);
-  // 6.67s (Cut 3: Сліпий перегін + Залізна воля + ударна хвиля)
-  addIronRoar(buf, 6.67);
-  addParryClang(buf, 7.20);
-  // 7.93s (Cut 4: Бос 2 Потяг-Буфет + Перки)
-  addFlapClick(buf, 7.93, -0.25);
-  addFlapClick(buf, 8.05, 0.25);
-  addWhoosh(buf, 8.55, 0.44, 1, 0.35);
+  // === ЧАСТИНА 2 (6.67s - 13.27s): Нові боси + Потяг-Буфет ===
+  addNoise(buf, 6.45, 0.22, 0.24, 0.6, 0.65, 0, true);
+  addBraam(buf, 6.67, 55.0, 1.35);
+  addHorn(buf, 6.70, 1.05);
+  addParryClang(buf, 11.33);
+  addTone(buf, 11.36, 0.45, 108, 34, 0.48, 'sine', 0, 0.004, 1.4);
+  addWhoosh(buf, 13.05, 0.44, 1, 0.34);
 
-  // === ACT 3 (9.00s - 12.47s): «Темний перегін» + крива до 3.01 ===
-  addBraam(buf, 9.00, 61.74, 1.1);
-  for (let i = 0; i < 8; i++) addFlapClick(buf, 9.45 + i * 0.09, i % 2 ? -0.18 : 0.18);
-  addTone(buf, 11.00, 0.6, 587.33, 587.33, 0.13, 'sine', -0.2);
-  addTone(buf, 11.12, 0.72, 880.0, 880.0, 0.14, 'sine', 0.2);
-  addWhoosh(buf, 12.05, 0.42, -1, 0.34);
+  // === ЧАСТИНА 3 (13.27s - 19.87s): Суддя Антибонусу + Неонові ворота ===
+  addBraam(buf, 13.30, 61.74, 1.15);
+  addParryClang(buf, 16.40);
+  addParryClang(buf, 18.60);
+  addWhoosh(buf, 19.65, 0.44, -1, 0.34);
 
-  // === ACT 4 (12.47s - 16.20s): «Народні −5 000 кг» + 2.0 Story Card ===
-  addBraam(buf, 12.47, 65.41, 1.1);
+  // === ЧАСТИНА 4 (19.87s - 26.47s): Сліпий перегін, Перки -> Залізна воля 2.0 ===
+  addWhoosh(buf, 19.90, 0.48, 1, 0.28);
+  addFlapClick(buf, 20.90, -0.25);
+  addFlapClick(buf, 21.65, 0.25);
+  addIronRoar(buf, 23.20);
+  addParryClang(buf, 24.90);
+  addWhoosh(buf, 26.25, 0.44, 1, 0.35);
+
+  // === ЧАСТИНА 5 (26.47s - 33.13s): Темний перегін + Сайт + Прогноз ===
+  addBraam(buf, 26.50, 61.74, 1.1);
+  for (let i = 0; i < 8; i++) addFlapClick(buf, 29.85 + i * 0.21, i % 2 ? -0.18 : 0.18);
+  addTone(buf, 31.70, 0.6, 587.33, 587.33, 0.12, 'sine', -0.2);
+  addTone(buf, 31.82, 0.72, 880.0, 880.0, 0.13, 'sine', 0.2);
+  addWhoosh(buf, 32.90, 0.44, -1, 0.32);
+
+  // === ЧАСТИНА 6 (33.13s - 39.73s): Народні −5 000 кг + Story Card 2.0 ===
+  addBraam(buf, 33.15, 65.41, 1.15);
   [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) =>
-    addTone(buf, 13.20 + i * 0.075, 0.36, f, f * 1.015, 0.10, 'tri', (i - 2) * 0.22, 0.008, 1.5),
+    addTone(buf, 34.40 + i * 0.12, 0.42, f, f * 1.015, 0.10, 'tri', (i - 2) * 0.22, 0.008, 1.5),
   );
-  addWhoosh(buf, 15.75, 0.42, 1, 0.36);
+  addWhoosh(buf, 39.50, 0.44, 1, 0.35);
 
-  // === ACT 5 (16.20s - 20.00s): KYRYLO.SITE + Verdict Poll ===
-  addBraam(buf, 16.20, 55.0, 1.5);
-  addHorn(buf, 16.24, 1.15);
+  // === ЧАСТИНА 7 (39.73s - 48.00s): KYRYLO.SITE + Голосування ===
+  addBraam(buf, 39.73, 55.0, 1.55);
+  addHorn(buf, 39.80, 1.2);
   [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) =>
-    addTone(buf, 16.58 + i * 0.08, 0.7, f, f, 0.09, 'tri', (i - 2) * 0.16, 0.01, 1.5),
+    addTone(buf, 40.20 + i * 0.10, 0.85, f, f, 0.09, 'tri', (i - 2) * 0.16, 0.01, 1.5),
   );
-  addTone(buf, 17.65, 0.24, 987.77, 1318.5, 0.11, 'sine', 0.15, 0.005, 1.6);
+  addTone(buf, 41.23, 0.32, 987.77, 1318.5, 0.12, 'sine', 0.15, 0.005, 1.6);
 }
 
 function addMusic(buf) {
   const bpm = 138;
   const beat = 60 / bpm; // ~0.4348s
-  const startAt = 4.13; // ровно на вспышке фары Акта 2
+  const startAt = START_MUSIC;
   const notes = [
     [73.42, 73.42],
     [73.42, 87.31],
@@ -300,48 +307,65 @@ function addMusic(buf) {
     [82.41, 55.0],
   ];
 
-  // Сразу ставим 808 glides каждые 2 удара с сайдчейном
+  // 808 glides із коротким диханням перед Iron Will дропом (22.6..23.2s) і спокійним холом на сайті
   let step = 0;
-  for (let t = startAt; t < DUR - 0.5; t += beat * 2) {
+  for (let t = startAt; t < DUR - 0.8; t += beat * 2) {
+    if (t >= 22.35 && t < 23.15) {
+      step++;
+      continue;
+    }
     const [f0, f1] = notes[step % notes.length];
-    const duckEnv = Math.min(1, (DUR - t) / 1.1);
-    add808Glide(buf, t, Math.min(beat * 1.95, DUR - t - 0.1), f0, f1, 0.27 * duckEnv, beat);
+    const isEditorial = t >= 26.47 && t < 33.13;
+    const duckEnv = Math.min(1, (DUR - t) / 1.8) * (isEditorial ? 0.65 : 1.0);
+    add808Glide(buf, t, Math.min(beat * 1.95, DUR - t - 0.2), f0, f1, 0.25 * duckEnv, beat);
     step++;
   }
 
-  // Кики, снейры с ревербом, металлический ж/д цокот колес 1/16
   let b = 0;
-  for (let t = startAt; t < DUR - 0.35; t += beat) {
-    const fadeOut = Math.min(1, (DUR - t) / 1.0);
-    // Упругий punchy kick
-    addTone(buf, t, 0.19, 155, 42, 0.38 * fadeOut, 'sine', 0, 0.003, 1.85);
-    addNoise(buf, t, 0.025, 0.14 * fadeOut, 0.65, 0.2);
+  for (let t = startAt; t < DUR - 0.6; t += beat) {
+    const fadeOut = Math.min(1, (DUR - t) / 1.8);
+    const inBreath = t >= 22.6 && t < 23.2;
+    const isEditorial = t >= 26.47 && t < 33.13;
+    const isRising = t >= 33.13 && t < 39.73;
 
-    // Хлесткий снейр + реверб на 2 и 4 долях
-    if (b % 2 === 1) {
-      const tmp = makeBuffers();
-      addNoise(tmp, t, 0.15, 0.28 * fadeOut, 0.62, 0.68, -0.08);
-      addTone(tmp, t, 0.085, 235, 130, 0.16 * fadeOut, 'tri', 0.05);
-      addReverbTail(tmp, t, 0.22, ROOM_TAPS, 0.32);
-      for (let i = Math.floor(t * SR); i < Math.min(N, Math.floor((t + 0.45) * SR)); i++) {
-        addSample(buf, i, tmp.L[i], tmp.R[i]);
+    if (!inBreath) {
+      // У редакційному розділі (Сайт + Прогноз) — спокійний half-time кік раз на 2 долі
+      if (!isEditorial || b % 2 === 0) {
+        const kickAmp = isEditorial ? 0.22 : 0.37;
+        addTone(buf, t, 0.19, 155, 42, kickAmp * fadeOut, 'sine', 0, 0.003, 1.85);
+        addNoise(buf, t, 0.025, (isEditorial ? 0.06 : 0.13) * fadeOut, 0.65, 0.2);
+      }
+
+      // Снейр з ревербом на 2 та 4 долях (прибраний у спокійному огляді сайту)
+      if (!isEditorial && b % 2 === 1) {
+        const tmp = makeBuffers();
+        const snAmp = isRising ? 0.20 : 0.27;
+        addNoise(tmp, t, 0.15, snAmp * fadeOut, 0.62, 0.68, -0.08);
+        addTone(tmp, t, 0.085, 235, 130, 0.14 * fadeOut, 'tri', 0.05);
+        addReverbTail(tmp, t, 0.22, ROOM_TAPS, 0.32);
+        for (let i = Math.floor(t * SR); i < Math.min(N, Math.floor((t + 0.45) * SR)); i++) {
+          addSample(buf, i, tmp.L[i], tmp.R[i]);
+        }
+      }
+
+      // Металевий перестук ж/д шпал (м'якший 1/8 у спокійній частині, 1/16 в екшені)
+      for (let s = 1; s < 4; s++) {
+        if (isEditorial && s % 2 === 1) continue;
+        const ts = t + s * beat * 0.25;
+        if (ts >= DUR - 0.6) break;
+        const pan = s % 2 ? -0.35 : 0.35;
+        const railGain = isEditorial ? 0.045 : s === 2 ? 0.11 : 0.06;
+        addNoise(buf, ts, 0.032, railGain * fadeOut, 0.82, 0.91, pan);
+        if (!isEditorial && s === 2) addTone(buf, ts, 0.02, 2400, 1800, 0.032 * fadeOut, 'tri', pan);
       }
     }
 
-    // Металлический перестук ж/д шпал 1/16
-    for (let s = 1; s < 4; s++) {
-      const ts = t + s * beat * 0.25;
-      if (ts >= DUR - 0.4) break;
-      const pan = s % 2 ? -0.35 : 0.35;
-      addNoise(buf, ts, 0.032, (s === 2 ? 0.12 : 0.065) * fadeOut, 0.82, 0.91, pan);
-      if (s === 2) addTone(buf, ts, 0.02, 2400, 1800, 0.035 * fadeOut, 'tri', pan);
-    }
-
-    // Сдержанный ночной индустриальный синт-стаб на переходах фраз (каждые 4 бита)
+    // Широкий атмосферний синт-пед раз на 4 долі
     if (b % 4 === 0) {
       const f = notes[(b / 2) % notes.length][0] * 4;
-      addTone(buf, t, beat * 0.8, f, f, 0.065 * fadeOut, 'saw', -0.4, 0.02, 1.8);
-      addTone(buf, t, beat * 0.8, f * 1.5, f * 1.5, 0.055 * fadeOut, 'tri', 0.4, 0.02, 1.8);
+      const padAmp = isEditorial || isRising ? 0.075 : 0.06;
+      addTone(buf, t, beat * (isEditorial ? 2.2 : 0.9), f, f, padAmp * fadeOut, 'saw', -0.4, 0.04, 1.6);
+      addTone(buf, t, beat * (isEditorial ? 2.2 : 0.9), f * 1.5, f * 1.5, (padAmp * 0.85) * fadeOut, 'tri', 0.4, 0.04, 1.6);
     }
     b++;
   }
