@@ -13,6 +13,7 @@ const PRESETS = [
   { sum: TIERS.wagon, note: 'твій нік у грі', hot: true },
   { sum: 500, note: '«Тарпан» швидше' },
   { sum: 1000, note: 'турбо-рейс' },
+  { sum: 2000, note: 'максимальний буст', vip: true },
 ];
 let dlg = null;
 let selectedSum = TIERS.wagon;
@@ -44,9 +45,14 @@ function buildPayUrl(sum, ticket) {
 
 function renderPresets() {
   return `<div class="card-sums" role="group" aria-label="Скільки переказати">${PRESETS.map((p) => `
-    <button class="card-sum${p.hot ? ' card-sums__hot' : ''}" type="button" data-sum="${p.sum}" aria-pressed="${p.sum === selectedSum}">
+    <button class="card-sum${p.hot ? ' card-sums__hot' : ''}${p.vip ? ' card-sums__vip' : ''}" type="button" data-sum="${p.sum}" aria-pressed="${p.sum === selectedSum}">
       <b>${fmtSum(p.sum)}${NB}₴</b><span>${p.note}</span>
-    </button>`).join('')}</div>`;
+    </button>`).join('')}</div>
+    <label class="card-custom" data-sum-custom-wrap>
+      <span class="card-custom__label">Своя сума</span>
+      <input class="card-custom__input" type="number" inputmode="numeric" min="10" max="100000" step="10" placeholder="напр. 350" autocomplete="off" data-sum-custom>
+      <span class="card-custom__cur" aria-hidden="true">₴</span>
+    </label>`;
 }
 
 function build() {
@@ -85,6 +91,12 @@ function build() {
     const sumBtn = e.target.closest('[data-sum]');
     if (sumBtn) { selectSum(Number(sumBtn.dataset.sum)); return; }
     if (e.target.closest('[data-pay-direct]')) {
+      if (selectedSum > 0 && selectedSum < 10) {
+        e.preventDefault();
+        toast(`Мінімальна сума — 10${NB}₴`);
+        dlg.querySelector('[data-sum-custom]')?.focus();
+        return;
+      }
       track('cta_click', { id: 'pay_direct', sum: selectedSum });
       const code = myTicket.get()?.code;
       if (code) copyText(code); // про запас у буфер, якщо сервіс не підставив коментар
@@ -93,11 +105,32 @@ function build() {
     if (e.target.closest('[data-card-copy]')) copyCard();
     if (e.target.closest('[data-card-code-copy]')) copyCode();
   });
+  const customInput = dlg.querySelector('[data-sum-custom]');
+  const customWrap = dlg.querySelector('[data-sum-custom-wrap]');
+  customInput?.addEventListener('input', () => {
+    const raw = customInput.value.replace(/\D/g, '');
+    if (!raw) {
+      selectedSum = 0;
+      dlg.querySelectorAll('[data-sum]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+      customWrap?.removeAttribute('data-active');
+      syncDirectLink();
+      return;
+    }
+    const clamped = Math.min(100000, Math.max(1, Number(raw)));
+    if (String(clamped) !== customInput.value) customInput.value = String(clamped);
+    selectedSum = clamped;
+    dlg.querySelectorAll('[data-sum]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    customWrap?.setAttribute('data-active', '');
+    syncDirectLink();
+  });
 }
 
 function selectSum(sum) {
   selectedSum = sum;
   dlg.querySelectorAll('[data-sum]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.sum) === sum));
+  const customInput = dlg.querySelector('[data-sum-custom]');
+  if (customInput) customInput.value = '';
+  dlg.querySelector('[data-sum-custom-wrap]')?.removeAttribute('data-active');
   syncDirectLink();
 }
 
@@ -106,7 +139,7 @@ function syncDirectLink() {
   if (!a) return;
   a.href = buildPayUrl(selectedSum, myTicket.get());
   const lbl = dlg.querySelector('[data-pay-label]');
-  if (lbl) lbl.textContent = `Підтримати · ${fmtSum(selectedSum)}${NB}₴`;
+  if (lbl) lbl.textContent = selectedSum > 0 ? `Підтримати · ${fmtSum(selectedSum)}${NB}₴` : 'Підтримати вільною сумою';
 }
 
 function toast(text) {

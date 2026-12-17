@@ -106,11 +106,62 @@ async function loadBoard() {
   }
 }
 
+const avenue = $('[data-avenue]'), avenueBtn = $('[data-avenue-toggle]'), avenuePill = $('[data-avenue-pill]');
+const setAvenueOpen = (open) => {
+  avenueBtn.setAttribute('aria-expanded', open);
+  avenue.toggleAttribute('data-open', open);
+  if (avenuePill) avenuePill.textContent = open ? 'Згорнути' : 'Хто зробив сайт?';
+};
+
+const headerOffset = () => Math.ceil((topbar?.getBoundingClientRect().height || 72) + 12);
+function revealSection(el) {
+  const root = el.closest('.section, .footer') || el;
+  for (const node of new Set([el, root, ...root.querySelectorAll('.reveal')])) {
+    node.setAttribute('data-in', '');
+  }
+}
+function scrollToTarget(el, { smooth = true, center = false } = {}) {
+  if (!el) return;
+  revealSection(el);
+  const rect = el.getBoundingClientRect();
+  const off = center ? Math.max(headerOffset(), (innerHeight - rect.height) / 2) : headerOffset();
+  const top = Math.max(0, Math.round(rect.top + scrollY - off));
+  const useSmooth = smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top, behavior: useSmooth ? 'smooth' : 'auto' });
+}
+
+const initialHash = location.hash && location.hash.length > 1 ? location.hash : '';
+let userScrolled = false;
+if (initialHash) {
+  ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach((ev) => addEventListener(ev, () => { userScrolled = true; }, { once: true, passive: true }));
+}
+const hashDeadline = Date.now() + 3500;
+function targetFromHash(h) {
+  if (!h || h.length < 2) return null;
+  try { return document.getElementById(decodeURIComponent(h.slice(1))); } catch { return null; }
+}
+function alignInitialHash() {
+  if (!initialHash || userScrolled || Date.now() > hashDeadline) return;
+  const target = targetFromHash(initialHash);
+  if (!target) return;
+  if (target.id === 'avenue') setAvenueOpen(true);
+  scrollToTarget(target, { smooth: false, center: target.id === 'avenue' });
+}
+
 const boardReady = loadBoard();
 boardReady.then((s) => initForecast({ board: s ? { startKg: board.startKg, currentKg: s.last.kg, resultPublished: board.resultPublished } : null }));
-later(() => import('./records.js').then((m) => m.initRecords()));
-later(() => import('./route.js').then((m) => { routeMod = m; m.initRoute(); }));
-later(() => import('./event.js').then((m) => m.initEvent()));
+if (initialHash) {
+  requestAnimationFrame(alignInitialHash);
+  boardReady.then(() => requestAnimationFrame(alignInitialHash));
+  document.fonts?.ready?.then(() => requestAnimationFrame(alignInitialHash));
+  import('./records.js').then((m) => m.initRecords({ eager: true })).then(() => requestAnimationFrame(alignInitialHash));
+  import('./route.js').then((m) => { routeMod = m; return m.initRoute({ eager: true }); }).then(() => requestAnimationFrame(alignInitialHash));
+  import('./event.js').then((m) => m.initEvent()).then(() => requestAnimationFrame(alignInitialHash));
+} else {
+  later(() => import('./records.js').then((m) => m.initRecords()));
+  later(() => import('./route.js').then((m) => { routeMod = m; m.initRoute(); }));
+  later(() => import('./event.js').then((m) => m.initEvent()));
+}
 
 let rt = 0;
 addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board && renderTracks(board), 200); });
@@ -133,7 +184,7 @@ const isAirNight = () => { const k = kyiv(), h = k.getUTCHours(); return (k.getU
 (function loop() { setTimeout(() => { refreshBoard(); loop(); }, isAirNight() ? 3 * 60e3 : 15 * 60e3); })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoard(); });
 
-// Аналитика (src/analytics.js): визит с источником, секции, ключевые клики
+// Аналитика (src/analytics.js): визит с источником, секции, ключевые клики + точний скрол за якірними посиланнями
 trackPageOpen('home');
 later(() => watchSections({ tablo: '#tablo', forecast: '#prognoz', game: '#gra', route: '#marshrut', footer: '[data-footer]', avenue: '[data-avenue]' }));
 document.addEventListener('click', (e) => {
@@ -142,6 +193,25 @@ document.addEventListener('click', (e) => {
   if (a?.matches('[data-avenue-link]')) track('avenue_click', { where: 'footer' });
   const t = e.target.closest('[data-track]');
   if (t) track('cta_click', { id: t.dataset.track });
+  if (a && !a.closest('[data-card-open], [data-avenue-jump]')) {
+    const rawHash = a.getAttribute('href') || '';
+    if (rawHash.startsWith('#') && rawHash.length > 1) {
+      const target = targetFromHash(rawHash);
+      if (target) {
+        e.preventDefault();
+        if (location.hash !== rawHash) history.pushState(null, '', rawHash);
+        if (target.id === 'avenue') setAvenueOpen(true);
+        scrollToTarget(target, { smooth: true, center: target.id === 'avenue' });
+      }
+    }
+  }
+});
+
+addEventListener('hashchange', () => {
+  const target = targetFromHash(location.hash);
+  if (!target) return;
+  if (target.id === 'avenue') setAvenueOpen(true);
+  scrollToTarget(target, { smooth: true, center: target.id === 'avenue' });
 });
 
 // ---------- Поповнити банку: картка банки (src/card.js), модуль — на першому натисканні ----------
@@ -149,16 +219,13 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-card-open]');
   if (!b) return;
   e.preventDefault();
-  import('./card.js').then((m) => m.openCard({ from: b.dataset.cardOpen, board: routeMod ? routeMod.openBoard : () => { location.hash = 'banka'; } }));
+  import('./card.js').then((m) => m.openCard({
+    from: b.dataset.cardOpen,
+    board: () => (routeMod ? Promise.resolve(routeMod) : import('./route.js').then((r) => { routeMod = r; r.initRoute({ eager: true }); return r; })).then((r) => r.openBoard()),
+  }));
 });
 
 // ---------- Подвал: «Зроблено в депо» раскрывается по нажатию ----------
-const avenue = $('[data-avenue]'), avenueBtn = $('[data-avenue-toggle]'), avenuePill = $('[data-avenue-pill]');
-const setAvenueOpen = (open) => {
-  avenueBtn.setAttribute('aria-expanded', open);
-  avenue.toggleAttribute('data-open', open);
-  if (avenuePill) avenuePill.textContent = open ? 'Згорнути' : 'Хто зробив сайт?';
-};
 avenueBtn.addEventListener('click', () => {
   const open = avenueBtn.getAttribute('aria-expanded') !== 'true';
   setAvenueOpen(open);
@@ -167,7 +234,11 @@ avenueBtn.addEventListener('click', () => {
 $('[data-avenue-jump]')?.addEventListener('click', (e) => {
   e.preventDefault();
   setAvenueOpen(true);
-  avenue.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  ['pointerdown', 'touchstart', 'wheel', 'keydown'].forEach((ev) => addEventListener(ev, stop, { once: true, passive: true }));
+  requestAnimationFrame(() => scrollToTarget(avenue, { smooth: true, center: true }));
+  setTimeout(() => { if (!stopped) scrollToTarget(avenue, { smooth: true, center: true }); }, 340);
   track('cta_click', { id: 'avenue_header' });
 });
 

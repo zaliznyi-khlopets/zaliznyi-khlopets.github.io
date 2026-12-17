@@ -8,24 +8,35 @@ const $ = (s, r = document) => r.querySelector(s);
 const cache = {};
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function initRecords() {
-  const tabs = [...document.querySelectorAll('[data-period]')];
-  const select = (tab, focus) => {
-    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
-    $('[data-records-panel]').setAttribute('aria-labelledby', tab.id);
-    if (focus) tab.focus();
-    load(tab.dataset.period);
-  };
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => select(t));
-    t.addEventListener('keydown', (e) => {
-      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-      if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
+let recordsInited = false;
+let recordsIo = null;
+
+export function initRecords({ eager = false } = {}) {
+  if (!recordsInited) {
+    recordsInited = true;
+    const tabs = [...document.querySelectorAll('[data-period]')];
+    const select = (tab, focus) => {
+      tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+      $('[data-records-panel]').setAttribute('aria-labelledby', tab.id);
+      if (focus) tab.focus();
+      load(tab.dataset.period);
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => select(t));
+      t.addEventListener('keydown', (e) => {
+        const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
+      });
     });
-  });
-  // Грузим, когда блок рядом с экраном
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); load('day'); } }, { rootMargin: '300px' });
-  io.observe($('[data-records]'));
+    // Грузим, когда блок рядом с экраном (або одразу при переході на #rekordy)
+    recordsIo = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { recordsIo.disconnect(); load('day'); } }, { rootMargin: '300px' });
+    recordsIo.observe($('[data-records]'));
+  }
+  if (eager || location.hash === '#rekordy') {
+    recordsIo?.disconnect();
+    return load('day');
+  }
+  return Promise.resolve();
 }
 
 async function load(period) {
