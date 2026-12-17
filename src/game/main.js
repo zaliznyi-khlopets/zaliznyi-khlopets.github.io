@@ -15,6 +15,7 @@ import { api } from '../data.js';
 import { prewarm } from './prewarm.js';
 import { installCutscene } from './cutscene.js';
 import { WINTER } from '../season.js';
+import { buildLadder, evalChase, overtakeMessage, endChaseSummary } from './chase.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
@@ -170,6 +171,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   runner.setSkin(depot.skin);
   const daySeedV = seed;
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [], eventState = null;
+  let dayEntries = [], dayMeKg = 0;
+  let chaseLadder = [], chasePassed = 0, chaseKey = '', chaseFlashT = 0;
   const rival = readChallenge();
   const renderEvBox = () => {
     const box = $('evBox');
@@ -214,7 +217,70 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   measure();
   addEventListener('resize', () => { runner.resize(); measure(); });
 
+  const rivalEl = $('rival'), rivalTagEl = $('rivalTag'), rivalNameEl = $('rivalName'), rivalKgEl = $('rivalKg'), rivalFillEl = $('rivalFill');
   let rivalBeaten = false;
+
+  function updateChase(lost, celebrate = true) {
+    if (!rivalEl) return;
+    const st = evalChase(chaseLadder, lost, chasePassed);
+    if (!st.active) { rivalEl.hidden = true; return; }
+    rivalEl.hidden = false;
+
+    if (celebrate && st.passedNow.length > 0) {
+      chasePassed = st.passedCount;
+      const msg = overtakeMessage(st.passedNow, st);
+      if (msg) {
+        popup({ text: msg.text, kind: 'power' });
+        if (msg.tone === 'crown') sfx.power(); else sfx.comboUp(2);
+      }
+      clearTimeout(chaseFlashT);
+      rivalEl.removeAttribute('data-flash');
+      void rivalEl.offsetWidth;
+      rivalEl.setAttribute('data-flash', '');
+      chaseFlashT = setTimeout(() => rivalEl.removeAttribute('data-flash'), 480);
+      if (rival && !rivalBeaten && lost > rival.kg) rivalBeaten = true;
+    }
+
+    let tag, name, val;
+    if (st.isLeader) {
+      tag = st.target.rank === 1 ? '👑 #1 ДНЯ' : '👑 РЕКОРД';
+      name = st.target.rank === 1 ? 'Ти лідер!' : st.target.label;
+      val = `+${fmtKg(st.leadBy)} кг`;
+    } else {
+      tag = st.target.tag;
+      name = st.target.label;
+      val = `ще ${fmtKg(st.remaining)} кг`;
+    }
+    const p = st.progress.toFixed(3);
+    const done = rivalBeaten && !st.isLeader;
+    const k = `${tag}|${name}|${val}|${p}|${st.hot}|${st.isLeader}|${done}`;
+    if (k === chaseKey) return;
+    chaseKey = k;
+
+    rivalTagEl.textContent = tag;
+    rivalNameEl.textContent = name;
+    rivalKgEl.textContent = val;
+    rivalFillEl.style.setProperty('--p', p);
+    rivalEl.toggleAttribute('data-hot', st.hot);
+    rivalEl.toggleAttribute('data-leader', st.isLeader);
+    rivalEl.toggleAttribute('data-done', done);
+  }
+
+  function initChase() {
+    const bestKg = Math.max(bestToday(daySeedV)?.kg || 0, dayMeKg || 0);
+    chaseLadder = buildLadder({
+      mode,
+      entries: dayEntries,
+      rival,
+      bestKg,
+      myNick: nick.get(),
+      eventActive: !!eventState?.active,
+    });
+    chasePassed = 0;
+    chaseKey = '';
+    updateChase(0, false);
+  }
+
   runner.on('weight', ({ kg, lost: lostVal, delta }) => {
     const text = fmtKg(kg);
     setFlaps(kgEl, text, { animate: !!delta && !reduced, label: `${text} кг` });
@@ -222,10 +288,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     lostEl.textContent = lost >= 0 ? (lost > 100 ? `Експрес · −${fmtKg(lost)} кг` : `скинув ${fmtKg(lost)} кг`) : `набрав ${fmtKg(-lost)} кг`;
     lostEl.toggleAttribute('data-bad', lost < 0);
     if (delta) { weightEl.dataset.pulse = delta < 0 ? 'good' : 'bad'; clearTimeout(weightEl._t); weightEl._t = setTimeout(() => delete weightEl.dataset.pulse, 650); }
-    if (rival && !rivalBeaten && lost > rival.kg) {
-      rivalBeaten = true; $('rival').setAttribute('data-done', '');
-      popup({ text: 'Рекорд друга побито!', kind: 'power' }); sfx.comboUp(2);
-    }
+    updateChase(lost, true);
   });
   let lastNext = '';
   runner.on('progress', ({ d }) => {
@@ -553,7 +616,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     }
     $('hud').hidden = false; measure();
     if ($('willBtn')) $('willBtn').hidden = false;
-    if (rival) { $('rival').hidden = false; $('rivalName').textContent = rival.nick ? `Рекорд ${rival.nick}` : 'Рекорд друга'; $('rivalKg').textContent = `−${fmtKg(rival.kg)}`; }
+    initChase();
     runner.start(quick);
     firstRun = false;
     track('game_start', { m: mode });
@@ -582,7 +645,15 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if ($('perkPills')) { $('perkPills').hidden = true; $('perkPills').innerHTML = ''; }
     if ($('willBtn')) { $('willBtn').hidden = true; $('willBtn').removeAttribute('data-ready'); $('willBtn').removeAttribute('data-active'); }
     if ($('perkModal')) $('perkModal').hidden = true;
-    rivalBeaten = false; $('rival').removeAttribute('data-done');
+    clearTimeout(chaseFlashT);
+    rivalBeaten = false; chasePassed = 0; chaseKey = '';
+    if (rivalEl) {
+      rivalEl.hidden = true;
+      rivalEl.removeAttribute('data-done');
+      rivalEl.removeAttribute('data-hot');
+      rivalEl.removeAttribute('data-leader');
+      rivalEl.removeAttribute('data-flash');
+    }
     setFlaps(kgEl, fmtKg(190), { animate: false }); lostEl.textContent = 'скинув 0,0 кг'; lostEl.removeAttribute('data-bad');
   }
 
@@ -613,13 +684,24 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const depotRes = saveDepotRun(result);
     depot = depotRes.depot;
     renderDepot();
-    // друг
+    // друг або лідерборд-гонка
     const er = $('endRival');
     if (rival) {
       er.hidden = false;
       const diff = Math.round((result.kg - rival.kg) * 10) / 10;
       er.textContent = diff > 0 ? `Побив рекорд ${rival.nick || 'друга'} на ${fmtKg(diff)} кг!` : `До рекорду ${rival.nick || 'друга'} бракує ${fmtKg(-diff || 0.1)} кг`;
       er.toggleAttribute('data-done', diff > 0);
+      er.removeAttribute('data-close');
+    } else if (!gained && result.kg > 0) {
+      const sum = endChaseSummary(chaseLadder, result.kg, fmtKg);
+      if (sum) {
+        er.hidden = false;
+        er.textContent = sum.text;
+        er.toggleAttribute('data-done', !!sum.done);
+        er.toggleAttribute('data-close', !sum.done);
+      } else {
+        er.hidden = true;
+      }
     } else er.hidden = true;
     // досягнення і завдання дня
     lastAch = checkRun(result, { beatFriend: rival && result.kg > rival.kg });
@@ -732,6 +814,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       nick.set(r.nick || name);
       sayMsg(`У топі! №${r.rankDay} за сьогодні · №${r.rankWeek} за тиждень (${r.nick || name})`, 'ok');
       bar.hidden = true; editBtn.hidden = false;
+      refreshBoard().catch(() => {});
       hooks.result.forEach((f) => { try { f({ ...run, record: r }); } catch { /* S5 */ } });
     } catch (err) {
       if (lastResult !== run) return;
@@ -791,6 +874,14 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     renderDepot();
   });
 
+  async function refreshBoard() {
+    const L = await dayLeader();
+    if (!L) return null;
+    if (Array.isArray(L.entries)) dayEntries = L.entries;
+    if (L.me?.kg) dayMeKg = Math.max(dayMeKg, Number(L.me.kg) || 0);
+    return L;
+  }
+
   async function fillTicket() {
     renderDepot();
     const day = mode === 'day';
@@ -816,7 +907,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const el = $('leader');
     if (!day) { el.textContent = 'Тренування без рекордів — для розминки й завдань дня'; return; }
     el.textContent = 'Одна траса на всіх до півночі';
-    const L = await dayLeader();
+    const L = await refreshBoard();
     if (!L || mode !== 'day') return;
     if (!L.leader) { el.textContent = 'Сьогодні ще ніхто не біг. Будь першим!'; return; }
     el.textContent = 'Лідер дня: ';

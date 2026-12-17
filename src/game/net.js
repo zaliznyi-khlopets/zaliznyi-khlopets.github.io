@@ -19,12 +19,19 @@ export async function daySeed() {
   }
 }
 
-/** Лидер дня для билета на старте: { nick, kg } | null. */
+/** Лидер и топ дня для билета и живой гонки в HUD. */
 export async function dayLeader() {
   try {
-    const r = await rpc('get_leaderboard', { p_period: 'day', p_limit: 1, p_device_id: deviceId() });
-    const e = r.entries?.[0];
-    return { leader: e ? { nick: e.nick || 'Гість', kg: Number(e.kg) } : null, me: r.me ? { pos: r.me.pos, kg: Number(r.me.kg) } : null, total: r.total || 0 };
+    const r = await rpc('get_leaderboard', { p_period: 'day', p_limit: 20, p_device_id: deviceId() });
+    const entries = (r.entries || [])
+      .map((e, i) => ({ rank: Number(e.pos) || (i + 1), nick: e.nick || 'Гість', kg: Number(e.kg) }))
+      .filter((e) => Number.isFinite(e.kg) && e.kg > 0);
+    return {
+      leader: entries[0] || null,
+      entries,
+      me: r.me ? { pos: r.me.pos, kg: Number(r.me.kg) } : null,
+      total: r.total || entries.length,
+    };
   } catch { return null; }
 }
 
