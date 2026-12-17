@@ -71,8 +71,13 @@ Deno.serve(async (req) => {
   const atIso = parseAt(d.createdAt);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-  const { data: st } = await db.from("donate_state").select("jar_kop").eq("id", true).single();
-  const prevKop = Number(st?.jar_kop ?? 0);
+  const [{ data: st }, { data: dons }] = await Promise.all([
+    db.from("donate_state").select("jar_kop").eq("id", true).single(),
+    db.from("donations").select("amount_kop").like("op_id", "don_%"),
+  ]);
+  const monoKop = Number(st?.jar_kop ?? 0);
+  const donKop = (dons ?? []).reduce((s, r) => s + Number(r.amount_kop ?? 0), 0);
+  const prevKop = monoKop + donKop;
   const station = STATIONS[stationIndex(prevKop / 100, Date.parse(atIso))].id;
 
   const { data: res, error } = await db.rpc("mono_ingest", {
@@ -85,8 +90,7 @@ Deno.serve(async (req) => {
   const added = Number((res as { added?: number } | null)?.added ?? 0);
   if (added > 0) {
     await db.from("donate_state").update({
-      jar_kop: prevKop + amountKop,
-      jar_at: atIso,
+      jar_at: new Date().toISOString(),
       token_ok: true,
       synced_at: new Date().toISOString(),
       last_error: null,
