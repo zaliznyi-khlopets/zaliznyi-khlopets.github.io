@@ -178,11 +178,26 @@
 .combo { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 12px; background: #050914c7; border: 1px solid #ffd23f66; box-shadow: 0 0 18px -6px #ffd23f88; transform-origin: 0 50%; }
 .combo b { font: 800 22px/1 var(--font-display); color: var(--shirt); letter-spacing: -.01em; }
 .combo span { font: 600 12px/1 var(--font-text); color: var(--ink-300); }
-.rival { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: #050914b3; border: 1px solid #222a45; }
-.rival .label { font-size: 10px; line-height: 1.2; max-width: 20ch; overflow-wrap: anywhere; } /* нік до 20 символів — переноситься, а не обрізається */
-.rival b { font: 800 16px/1 var(--font-display); color: var(--ink-100); }
+.rival { display: grid; gap: 3px; min-width: 138px; max-width: min(52vw, 210px); padding: 6px 10px 7px; border-radius: 12px; background: #050914cc; border: 1px solid #2b3864; backdrop-filter: blur(6px); transition: border-color .22s ease, box-shadow .22s ease, transform .22s var(--ease-out); }
+.rival__top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rival__tag { flex: 0 0 auto; padding: 2px 5px; border-radius: 5px; background: #ffd23f20; color: var(--shirt); font: 800 10px/1 var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.rival .label { font-size: 11px; line-height: 1.15; color: var(--ink-300); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14ch; }
+.rival__row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.rival__row b { font: 800 15px/1.1 var(--font-display); color: var(--ink-100); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.rival__bar { display: block; height: 4px; border-radius: 999px; background: #192447; overflow: hidden; }
+.rival__bar b { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff9f43, #ffd23f); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform .18s var(--ease-out); }
+.rival[data-hot] { border-color: #ff9f43cc; box-shadow: 0 0 18px -4px #ff9f4399; animation: rival-hot .75s ease-in-out infinite alternate; }
+.rival[data-hot] .rival__tag { background: #ff9f4338; color: #ffd23f; }
+.rival[data-hot] .rival__row b { color: #ffd23f; }
+@keyframes rival-hot { from { box-shadow: 0 0 12px -4px #ff9f4380; } to { box-shadow: 0 0 22px -2px #ffd23fcc; } }
+.rival[data-flash] { animation: rival-pop .42s var(--ease-out); border-color: var(--signal-green); }
+@keyframes rival-pop { 0% { transform: scale(1); } 35% { transform: scale(1.07); } 100% { transform: scale(1); } }
 .rival[data-done] { border-color: #35e08b88; }
-.rival[data-done] b { color: var(--signal-green); }
+.rival[data-done] .rival__bar b { background: linear-gradient(90deg, #35e08b, #ffd23f); }
+.rival[data-leader] { border-color: var(--shirt); background: linear-gradient(135deg, #2b2108e6, #0a1228e6); box-shadow: 0 0 22px -6px #ffd23fbb; }
+.rival[data-leader] .rival__tag { background: var(--shirt); color: #050914; }
+.rival[data-leader] .rival__row b { color: var(--shirt); }
+.rival[data-leader] .rival__bar b { background: linear-gradient(90deg, #ffd23f, #fff2a6); }
 .power--magnet { border-color: #ff554466; color: #ff8a7d; }
 .power--magnet .power__ring { background: conic-gradient(#ff8a7d calc(var(--p) * 360deg), #1b2a57 0); }
 .power--heart { border-color: #ff4d6a66; color: #ff8fa2; padding: 6px 12px 6px 8px; }
@@ -234,6 +249,7 @@
 .endcard__route { font-size: 14px; line-height: 1.4; color: var(--ink-300); text-align: center; text-wrap: balance; }
 .endcard__route a { display: inline-block; padding: 6px 0; color: var(--shirt); font-weight: 600; text-underline-offset: 3px; }
 .endcard__rival[data-done] { color: var(--signal-green); background: #35e08b14; }
+.endcard__rival[data-close] { border: 1px solid #ffd23f55; background: #ffd23f12; color: var(--shirt); }
 .endcard__ach { display: grid; gap: 6px; }
 .achip { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: #ffd23f14; border: 1px solid #ffd23f55; }
 .achip::before { content: ''; grid-row: span 2; width: 14px; height: 14px; border-radius: 50%; background: var(--shirt); box-shadow: 0 0 10px #ffd23f99; }
@@ -289,6 +305,7 @@
   .speedlines, .vignette { display: none; }
   .torch { animation: none; }
   .coach[data-danger] { animation: none; border-color: var(--signal-red); }
+  .rival[data-hot], .rival[data-flash] { animation: none; }
 }
 
 /* ---------- підказка свайпу на першому забігу ---------- */
