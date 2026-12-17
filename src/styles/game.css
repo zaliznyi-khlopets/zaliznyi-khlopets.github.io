@@ -251,6 +251,8 @@
 .endcard__ev[data-hero] b { color: var(--shirt); }
 .endcard__route { font-size: 14px; line-height: 1.4; color: var(--ink-300); text-align: center; text-wrap: balance; }
 .endcard__route a { display: inline-block; padding: 6px 0; color: var(--shirt); font-weight: 600; text-underline-offset: 3px; }
+.endcard__install { justify-content: center; border-color: #ffd23f44; color: var(--ink-100); }
+.endcard__install[hidden] { display: none; }
 .endcard__rival[data-done] { color: var(--signal-green); background: #35e08b14; }
 .endcard__rival[data-close] { border: 1px solid #ffd23f55; background: #ffd23f12; color: var(--shirt); }
 .endcard__ach { display: grid; gap: 6px; }

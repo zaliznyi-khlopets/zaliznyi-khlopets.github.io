@@ -2,6 +2,7 @@
 import { setFlaps, fmtKg } from '../flap.js';
 import { icons } from '../icons.js';
 import { track, trackPageOpen } from '../analytics.js';
+import { initPwa } from '../pwa.js';
 import { sfx } from './audio.js';
 import { daySeed, dayLeader, submitRecord, flushQueue, nick, bestToday, saveBest, NICK_ERRORS } from './net.js';
 import { localSeed } from './rng.js';
@@ -81,6 +82,7 @@ addEventListener('offline', paintOnline);
 paintOnline();
 flushQueue();
 trackPageOpen('game');
+const pwa = initPwa({ page: 'game', slotBtn: $('installAppBtn') });
 
 // ---------------------------------------------------------------- нет WebGL
 // Отдельный пробный контекст не создаём (на SwiftShader это ~0,4 с главного потока): нет WebGL — Runner.create бросит, см. start()
@@ -759,6 +761,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('shareMsg').textContent = '';
     routeLine();
     show('end');
+    pwa.onGameEnd();
     track('result_shown');
     if (!reduced) $('endStamp').animate([{ transform: 'rotate(-14deg) scale(2.4)', opacity: 0 }, { transform: 'rotate(-14deg) scale(.92)', opacity: 1, offset: 0.7 }, { transform: 'rotate(-14deg) scale(1)', opacity: 1 }],
       { duration: 520, delay: 180, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });

@@ -10,13 +10,13 @@ import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
 import { sfx, vibrate } from './audio.js';
 import { Fxaa, GRADE } from './post.js';
-import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes } from './patterns.js';
+import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain, isSideBlockedByTop } from './patterns.js';
 import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
 import { pickPerkPair } from './perks.js';
 import { WINTER } from '../season.js';
 
-export { speedAt };
+export { speedAt, canLandOnTrain, isSideBlockedByTop };
 export { bakeTextures } from './world.js';
 export const START_KG = 190;
 export const MIN_KG = 90;
@@ -378,8 +378,8 @@ export class Runner {
       const o = this.obstacles[i];
       if (o.lane !== lane || o.hit || o.flee || !o.solid || d + 0.4 < o.dNear || d - 0.4 > o.dFar) continue;
       if (o.kind === 'beam') { if (p.slideT <= 0) return true; continue; }
-      if (o.kind === 'train' && !o.runnable) return true;
-      if (p.y < o.top - 0.45) return true;
+      const top = this.topAt(o, d);
+      if (isSideBlockedByTop(top, p.y, o.kind === 'train' ? 0.75 : 0.45)) return true;
     }
     return false;
   }
@@ -528,13 +528,18 @@ export class Runner {
     return o.top;
   }
 
-  groundAt(lane, d, y) {
+  groundAt(lane, d, y, prevY = y) {
     let g = 0;
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
-      if (o.lane !== lane || !o.runnable || o.flee || d < o.dNear - 0.3 || d > o.dFar + 0.3) continue;
+      const isTrain = o.kind === 'train';
+      if (o.lane !== lane || o.hit || o.flee || !o.solid || (!o.runnable && !isTrain)) continue;
+      const nearPad = isTrain ? 0.65 : 0.3;
+      const farPad = isTrain ? 0.55 : 0.3;
+      if (d < o.dNear - nearPad || d > o.dFar + farPad) continue;
       const top = this.topAt(o, d);
-      if ((top <= y + 0.65 || o.kind === 'ramp') && top > g) g = top; // на рампу можна заскочити й збоку
+      const margin = isTrain ? 0.85 : 0.65;
+      if ((o.kind === 'ramp' || canLandOnTrain(top, y, prevY, margin)) && top > g) g = top; // на рампу й на будь-який поїзд з даху / подвійного стрибка
     }
     return g;
   }
@@ -613,13 +618,14 @@ export class Runner {
     p.x = LANES[p.lane] + (e + c * dt) * ex;
     p.vx = (p.vx - w * c * dt) * ex;
 
-    // вертикаль
+    // вертикаль: спершу інтегруємо y, потім рахуємо підлогу з анти-тунелем prevY
     const lane = p.lane;
-    const ground = boost ? ROOF : this.groundAt(lane, d, p.y);
+    const prevY = p.y;
     if (!p.ground) {
       p.vy -= G * dt; p.y += p.vy * dt;
       if (p.cut && p.vy > PHYS.SHORT_VY && p.y - p.takeoff >= PHYS.SHORT_AT) { p.vy = PHYS.SHORT_VY; p.cut = false; } // коротке натискання — нижчий стрибок
     }
+    const ground = boost ? ROOF : this.groundAt(lane, d, p.y, prevY);
     if (p.y <= ground) {
       const wasAir = !p.ground, impact = -p.vy;
       p.y = ground; p.vy = 0; p.ground = true; p.airJumps = 0;
@@ -851,9 +857,15 @@ export class Runner {
       if (d + 0.35 < o.dNear || d - 0.35 > o.dFar) continue;
       const dx = Math.abs(p.x - LANES[o.lane]);
       if (dx > 1.25) continue;
+      const top = this.topAt(o, d);
       if (o.kind === 'beam') { if (p.slideT > 0) { if (!o.counted) { o.counted = true; this.stats.slides++; } continue; } }
-      // на глухий не стають: зачепився ногами за край — удар, а не «пройшов» по кузову
-      else if (p.y >= this.topAt(o, d) - (o.kind === 'train' && !o.runnable ? 0 : 0.45)) { if (o.kind !== 'train' && !o.counted && !p.ground) { o.counted = true; this.stats.hops++; } continue; }
+      else if (o.kind === 'train') {
+        if (p.y >= top - 0.75) {
+          if (p.y < top) { p.y = top; p.vy = Math.max(0, p.vy); p.ground = true; p.airJumps = 0; }
+          continue;
+        }
+      }
+      else if (p.y >= top - 0.45) { if (!o.counted && !p.ground) { o.counted = true; this.stats.hops++; } continue; }
       if (p.ironT > 0) {
         if (o.kind === 'train') o.flee = true;
         o.hit = true;

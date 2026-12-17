@@ -23,6 +23,12 @@ export const PHYS = {
 export const speedAt = (d) => 12.2 + 13.8 * (1 - Math.exp(-d / 1450));
 /** Важчий Кирило стрибає нижче й перебудовується повільніше: 90 кг → 1,04, 190 → 0,99, 250 → 0,92. */
 export const heavyK = (kg) => Math.min(1.04, Math.max(0.9, 1.04 - (kg - 150) * 0.0012));
+export function canLandOnTrain(top, y, prevY = y, margin = 0.85) {
+  return top <= Math.max(y, prevY) + margin;
+}
+export function isSideBlockedByTop(top, y, margin = 0.75) {
+  return y < top - margin;
+}
 const K_MIN = heavyK(250);
 
 /** Висота над стартом через t с після відриву; short — коротке натискання. */

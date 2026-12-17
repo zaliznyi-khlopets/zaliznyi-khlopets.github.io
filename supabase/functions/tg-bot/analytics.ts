@@ -7,6 +7,7 @@ export type AWindow = {
   d1: { of: number; back: number };
   d7: { of: number; back: number };
   avenue: { seen: number; clicks: number; visitors: number };
+  pwa?: { prompts: number; clicks: number; installs: number; opens: number };
   extra: { forecasts: number; shares: number; train_clicks: number };
 };
 export type Analytics = { today: AWindow; week: AWindow; all: AWindow };
@@ -34,6 +35,7 @@ function block(title: string, w: AWindow): string {
     ...(w.campaigns?.length ? [`Кампанії: ${w.campaigns.map((x) => `${esc(x.c)} ${x.n}`).join(" · ")}`] : []),
     `Повернення: D1 ${ret(w.d1)} · D7 ${ret(w.d7)}`,
     `Avenue: побачили ${w.avenue.seen}, кліків ${w.avenue.clicks} (${w.avenue.visitors} унік.)`,
+    ...(w.pwa ? [`Додаток (PWA): показано ${w.pwa.prompts} · кліків ${w.pwa.clicks} · встановили ${w.pwa.installs} · запусків ${w.pwa.opens}`] : []),
   ].join("\n");
 }
 
