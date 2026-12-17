@@ -8,7 +8,7 @@
 import { rpc, deviceId, mode, DataError } from './data.js';
 import { STATIONS, stationOpen } from '../supabase/functions/_shared/donate-route.js';
 
-export { STATIONS, GOAL_UAH, TIERS, JAR, PAY, stationIndex, trainPos } from '../supabase/functions/_shared/donate-route.js';
+export { STATIONS, GOAL_UAH, TIERS, TIER_ORDER, TIER_RANK, tierAtLeast, EVENT_GOAL_KG, EVENT_STAGES, JAR, PAY, stationIndex, trainPos } from '../supabase/functions/_shared/donate-route.js';
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -80,6 +80,19 @@ export async function getTicket(code) {
   }
   const r = await rpc('get_ticket', { p_device_id: deviceId(), p_code: code });
   return { code: r.code, nick: r.nick, status: r.status, tier: r.tier, seat: r.seat, station: r.station, at: r.at, linked: !!r.linked };
+}
+
+export async function getMyDonorTier() {
+  if (mockMode) {
+    const t = myTicket.get();
+    return t?.tier ? { tier: t.tier, kop: 0, nick: t.nick || '' } : null;
+  }
+  try {
+    const r = await rpc('get_my_donor_tier', { p_device_id: deviceId() });
+    return { tier: r.tier || null, kop: Number(r.kop || 0), nick: r.nick || '' };
+  } catch {
+    return null;
+  }
 }
 
 /** Вагон і місце у вагоні для квитка: 36 місць у вагоні, як у плацкарті. */

@@ -447,6 +447,9 @@
   color: var(--ink-300); font: 600 10.5px/1 var(--font-text); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast); }
 .depot__chip[aria-pressed='true'] { background: var(--night-700); border-color: var(--shirt); color: var(--shirt); }
+.depot__chip[data-donor='vip'] { border-color: #ffd23f77; color: #ffe899; background: linear-gradient(135deg, #241b07, #0c1530); }
+.depot__chip[data-donor='legend'] { grid-column: span 2; border-color: #00f5d4aa; color: #aefcf1; background: linear-gradient(135deg, #0b1c36, #1f1706 70%, #09303b); }
+.depot__chip[data-donor='legend'][aria-pressed='true'] { border-color: #ffd23f; color: var(--shirt); box-shadow: 0 0 14px -4px #00f5d499; }
 .depot__chip[data-locked] { opacity: .52; }
 .depot__chip:focus-visible { outline: 2px solid var(--shirt); outline-offset: 1px; }
 

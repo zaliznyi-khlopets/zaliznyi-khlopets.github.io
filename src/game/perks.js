@@ -1,5 +1,6 @@
-// Перки рогаліку після босів і мета-прогресія «Депо» (скіни за майстерність, без pay-to-win).
+// Перки рогаліку після босів і мета-прогресія «Депо» (скіни за майстерність і донатні ексклюзиви без pay-to-win).
 import { rng } from './rng.js';
+import { tierAtLeast, TIER_RANK } from '../../supabase/functions/_shared/donate-route.js';
 
 export const PERKS = [
   { id: 'doubleJump', icon: '⚡', title: 'Подвійний стрибок', desc: 'Другий стрибок у повітрі — діставай високі вагони й кулі', tag: 'Мобільність' },
@@ -48,10 +49,12 @@ export const SKINS = [
   { id: 'neon', name: 'Неон', hint: 'Здолай 1 боса', test: (d) => d.bossesTotal >= 1 },
   { id: 'gold', name: 'Золото', hint: '3 боси за один забіг', test: (d) => d.maxBosses >= 3 },
   { id: 'tarpan_night', name: 'Тарпан', hint: '500 кг скинуто сумарно', test: (d) => d.totalKg >= 500 },
+  { id: 'vip_gold', name: '★ VIP Золото', hint: 'Ексклюзив · донат від 1 000 ₴', donor: 'vip', test: (d) => tierAtLeast(d.donorTier, 'vip') },
+  { id: 'tarpan_prime', name: '👑 Прайм', hint: 'Супер-скін · донат від 2 000 ₴', donor: 'legend', test: (d) => tierAtLeast(d.donorTier, 'legend') },
 ];
 
 const DEPOT_KEY = 'zk:depot';
-const DEFAULT_DEPOT = () => ({ totalKg: 0, bossesTotal: 0, maxBosses: 0, parriesTotal: 0, runs: 0, skin: 'default' });
+const DEFAULT_DEPOT = () => ({ totalKg: 0, bossesTotal: 0, maxBosses: 0, parriesTotal: 0, runs: 0, skin: 'default', donorTier: null });
 
 function readStore() {
   try {
@@ -78,10 +81,21 @@ export function loadDepot() {
     maxBosses: Math.max(0, Number(raw.maxBosses) || 0),
     parriesTotal: Math.max(0, Number(raw.parriesTotal) || 0),
     runs: Math.max(0, Number(raw.runs) || 0),
+    donorTier: typeof raw.donorTier === 'string' && raw.donorTier in TIER_RANK ? raw.donorTier : null,
     skin: typeof raw.skin === 'string' && SKINS.some((s) => s.id === raw.skin) ? raw.skin : 'default',
   };
   const activeSkin = SKINS.find((s) => s.id === depot.skin);
   if (!activeSkin || !isSkinUnlocked(activeSkin, depot)) depot.skin = 'default';
+  return depot;
+}
+
+export function setDonorTier(tier) {
+  const depot = loadDepot();
+  if (!tier || !(tier in TIER_RANK)) return depot;
+  if ((TIER_RANK[tier] || 0) > (TIER_RANK[depot.donorTier] || 0)) {
+    depot.donorTier = tier;
+    writeStore(depot);
+  }
   return depot;
 }
 

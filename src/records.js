@@ -55,6 +55,15 @@ function skeleton() {
   return `<table class="rtable" aria-busy="true"><tbody>${Array.from({ length: 5 }, (_, i) => `<tr><td class="c-rank"><span class="skel" style="width:18px"></span></td><td><span class="skel" style="width:${50 + ((i * 37) % 40)}%"></span></td><td class="c-kg"><span class="skel" style="width:52px;margin-left:auto"></span></td></tr>`).join('')}</tbody></table>`;
 }
 
+function tierBadge(r) {
+  const t = r.tier || (r.honor ? 'honor' : null);
+  if (!t) return '';
+  if (t === 'legend') return `<span class="honor honor--legend" title="Головний спонсор рейсу">👑<span class="sr-only">Головний спонсор: </span></span>`;
+  if (t === 'vip') return `<span class="honor honor--vip" title="VIP-машиніст">★<span class="sr-only">VIP-машиніст: </span></span>`;
+  if (t === 'gold') return `<span class="honor honor--gold" title="Золотий вагон">${icons.ticket}<span class="sr-only">Золотий вагон: </span></span>`;
+  return `<span class="honor">${icons.ticket}<span class="sr-only">Почесний пасажир: </span></span>`;
+}
+
 function render(panel, rows, period) {
   if (!rows.length) {
     panel.innerHTML = `<div class="empty"><span class="empty__ico">${icons.train}</span>
@@ -67,7 +76,7 @@ function render(panel, rows, period) {
     <thead><tr><th class="label c-rank" scope="col">№</th><th class="label" scope="col">Нік</th><th class="label c-dist" scope="col">Шлях</th><th class="label c-kg" scope="col">Скинув</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i < 3 ? 'is-top' : ''}">
       <td class="c-rank">${String(i + 1).padStart(2, '0')}</td>
-      <td title="${esc(r.nick)}${r.honor ? ' — Почесний пасажир «Тарпана»' : ''}">${r.honor ? `<span class="honor">${icons.ticket}<span class="sr-only">Почесний пасажир: </span></span>` : ''}${esc(r.nick)}</td>
+      <td title="${esc(r.nick)}${r.honor ? ' — Пасажир «Тарпана»' : ''}">${tierBadge(r)}${esc(r.nick)}</td>
       <td class="c-dist">${(r.distanceM / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 })}&nbsp;км</td>
       <td class="c-kg">−${fmtKg(r.kg)}</td></tr>`).join('')}</tbody></table>`;
 }

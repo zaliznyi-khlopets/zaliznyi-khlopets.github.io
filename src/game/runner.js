@@ -141,6 +141,22 @@ export class Runner {
     this.boostTrain = new Group();
     const bl = consists.layout(park, ['tarpan_head', 'tarpan_car']);
     for (const c of bl.cars) { const m = park.mesh(c.name); m.position.z = c.z; this.boostTrain.add(m); }
+    this.tarpanSponsors = [];
+    this.tarpanSponsorIdx = 0;
+    const tpCanvas = document.createElement('canvas');
+    tpCanvas.width = 1024; tpCanvas.height = 160;
+    const tpTex = new CanvasTexture(tpCanvas);
+    tpTex.colorSpace = SRGBColorSpace;
+    tpTex.anisotropy = 4;
+    this.tarpanPlate = new Mesh(
+      new PlaneGeometry(6.8, 1.06),
+      new MeshBasicMaterial({ map: tpTex, toneMapped: false, transparent: true }),
+    );
+    this.tarpanPlate.position.set(0, 4.35, -11);
+    this.tarpanPlate.rotation.y = Math.PI;
+    this.tarpanPlate.visible = false;
+    this.tarpanPlate.userData = { canvas: tpCanvas, tex: tpTex };
+    this.boostTrain.add(this.tarpanPlate);
     this.boostTrain.rotation.y = Math.PI; this.boostTrain.visible = false;
     this.scene.add(this.boostTrain);
 
@@ -296,6 +312,9 @@ export class Runner {
 
   pause(v) { if (this.paused === v) return; this.paused = v; this.emit('pause', v); }
   setSkin(id = 'default') { this.skin = id || 'default'; this.kirill.setSkin(this.skin); }
+  setTarpanSponsors(nicks = []) {
+    this.tarpanSponsors = [...new Set((Array.isArray(nicks) ? nicks : []).filter(Boolean))];
+  }
 
   // ---------------------------------------------------------------- керування
   action(a) {
@@ -1077,12 +1096,20 @@ export class Runner {
     p.boostT = BOOST_T; p.slideT = 0; this.stats.tarpans++;
     p.vy = 9; p.ground = false;
     this.clearAhead(speedAt(this.d) * BOOST_K * BOOST_T + 30, false);
+    let sponsor = null;
+    if (this.tarpanSponsors?.length && this.tarpanPlate) {
+      sponsor = this.tarpanSponsors[this.tarpanSponsorIdx++ % this.tarpanSponsors.length];
+      paintTarpanPlate(this.tarpanPlate, sponsor);
+      this.tarpanPlate.visible = true;
+    } else if (this.tarpanPlate) {
+      this.tarpanPlate.visible = false;
+    }
     this.boostTrain.visible = true; this.boostIn = 0;
     this.kirill.play('Celebrate', { fade: 0.2 });
     sfx.horn(); vibrate([20, 40, 60]);
     this.say('boost');
     this.emit('boost', { on: true });
-    this.emit('popup', { text: '«Тарпан»!', kind: 'power' });
+    this.emit('popup', { text: sponsor ? `👑 «Тарпан» від ${sponsor}!` : '«Тарпан»!', kind: 'power' });
   }
 
   endBoost() {
@@ -1610,6 +1637,30 @@ function weakGpu() {
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
     return !name || /intel/i.test(name);
   } catch { return true; }
+}
+
+function paintTarpanPlate(mesh, nick) {
+  const { canvas, tex } = mesh.userData;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#091324';
+  ctx.beginPath(); ctx.roundRect(0, 0, w, h, 22); ctx.fill();
+  ctx.strokeStyle = '#00F5D4'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.roundRect(6, 6, w - 12, h - 12, 16); ctx.stroke();
+  ctx.strokeStyle = '#FFD23F'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(14, 14, w - 28, h - 28, 12); ctx.stroke();
+  ctx.fillStyle = '#FFD23F';
+  ctx.font = "800 34px 'Fixel Text', 'Fixel Display', sans-serif";
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('👑 ТАРПАН', 38, h / 2 + 2);
+  ctx.fillStyle = '#00F5D4';
+  ctx.font = "800 58px 'Fixel Display', sans-serif";
+  let t = String(nick || '');
+  const maxW = w - 310;
+  while (t.length > 1 && ctx.measureText(t + (t === nick ? '' : '…')).width > maxW) t = t.slice(0, -1);
+  ctx.fillText(t === nick ? nick : `${t}…`, 270, h / 2 + 2);
+  tex.needsUpdate = true;
 }
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);

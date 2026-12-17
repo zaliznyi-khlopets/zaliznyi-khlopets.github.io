@@ -8,7 +8,20 @@ export const GOAL_UAH = 50000;
 export const FALLBACK_AT = '2027-01-03T23:59:00+02:00';
 
 /** Рівні донатора, ₴ (сума всіх донатів з одним кодом). Публічно показуємо рівень, не суму. */
-export const TIERS = { honor: 50, wagon: 200 };
+export const TIERS = { honor: 50, wagon: 200, gold: 500, vip: 1000, legend: 2000 };
+export const TIER_ORDER = ['honor', 'wagon', 'gold', 'vip', 'legend'];
+export const TIER_RANK = { honor: 1, wagon: 2, gold: 3, vip: 4, legend: 5 };
+export function tierAtLeast(tier, min) {
+  return (TIER_RANK[tier] || 0) >= (TIER_RANK[min] || 99);
+}
+
+/** Колективний івент «Вага цілого вагона»: 50 000 кг у 3 етапи. */
+export const EVENT_GOAL_KG = 50000;
+export const EVENT_STAGES = [
+  { kg: 10000, label: '10 т · Розгін' },
+  { kg: 25000, label: '25 т · Пів вагона' },
+  { kg: 50000, label: '50 т · Цілий вагон' },
+];
 
 export const JAR = {
   sendId: '4TqAhs3AZQ',
