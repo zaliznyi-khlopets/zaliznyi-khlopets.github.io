@@ -36,6 +36,35 @@ addEventListener('pointerdown', () => sound.unlock(), { once: true, capture: tru
 const topbar = $('[data-topbar]');
 new IntersectionObserver(([e]) => topbar.toggleAttribute('data-solid', !e.isIntersecting), { rootMargin: '-80px 0px 0px 0px' }).observe($('.hero__board'));
 
+// Прогрес прокрутки сторінки в шапці
+let scrollRaf = 0;
+const paintScroll = () => {
+  scrollRaf = 0;
+  const max = document.documentElement.scrollHeight - innerHeight;
+  topbar.style.setProperty('--scroll', max > 0 ? Math.min(1, Math.max(0, scrollY / max)).toFixed(4) : '0');
+};
+addEventListener('scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(paintScroll); }, { passive: true });
+paintScroll();
+
+// М'який відблиск під курсором на десктопі
+if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  let glowRaf = 0, lastE = null;
+  document.addEventListener('pointermove', (e) => {
+    const el = e.target.closest('[data-glow]');
+    if (!el) return;
+    lastE = { el, x: e.clientX, y: e.clientY };
+    if (!glowRaf) {
+      glowRaf = requestAnimationFrame(() => {
+        glowRaf = 0;
+        if (!lastE) return;
+        const r = lastE.el.getBoundingClientRect();
+        lastE.el.style.setProperty('--mx', `${Math.round(lastE.x - r.left)}px`);
+        lastE.el.style.setProperty('--my', `${Math.round(lastE.y - r.top)}px`);
+      });
+    }
+  }, { passive: true });
+}
+
 // ---------- Появление блоков: маска + сдвиг, стаггер ----------
 const io = new IntersectionObserver((es) => es.forEach((e) => {
   if (!e.isIntersecting) return;
@@ -124,12 +153,22 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- Подвал: «Зроблено в депо» раскрывается по нажатию ----------
-const avenue = $('[data-avenue]'), avenueBtn = $('[data-avenue-toggle]');
-avenueBtn.addEventListener('click', () => {
-  const open = avenueBtn.getAttribute('aria-expanded') !== 'true';
+const avenue = $('[data-avenue]'), avenueBtn = $('[data-avenue-toggle]'), avenuePill = $('[data-avenue-pill]');
+const setAvenueOpen = (open) => {
   avenueBtn.setAttribute('aria-expanded', open);
   avenue.toggleAttribute('data-open', open);
+  if (avenuePill) avenuePill.textContent = open ? 'Згорнути' : 'Хто зробив сайт?';
+};
+avenueBtn.addEventListener('click', () => {
+  const open = avenueBtn.getAttribute('aria-expanded') !== 'true';
+  setAvenueOpen(open);
   if (open) track('cta_click', { id: 'avenue_open' });
+});
+$('[data-avenue-jump]')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  setAvenueOpen(true);
+  avenue.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  track('cta_click', { id: 'avenue_header' });
 });
 
 // ---------- Картинки для сторис ----------

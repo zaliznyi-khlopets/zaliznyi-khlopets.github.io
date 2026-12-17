@@ -70,6 +70,7 @@ function footer(ctx) {
   ctx.textAlign = 'center';
   ctx.font = font(D, 64); ctx.fillStyle = '#EEF1FA'; ctx.fillText('Залізний хлопець', W / 2, H - 250);
   ctx.font = font(T(600), 38); ctx.fillStyle = '#FFD23F'; ctx.fillText(config.shortUrl, W / 2, H - 180);
+  ctx.font = font(T(600), 24); ctx.fillStyle = '#7D8AB4'; ctx.fillText('made by Avenue Digital', W / 2, H - 118);
 }
 
 export async function makeStory(kind, data) {
