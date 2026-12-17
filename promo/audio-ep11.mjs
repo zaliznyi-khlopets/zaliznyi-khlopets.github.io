@@ -1,159 +1,347 @@
-// Генератор саунд-дизайну для промо-ролика під 11 ефір («Антибонус · Домашній рейс», 22.00 с, 44100 Гц stereo WAV):
-//   1) public/audio/ep11-sfx.wav  — чисті трейлерні SFX (під озвучку Кирила або трендовий звук)
-//   2) public/audio/ep11-full.wav — SFX + 130 BPM біт із дропом на сцені «З КОЛІЇ — НІ!»
-import { writeFileSync, mkdirSync } from 'node:fs';
+// Студійний кіно-саунд-дизайн для PromoEp11 (20.00 с = 600 кадрів @ 30fps, 44100 Гц stereo WAV):
+//   1) public/audio/ep11-sfx.wav  — тільки кінематографічні SFX (під войс Кирила чи трендовий звук)
+//   2) public/audio/ep11-full.wav — SFX + Dark Train 138 BPM саундтрек (808 glide bass, sidechain, reverb, металева колія)
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const SR = 44100;
-const DUR = 22.0;
+const DUR = 20.0;
 const N = Math.floor(SR * DUR);
 mkdirSync('public/audio', { recursive: true });
 
 const makeBuffers = () => ({ L: new Float32Array(N), R: new Float32Array(N) });
 function addSample(buf, i, l, r = l) {
   if (i < 0 || i >= N) return;
-  buf.L[i] += l; buf.R[i] += r;
+  buf.L[i] += l;
+  buf.R[i] += r;
 }
 
+// Стерео мульти-теп кіно-реверберація з м'яким загасанням
+function addReverbTail(buf, tStart, dur, taps, decay = 0.45) {
+  const s0 = Math.floor(tStart * SR);
+  const len = Math.floor(dur * SR);
+  for (const [delayMs, gainL, gainR] of taps) {
+    const d = Math.floor((delayMs / 1000) * SR);
+    for (let k = len - 1; k >= 0; k--) {
+      const src = s0 + k;
+      const dst = src + d;
+      if (src >= 0 && dst < N) {
+        const env = Math.pow(1 - k / len, 1.3) * decay;
+        buf.L[dst] += buf.L[src] * gainL * env;
+        buf.R[dst] += buf.R[src] * gainR * env;
+      }
+    }
+  }
+}
+
+const ROOM_TAPS = [
+  [23, 0.28, 0.19],
+  [41, 0.18, 0.27],
+  [67, 0.19, 0.14],
+  [109, 0.11, 0.16],
+  [163, 0.08, 0.10],
+];
+
 function addTone(buf, t0, dur, f0, f1, amp, type = 'sine', pan = 0, attack = 0.008, decayPow = 1.8) {
-  const s0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
-  const gl = amp * (1 - Math.max(0, pan) * 0.45), gr = amp * (1 + Math.min(0, pan) * 0.45);
+  const s0 = Math.floor(t0 * SR);
+  const len = Math.floor(dur * SR);
+  const gl = amp * (1 - Math.max(0, pan) * 0.45);
+  const gr = amp * (1 + Math.min(0, pan) * 0.45);
   let phase = 0;
   for (let k = 0; k < len; k++) {
     const u = k / len;
-    const f = f0 * Math.pow(f1 / f0, u);
+    const f = f0 * Math.pow(Math.max(1, f1) / Math.max(1, f0), u);
     phase += (2 * Math.PI * f) / SR;
-    const raw = type === 'tri' ? (2 / Math.PI) * Math.asin(Math.sin(phase))
-      : type === 'saw' ? ((phase / Math.PI) % 2) - 1
-      : type === 'sq' ? (Math.sin(phase) >= 0 ? 1 : -1)
-      : Math.sin(phase);
-    const env = Math.min(1, k / (SR * attack)) * Math.pow(1 - u, decayPow);
+    const raw =
+      type === 'tri'
+        ? (2 / Math.PI) * Math.asin(Math.sin(phase))
+        : type === 'saw'
+          ? ((phase / Math.PI) % 2) - 1
+          : type === 'sq'
+            ? Math.sin(phase) >= 0
+              ? 1
+              : -1
+            : Math.sin(phase);
+    const env = Math.min(1, k / Math.max(1, SR * attack)) * Math.pow(1 - u, decayPow);
     addSample(buf, s0 + k, raw * env * gl, raw * env * gr);
   }
 }
 
-let seed = 7319;
+let seed = 9187;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+
 function addNoise(buf, t0, dur, amp, lp = 0.25, hp = 0.0, pan = 0, rev = false) {
-  const s0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
-  const gl = amp * (1 - Math.max(0, pan) * 0.4), gr = amp * (1 + Math.min(0, pan) * 0.4);
-  let y = 0, prevX = 0, prevY = 0;
+  const s0 = Math.floor(t0 * SR);
+  const len = Math.floor(dur * SR);
+  const gl = amp * (1 - Math.max(0, pan) * 0.45);
+  const gr = amp * (1 + Math.min(0, pan) * 0.45);
+  let y = 0;
+  let prevX = 0;
+  let prevY = 0;
   for (let k = 0; k < len; k++) {
     const u = k / len;
     y += lp * (rnd() - y);
     let out = y;
-    if (hp > 0) { prevY = hp * (prevY + out - prevX); prevX = out; out = prevY; }
-    const env = rev ? Math.pow(u, 2.2) * Math.min(1, (1 - u) * 18) : Math.min(1, k / (SR * 0.005)) * Math.pow(1 - u, 1.55);
+    if (hp > 0) {
+      prevY = hp * (prevY + out - prevX);
+      prevX = out;
+      out = prevY;
+    }
+    const env = rev
+      ? Math.pow(u, 2.3) * Math.min(1, (1 - u) * 18)
+      : Math.min(1, k / Math.max(1, SR * 0.005)) * Math.pow(1 - u, 1.55);
     addSample(buf, s0 + k, out * env * gl, out * env * gr);
   }
 }
 
-function addBraam(buf, t0, fBase = 55, dur = 1.2) {
-  addTone(buf, t0, dur * 0.65, fBase * 2.1, fBase * 0.55, 0.46, 'sine', 0, 0.01, 1.4);
-  for (const [mult, pan, amp] of [[1, -0.35, 0.14], [1.006, 0.35, 0.14], [2, 0, 0.09]]) {
-    const s0 = Math.floor(t0 * SR), len = Math.floor(dur * SR);
-    let ph = 0, lp = 0;
+function addWhoosh(buf, t0, dur = 0.48, panDir = 1, amp = 0.34) {
+  const s0 = Math.floor(t0 * SR);
+  const len = Math.floor(dur * SR);
+  let y = 0;
+  let px = 0;
+  let py = 0;
+  for (let k = 0; k < len; k++) {
+    const u = k / len;
+    const lp = 0.12 + 0.55 * Math.sin(u * Math.PI);
+    y += lp * (rnd() - y);
+    py = 0.65 * (py + y - px);
+    px = y;
+    const bell = Math.pow(Math.sin(u * Math.PI), 1.6);
+    const pan = panDir * (u * 2 - 1) * 0.7;
+    const gl = amp * bell * (1 - Math.max(0, pan) * 0.55);
+    const gr = amp * bell * (1 + Math.min(0, pan) * 0.55);
+    addSample(buf, s0 + k, py * gl, py * gr);
+  }
+}
+
+function addBraam(buf, t0, fBase = 55, dur = 1.35) {
+  const tmp = makeBuffers();
+  addTone(tmp, t0, dur * 0.7, fBase * 2.0, fBase * 0.52, 0.48, 'sine', 0, 0.01, 1.45);
+  for (const [mult, pan, amp] of [
+    [1.0, -0.45, 0.16],
+    [1.007, 0.45, 0.16],
+    [1.498, -0.25, 0.10],
+    [2.0, 0.25, 0.11],
+  ]) {
+    const s0 = Math.floor(t0 * SR);
+    const len = Math.floor(dur * SR);
+    let ph = 0;
+    let lp = 0;
     for (let k = 0; k < len; k++) {
       const u = k / len;
       ph += (2 * Math.PI * fBase * mult) / SR;
       const saw = ((ph / Math.PI) % 2) - 1;
-      lp += 0.08 * (saw - lp);
-      const env = Math.min(1, k / (SR * 0.035)) * Math.pow(1 - u, 1.6);
-      addSample(buf, s0 + k, lp * env * amp * (1 - Math.max(0, pan) * 0.4), lp * env * amp * (1 + Math.min(0, pan) * 0.4));
+      lp += 0.095 * (saw - lp);
+      const env = Math.min(1, k / (SR * 0.03)) * Math.pow(1 - u, 1.55);
+      const s = Math.tanh(lp * 1.4) * env * amp;
+      addSample(tmp, s0 + k, s * (1 - Math.max(0, pan) * 0.4), s * (1 + Math.min(0, pan) * 0.4));
     }
+  }
+  addReverbTail(tmp, t0, dur, ROOM_TAPS, 0.42);
+  for (let i = Math.floor(t0 * SR); i < Math.min(N, Math.floor((t0 + dur + 0.35) * SR)); i++) {
+    addSample(buf, i, tmp.L[i], tmp.R[i]);
   }
 }
 
-function addHorn(buf, t0) {
-  for (const [hz, pan] of [[311, -0.28], [370, 0], [466, 0.28]]) {
-    const s0 = Math.floor(t0 * SR), len = Math.floor(0.95 * SR);
-    let ph = 0, lp = 0;
+function addHorn(buf, t0, dur = 1.05) {
+  const tmp = makeBuffers();
+  for (const [hz, pan] of [
+    [293.66, -0.35],
+    [349.23, 0],
+    [440.0, 0.35],
+  ]) {
+    const s0 = Math.floor(t0 * SR);
+    const len = Math.floor(dur * SR);
+    let ph = 0;
+    let lp = 0;
     for (let k = 0; k < len; k++) {
       const u = k / len;
       ph += (2 * Math.PI * hz) / SR;
       const saw = ((ph / Math.PI) % 2) - 1;
-      lp += 0.15 * (saw - lp);
-      const env = Math.min(1, k / (SR * 0.04)) * Math.min(1, (1 - u) * 3.8);
-      addSample(buf, s0 + k, lp * env * 0.095 * (1 - Math.max(0, pan) * 0.4), lp * env * 0.095 * (1 + Math.min(0, pan) * 0.4));
+      lp += 0.16 * (saw - lp);
+      const env = Math.min(1, k / (SR * 0.04)) * Math.min(1, (1 - u) * 3.2);
+      addSample(tmp, s0 + k, lp * env * 0.10 * (1 - Math.max(0, pan) * 0.4), lp * env * 0.10 * (1 + Math.min(0, pan) * 0.4));
     }
+  }
+  addReverbTail(tmp, t0, dur, ROOM_TAPS, 0.5);
+  for (let i = Math.floor(t0 * SR); i < Math.min(N, Math.floor((t0 + dur + 0.35) * SR)); i++) {
+    addSample(buf, i, tmp.L[i], tmp.R[i]);
   }
 }
 
 function addFlapClick(buf, t0, pan = 0) {
-  addNoise(buf, t0, 0.030, 0.22, 0.36, 0.82, pan);
-  addTone(buf, t0, 0.022, 1900, 920, 0.08, 'tri', pan);
+  addNoise(buf, t0, 0.026, 0.24, 0.4, 0.82, pan);
+  addTone(buf, t0, 0.018, 2100, 950, 0.08, 'tri', pan);
+}
+
+function addHeartbeat(buf, t0) {
+  addTone(buf, t0, 0.18, 72, 34, 0.36, 'sine', 0, 0.008, 2.0);
+  addTone(buf, t0 + 0.17, 0.22, 62, 30, 0.26, 'sine', 0, 0.010, 1.8);
+}
+
+function addCrtKill(buf, t0) {
+  // Резкий 14 кГц -> 85 Гц ТВ-схлоп + статик-спалах -> мёртвая тишина до дропа
+  addNoise(buf, t0 - 0.12, 0.16, 0.30, 0.72, 0.55, 0);
+  addTone(buf, t0, 0.34, 13800, 82, 0.26, 'sine', 0, 0.002, 2.2);
+  addTone(buf, t0, 0.24, 160, 32, 0.48, 'sine', 0, 0.002, 1.8);
+  addNoise(buf, t0 + 0.04, 0.22, 0.20, 0.5, 0.8, 0);
+}
+
+function add808Glide(buf, t0, dur, fStart, fEnd, amp, beatLen) {
+  const s0 = Math.floor(t0 * SR);
+  const len = Math.floor(dur * SR);
+  let phase = 0;
+  for (let k = 0; k < len; k++) {
+    const u = k / len;
+    const tAbs = t0 + k / SR;
+    // Плавный glide во второй половине ноты
+    const glide = u < 0.45 ? 0 : Math.pow((u - 0.45) / 0.55, 1.4);
+    const f = fStart * Math.pow(fEnd / fStart, glide);
+    phase += (2 * Math.PI * f) / SR;
+    const raw = Math.sin(phase) + 0.22 * Math.sin(phase * 2) + 0.08 * Math.sin(phase * 3);
+    // Sidechain pumping в такт кіку (перші ~90 мс кожної долі)
+    const phaseBeat = ((tAbs - 4.13) % beatLen + beatLen) % beatLen;
+    const sc = phaseBeat < 0.095 ? Math.pow(phaseBeat / 0.095, 1.5) : 1.0;
+    const env = Math.min(1, k / (SR * 0.01)) * Math.pow(1 - u, 1.2) * (0.28 + 0.72 * sc);
+    const out = Math.tanh(raw * 1.15) * env * amp;
+    addSample(buf, s0 + k, out, out);
+  }
 }
 
 function populateSfx(buf) {
-  // 0.00–3.47s (Scene 1, 104f): Табло 150 → 145 кг + зелений дзинь + різкий штамп «АНТИБОНУС · ВИБУВ» на кадрі 40 (1.33s)
-  for (let i = 0; i < 6; i++) addFlapClick(buf, 0.25 + i * 0.085, (i % 2 ? 0.2 : -0.2));
-  addTone(buf, 0.82, 0.42, 660, 660, 0.16, 'sine', -0.2);
-  addTone(buf, 0.94, 0.55, 880, 880, 0.18, 'sine', 0.2);
-  // Frame 40 (1.33s): Удар гальм + штамп «АНТИБОНУС · ВИБУВ»
-  addTone(buf, 1.33, 0.85, 104, 28, 0.56, 'sine', 0, 0.005, 1.25);
-  addNoise(buf, 1.33, 0.42, 0.38, 0.25, 0.0);
-  addNoise(buf, 1.35, 0.65, 0.18, 0.72, 0.86, 0.15); // скрип металу/гальм
-  addBraam(buf, 1.38, 65.41, 1.45);
-  addNoise(buf, 2.95, 0.25, 0.24, 0.48, 0.65, 0, true);
+  // === ACT 1 (0.00s - 4.13s): Табло 150 -> 145, пульс, шок «АНТИБОНУС · ВИБУВ», CRT Kill @ 3.25s ===
+  addTone(buf, 0.0, 3.2, 46, 44, 0.14, 'sine', 0, 0.15, 0.8); // суб-дрон напряжения
+  addHeartbeat(buf, 0.15);
+  addHeartbeat(buf, 0.82);
+  for (let i = 0; i < 6; i++) addFlapClick(buf, 0.24 + i * 0.075, i % 2 ? 0.25 : -0.25);
+  addTone(buf, 0.82, 0.36, 659.25, 659.25, 0.14, 'sine', -0.2);
+  addTone(buf, 0.92, 0.45, 880.0, 880.0, 0.15, 'sine', 0.2);
 
-  // 3.20s (Scene 2, f=96): Перелом «З ШОУ ЗНЯЛИ. З КОЛІЇ — НІ.» + гудок Тарпана
-  addBraam(buf, 3.20, 55, 1.2);
-  addHorn(buf, 3.26);
-  addNoise(buf, 5.05, 0.28, 0.26, 0.5, 0.65, 0, true);
-  addTone(buf, 5.07, 0.35, 130, 42, 0.34, 'sine');
+  // Frame 38..40 (~1.28s): ШОК «АНТИБОНУС!» — саб-удар + глитч-свист + браам
+  addNoise(buf, 1.26, 0.14, 0.35, 0.85, 0.45, -0.3);
+  addTone(buf, 1.28, 0.78, 118, 28, 0.62, 'sine', 0, 0.004, 1.3);
+  addBraam(buf, 1.32, 73.42, 1.35);
 
-  // 7.07s (Scene 3, f=212): Темний перегін + прогноз 3 січня
-  addNoise(buf, 6.75, 0.30, 0.24, 0.45, 0.65, 0, true);
-  addTone(buf, 7.07, 0.35, 130, 44, 0.38, 'sine');
-  for (let i = 0; i < 8; i++) addFlapClick(buf, 7.45 + i * 0.11);
-  addTone(buf, 8.70, 0.65, 587.33, 587.33, 0.14, 'sine');
-  addTone(buf, 8.85, 0.80, 880, 880, 0.15, 'sine');
+  // Frame 64 (~2.13s): «−5 КГ І ВИЛІТ.» — второй тяжелый акцент
+  addTone(buf, 2.13, 0.55, 92, 30, 0.52, 'sine', 0, 0.004, 1.4);
+  addNoise(buf, 2.13, 0.18, 0.28, 0.5, 0.4, 0.25);
 
-  // 11.53s (Scene 4, f=346): Івент «Народні −5 000 кг»
-  addNoise(buf, 11.20, 0.32, 0.26, 0.5, 0.65, 0, true);
-  addBraam(buf, 11.53, 55, 1.0);
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => addTone(buf, 12.1 + i * 0.10, 0.28, f, f * 1.01, 0.11, 'tri', (i % 2 ? 0.2 : -0.2)));
+  // Frame 97 (~3.25s): CRT TV Power-Off -> тишина 3.65s..4.10s!
+  addCrtKill(buf, 3.25);
 
-  // 16.13s (Scene 5, f=484): Пекшот + байт на коментарі
-  addNoise(buf, 15.82, 0.30, 0.28, 0.5, 0.6, 0, true);
-  addBraam(buf, 16.13, 55, 1.35);
-  [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => addTone(buf, 16.35 + i * 0.085, 0.75, f, f, 0.10, 'tri', (i - 2) * 0.12));
+  // === ACT 2 (4.13s - 8.33s): Взрыв фары + «З ШОУ ЗНЯЛИ. З КОЛІЇ — НІ!» ===
+  addNoise(buf, 3.92, 0.21, 0.22, 0.6, 0.65, 0, true);
+  addBraam(buf, 4.13, 55.0, 1.35);
+  addHorn(buf, 4.15, 1.0);
+  addWhoosh(buf, 5.00, 0.36, 1, 0.30); // удар «З КОЛІЇ — НІ!» @ f148
+  addTone(buf, 5.02, 0.5, 108, 32, 0.55, 'sine', 0, 0.004, 1.4);
+  addWhoosh(buf, 6.20, 0.34, -1, 0.28);
+  addWhoosh(buf, 7.88, 0.45, 1, 0.34);
+
+  // === ACT 3 (8.33s - 12.20s): «Темний перегін» + кривая до 3.01 ===
+  addBraam(buf, 8.33, 61.74, 1.1);
+  for (let i = 0; i < 8; i++) addFlapClick(buf, 8.85 + i * 0.10, i % 2 ? -0.18 : 0.18);
+  addTone(buf, 10.55, 0.65, 587.33, 587.33, 0.13, 'sine', -0.2);
+  addTone(buf, 10.68, 0.80, 880.0, 880.0, 0.14, 'sine', 0.2);
+  addWhoosh(buf, 11.75, 0.45, -1, 0.34);
+
+  // === ACT 4 (12.20s - 16.07s): «Народні −5 000 кг» + золотой блеск Story Card ===
+  addBraam(buf, 12.20, 65.41, 1.15);
+  // Шиммер блеска на карточке (shine() @ 13.0s)
+  [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) =>
+    addTone(buf, 12.95 + i * 0.075, 0.36, f, f * 1.015, 0.10, 'tri', (i - 2) * 0.22, 0.008, 1.5),
+  );
+  addWhoosh(buf, 15.62, 0.45, 1, 0.36);
+
+  // === ACT 5 (16.07s - 20.00s): Финальный горизонт KYRYLO.SITE + Verdict Poll ===
+  addBraam(buf, 16.07, 55.0, 1.5);
+  addHorn(buf, 16.12, 1.15);
+  [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) =>
+    addTone(buf, 16.45 + i * 0.08, 0.7, f, f, 0.09, 'tri', (i - 2) * 0.16, 0.01, 1.5),
+  );
+  addTone(buf, 17.55, 0.24, 987.77, 1318.5, 0.11, 'sine', 0.15, 0.005, 1.6); // пинг опроса
 }
 
 function addMusic(buf) {
-  const bpm = 130;
-  const beat = 60 / bpm;
-  const bassNotes = [55.0, 55.0, 65.41, 73.42, 55.0, 55.0, 82.41, 73.42];
-  const totalBeats = Math.floor(DUR / beat);
-  for (let b = 0; b < totalBeats; b++) {
-    const t = b * beat;
-    if (t < 3.18) continue; // чистий саспенс на сцені вильоту, дроп рівно на «З КОЛІЇ — НІ!»
-    const masterEnv = Math.min(1, (t - 3.18) / 0.35) * Math.min(1, (DUR - t) / 1.15);
-    addTone(buf, t, 0.20, 145, 42, 0.34 * masterEnv, 'sine', 0, 0.004, 1.9);
+  const bpm = 138;
+  const beat = 60 / bpm; // ~0.4348s
+  const startAt = 4.13; // ровно на вспышке фары Акта 2
+  const notes = [
+    [73.42, 73.42],
+    [73.42, 87.31],
+    [87.31, 98.0],
+    [82.41, 73.42],
+    [73.42, 65.41],
+    [65.41, 73.42],
+    [98.0, 110.0],
+    [82.41, 55.0],
+  ];
+
+  // Сразу ставим 808 glides каждые 2 удара с сайдчейном
+  let step = 0;
+  for (let t = startAt; t < DUR - 0.5; t += beat * 2) {
+    const [f0, f1] = notes[step % notes.length];
+    const duckEnv = Math.min(1, (DUR - t) / 1.1);
+    add808Glide(buf, t, Math.min(beat * 1.95, DUR - t - 0.1), f0, f1, 0.27 * duckEnv, beat);
+    step++;
+  }
+
+  // Кики, снейры с ревербом, металлический ж/д цокот колес 1/16
+  let b = 0;
+  for (let t = startAt; t < DUR - 0.35; t += beat) {
+    const fadeOut = Math.min(1, (DUR - t) / 1.0);
+    // Упругий punchy kick
+    addTone(buf, t, 0.19, 155, 42, 0.38 * fadeOut, 'sine', 0, 0.003, 1.85);
+    addNoise(buf, t, 0.025, 0.14 * fadeOut, 0.65, 0.2);
+
+    // Хлесткий снейр + реверб на 2 и 4 долях
     if (b % 2 === 1) {
-      addNoise(buf, t, 0.14, 0.22 * masterEnv, 0.55, 0.72, -0.1);
-      addNoise(buf, t + 0.006, 0.15, 0.20 * masterEnv, 0.55, 0.72, 0.1);
-      addTone(buf, t, 0.09, 210, 125, 0.14 * masterEnv, 'tri');
+      const tmp = makeBuffers();
+      addNoise(tmp, t, 0.15, 0.28 * fadeOut, 0.62, 0.68, -0.08);
+      addTone(tmp, t, 0.085, 235, 130, 0.16 * fadeOut, 'tri', 0.05);
+      addReverbTail(tmp, t, 0.22, ROOM_TAPS, 0.32);
+      for (let i = Math.floor(t * SR); i < Math.min(N, Math.floor((t + 0.45) * SR)); i++) {
+        addSample(buf, i, tmp.L[i], tmp.R[i]);
+      }
     }
+
+    // Металлический перестук ж/д шпал 1/16
     for (let s = 1; s < 4; s++) {
-      addNoise(buf, t + s * beat * 0.25, 0.036, (s === 2 ? 0.10 : 0.055) * masterEnv, 0.75, 0.9, (s % 2 ? -0.25 : 0.25));
+      const ts = t + s * beat * 0.25;
+      if (ts >= DUR - 0.4) break;
+      const pan = s % 2 ? -0.35 : 0.35;
+      addNoise(buf, ts, 0.032, (s === 2 ? 0.12 : 0.065) * fadeOut, 0.82, 0.91, pan);
+      if (s === 2) addTone(buf, ts, 0.02, 2400, 1800, 0.035 * fadeOut, 'tri', pan);
     }
-    const f = bassNotes[b % bassNotes.length];
-    addTone(buf, t + beat * 0.25, beat * 0.24, f, f, 0.15 * masterEnv, 'saw');
-    addTone(buf, t + beat * 0.5, beat * 0.24, f * 2, f * 2, 0.11 * masterEnv, 'tri');
-    addTone(buf, t + beat * 0.75, beat * 0.22, f, f, 0.16 * masterEnv, 'saw');
+
+    // Сдержанный ночной индустриальный синт-стаб на переходах фраз (каждые 4 бита)
+    if (b % 4 === 0) {
+      const f = notes[(b / 2) % notes.length][0] * 4;
+      addTone(buf, t, beat * 0.8, f, f, 0.065 * fadeOut, 'saw', -0.4, 0.02, 1.8);
+      addTone(buf, t, beat * 0.8, f * 1.5, f * 1.5, 0.055 * fadeOut, 'tri', 0.4, 0.02, 1.8);
+    }
+    b++;
   }
 }
 
 function writeWav(path, buf) {
   const dataBytes = N * 4;
   const out = Buffer.alloc(44 + dataBytes);
-  out.write('RIFF', 0); out.writeUInt32LE(36 + dataBytes, 4); out.write('WAVE', 8);
-  out.write('fmt ', 12); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(2, 22);
-  out.writeUInt32LE(SR, 24); out.writeUInt32LE(SR * 4, 28); out.writeUInt16LE(4, 32); out.writeUInt16LE(16, 34);
-  out.write('data', 36); out.writeUInt32LE(dataBytes, 40);
+  out.write('RIFF', 0);
+  out.writeUInt32LE(36 + dataBytes, 4);
+  out.write('WAVE', 8);
+  out.write('fmt ', 12);
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20);
+  out.writeUInt16LE(2, 22);
+  out.writeUInt32LE(SR, 24);
+  out.writeUInt32LE(SR * 4, 28);
+  out.writeUInt16LE(4, 32);
+  out.writeUInt16LE(16, 34);
+  out.write('data', 36);
+  out.writeUInt32LE(dataBytes, 40);
   for (let i = 0; i < N; i++) {
-    const l = Math.max(-1, Math.min(1, Math.tanh(buf.L[i] * 0.92)));
-    const r = Math.max(-1, Math.min(1, Math.tanh(buf.R[i] * 0.92)));
+    const l = Math.max(-1, Math.min(1, Math.tanh(buf.L[i] * 0.9)));
+    const r = Math.max(-1, Math.min(1, Math.tanh(buf.R[i] * 0.9)));
     out.writeInt16LE(Math.round(l * 32767), 44 + i * 4);
     out.writeInt16LE(Math.round(r * 32767), 44 + i * 4 + 2);
   }
