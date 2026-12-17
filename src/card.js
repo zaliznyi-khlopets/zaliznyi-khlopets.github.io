@@ -6,11 +6,13 @@ import { track } from './analytics.js';
 import { icons } from './icons.js';
 
 const NB = '\u00A0';
+const fmtSum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, NB);
 const groups = CARD.replace(/\D/g, '').match(/.{1,4}/g).join(' ');
 const PRESETS = [
   { sum: 50, note: 'іменний квиток' },
   { sum: TIERS.wagon, note: 'твій нік у грі', hot: true },
   { sum: 500, note: '«Тарпан» швидше' },
+  { sum: 1000, note: 'турбо-рейс' },
 ];
 let dlg = null;
 let selectedSum = TIERS.wagon;
@@ -43,7 +45,7 @@ function buildPayUrl(sum, ticket) {
 function renderPresets() {
   return `<div class="card-sums" role="group" aria-label="Скільки переказати">${PRESETS.map((p) => `
     <button class="card-sum${p.hot ? ' card-sums__hot' : ''}" type="button" data-sum="${p.sum}" aria-pressed="${p.sum === selectedSum}">
-      <b>${p.sum}${NB}₴</b><span>${p.note}</span>
+      <b>${fmtSum(p.sum)}${NB}₴</b><span>${p.note}</span>
     </button>`).join('')}</div>`;
 }
 
@@ -59,7 +61,7 @@ function build() {
     </div>`;
   const directBox = hasDirect ? `<div class="card-direct">
       <a class="btn btn--primary btn--block card-direct__btn" href="${PAY.url}" target="_blank" rel="noopener" data-pay-direct>
-        ${icons.heart}<span data-pay-label>Підтримати · ${selectedSum}${NB}₴</span>
+        ${icons.heart}<span data-pay-label>Підтримати · ${fmtSum(selectedSum)}${NB}₴</span>
       </a>
       <p class="sheet__hint card-direct__sub">Apple Pay · Google Pay · картка</p>
     </div>` : '';
@@ -104,7 +106,7 @@ function syncDirectLink() {
   if (!a) return;
   a.href = buildPayUrl(selectedSum, myTicket.get());
   const lbl = dlg.querySelector('[data-pay-label]');
-  if (lbl) lbl.textContent = `Підтримати · ${selectedSum}${NB}₴`;
+  if (lbl) lbl.textContent = `Підтримати · ${fmtSum(selectedSum)}${NB}₴`;
 }
 
 function toast(text) {

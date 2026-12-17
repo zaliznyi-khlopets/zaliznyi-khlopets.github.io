@@ -474,9 +474,8 @@ button { cursor: pointer; }
 .card-num { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s4); border-radius: var(--r-card); background: linear-gradient(160deg, #1a1405 0, #0b0e18 70%); border: 1px solid #ffd23f40; }
 .card-num__digits { font: 800 clamp(17px, 5.4vw, 32px)/1.1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--ink-100); white-space: nowrap; user-select: all; -webkit-user-select: all; }
 .card-num__digits i { display: inline-block; width: .32em; }
-.card-sums { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.card-sums { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
 @media (max-width: 379px) {
-  .card-sums { grid-template-columns: minmax(0, 1fr); }
   .board-sheet__tiers li { grid-template-columns: 76px minmax(0, 1fr); padding: var(--s3); }
 }
 .card-sums li, .card-sum { display: grid; align-content: start; gap: 2px; min-width: 0; padding: var(--s3) 10px; border-radius: var(--r-ctl); background: var(--night-800); border: 1.5px solid var(--night-700); font-size: 13px; color: var(--ink-300); line-height: 1.25; text-align: left; cursor: pointer; transition: border-color var(--t-fast), background-color var(--t-fast); }
