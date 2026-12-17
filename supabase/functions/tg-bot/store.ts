@@ -64,6 +64,25 @@ export function makeStore(url: string, serviceKey: string): Store & { cronKey():
     async ownerChats() {
       return must(await db.from("bot_chats").select("chat_id").eq("role", "owner")).map((r: { chat_id: number }) => r.chat_id);
     },
+    async listQueue() {
+      return must(await db
+        .from("content_queue")
+        .select("id, slug, platforms, caption, scheduled_at, status")
+        .in("status", ["pending_approval", "approved"])
+        .order("scheduled_at", { ascending: true })
+        .limit(8));
+    },
+    async decideQueue(id, decision) {
+      const patch = decision === "now"
+        ? { status: "approved", scheduled_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+        : { status: decision, updated_at: new Date().toISOString() };
+      return must(await db
+        .from("content_queue")
+        .update(patch)
+        .eq("id", id)
+        .select("id, slug, platforms, caption, scheduled_at, status")
+        .maybeSingle());
+    },
     async cronKey() {
       return must(await db.from("settings").select("cron_key").eq("id", true).single()).cron_key as string;
     },

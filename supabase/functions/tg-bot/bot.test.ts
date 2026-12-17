@@ -28,6 +28,16 @@ function setup() {
     hidden: [] as string[],
     invites: 0,
     jar: { jar_kop: 1_234_500, jar_at: "2026-12-03T09:59:00Z", token_ok: false, synced_at: null, last_error: null, count: 0 },
+    queue: [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        slug: "ep11-wanted",
+        platforms: ["instagram", "threads"],
+        caption: "Скинув 5 кг і поїхав додому через антибонус.",
+        scheduled_at: "2026-12-18T17:00:00Z",
+        status: "pending_approval",
+      },
+    ],
   };
   const store: Store = {
     getRole: async (c) => db.chats.get(c) ?? null,
@@ -71,6 +81,18 @@ function setup() {
       anon: { n: 5, kop: 123400 }, waiting: 4,
     }),
     jar: async () => db.jar,
+    listQueue: async () => db.queue.filter((x) => x.status === "pending_approval" || x.status === "approved"),
+    decideQueue: async (id, dec) => {
+      const row = db.queue.find((x) => x.id === id);
+      if (!row) return null;
+      if (dec === "now") {
+        row.status = "approved";
+        row.scheduled_at = NOW.toISOString();
+      } else {
+        row.status = dec;
+      }
+      return { ...row };
+    },
   };
   const tg = async (method: string, body: Record<string, unknown>) => void sent.push({ method, body });
   const deps = { store, tg, now: () => NOW };
@@ -265,4 +287,35 @@ test("не личные чаты и не текст игнорируются", a
   await handleUpdate({ message: { chat: { id: OWNER, type: "group" }, text: "/stats" } }, { store: {} as Store, tg: async () => {}, now: () => NOW });
   await handleUpdate({ message: { chat: { id: OWNER, type: "private" }, sticker: {} } }, { store: {} as Store, tg: async () => {}, now: () => NOW });
   assert.equal(t.sent.length, 0);
+});
+
+test("/queue: владелец видит пост с кнопками, редактор получает отказ", async () => {
+  const t = setup();
+  await t.say(EDITOR, "/queue");
+  assert.match(t.last().body.text, /лише для власника/);
+  await t.say(OWNER, "/queue");
+  const m = t.last();
+  assert.match(m.body.text, /ep11-wanted/);
+  assert.equal(m.body.reply_markup.inline_keyboard[0][0].callback_data, "cq:ok:11111111-1111-4111-8111-111111111111");
+});
+
+test("кнопки очереди cq:ok / cq:now / cq:no: только владелец меняет статус", async () => {
+  const t = setup();
+  const id = "11111111-1111-4111-8111-111111111111";
+  await t.press(EDITOR, `cq:ok:${id}`);
+  assert.match(t.last().body.text, /Лише власник/);
+  assert.equal(t.db.queue[0].status, "pending_approval");
+
+  await t.press(OWNER, `cq:ok:${id}`);
+  assert.equal(t.db.queue[0].status, "approved");
+  assert.match(t.last().body.text, /схвалено за графіком/);
+
+  await t.press(OWNER, `cq:now:${id}`);
+  assert.equal(t.db.queue[0].status, "approved");
+  assert.equal(t.db.queue[0].scheduled_at, NOW.toISOString());
+  assert.match(t.last().body.text, /негайну публікацію/);
+
+  await t.press(OWNER, `cq:no:${id}`);
+  assert.equal(t.db.queue[0].status, "rejected");
+  assert.match(t.last().body.text, /відхилено/);
 });

@@ -1,0 +1,79 @@
+// Официальный Threads API (graph.threads.net): одиночный пост, видео-пост или цепочка реплаев.
+const THREADS = 'https://graph.threads.net/v1.0';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function threadsPost(path, params) {
+  const res = await fetch(`${THREADS}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) throw new Error(`Threads API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`);
+  return data;
+}
+
+async function pollThreadsContainer(id, token, maxAttempts = 30) {
+  for (let i = 0; i < maxAttempts; i++) {
+    const res = await fetch(`${THREADS}/${id}?${new URLSearchParams({ fields: 'status,error_message', access_token: token })}`);
+    const data = await res.json().catch(() => ({}));
+    if (data.status === 'FINISHED') return;
+    if (data.status === 'ERROR' || data.status === 'EXPIRED') {
+      throw new Error(`Threads container ${id} failed: ${data.error_message || JSON.stringify(data)}`);
+    }
+    await wait(4000);
+  }
+  throw new Error(`Threads container ${id} timed out`);
+}
+
+export async function publishThreads(job, mediaUrl, env) {
+  const token = env.THREADS_ACCESS_TOKEN;
+  const userId = env.THREADS_USER_ID || 'me';
+  if (!token) throw new Error('THREADS_ACCESS_TOKEN is required');
+
+  const createParams = {
+    media_type: mediaUrl ? 'VIDEO' : 'TEXT',
+    text: job.caption,
+    access_token: token,
+  };
+  if (mediaUrl) createParams.video_url = mediaUrl;
+
+  const created = await threadsPost(`/${userId}/threads`, createParams);
+  if (mediaUrl) await pollThreadsContainer(created.id, token);
+  const pub = await threadsPost(`/${userId}/threads_publish`, { creation_id: created.id, access_token: token });
+
+  const replies = [];
+  let parentId = pub.id;
+  const chain = Array.isArray(job.thread_replies)
+    ? job.thread_replies
+    : Array.isArray(job.publish_log?.thread_replies)
+    ? job.publish_log.thread_replies
+    : [];
+
+  for (const replyText of chain) {
+    if (!replyText?.trim()) continue;
+    const rc = await threadsPost(`/${userId}/threads`, {
+      media_type: 'TEXT',
+      text: replyText.trim(),
+      reply_to_id: parentId,
+      access_token: token,
+    });
+    const rp = await threadsPost(`/${userId}/threads_publish`, { creation_id: rc.id, access_token: token });
+    parentId = rp.id;
+    replies.push(rp.id);
+  }
+  return { rootId: pub.id, replyIds: replies };
+}
+
+export async function checkThreads(env) {
+  const token = env.THREADS_ACCESS_TOKEN;
+  if (!token) return { configured: false, ok: false, detail: 'missing THREADS_ACCESS_TOKEN' };
+  try {
+    const r = await fetch(`${THREADS}/me?${new URLSearchParams({ fields: 'id,username', access_token: token })}`);
+    const d = await r.json();
+    if (r.ok && d.id) return { configured: true, ok: true, detail: `@${d.username || d.id}` };
+    return { configured: true, ok: false, detail: d.error?.message || `HTTP ${r.status}` };
+  } catch (e) {
+    return { configured: true, ok: false, detail: e.message };
+  }
+}

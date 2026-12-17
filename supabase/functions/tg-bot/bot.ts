@@ -20,6 +20,7 @@ export type Donors = {
   waiting: number;
 };
 export type Jar = { jar_kop: number; jar_at: string | null; token_ok: boolean; synced_at: string | null; last_error: string | null; count: number };
+export type QueueItem = { id: string; slug: string; platforms: string[]; caption: string; scheduled_at: string; status: string };
 
 export interface Store {
   donors(): Promise<Donors>;
@@ -37,6 +38,8 @@ export interface Store {
   stats(): Promise<Stats>;
   analytics(): Promise<Analytics>;
   ownerChats(): Promise<number[]>;
+  listQueue(): Promise<QueueItem[]>;
+  decideQueue(id: string, decision: "approved" | "now" | "rejected"): Promise<QueueItem | null>;
 }
 
 export interface Deps {
@@ -56,6 +59,7 @@ export const HELP = [
   "<code>фінал 104.6</code> — підсумок фіналу (теж спитаю, коли відкрити)",
   "/stats — аналітика: сьогодні / 7 днів / весь час (лише власник)",
   "/jar — банка, ціль і станція маршруту",
+  "/queue — черга постів на публікацію (лише власник)",
   "/donors — донатери з точними сумами (лише власник)",
   "/del нік — прибрати нік із рекордів і прогнозів",
   "/invite — код для Кирила (він надсилає боту /start код)",
@@ -173,6 +177,31 @@ async function runCommand(cmd: Cmd, role: Role, reply: (t: string, x?: Record<st
       return reply(formatAnalytics(await store.analytics()));
     case "jar":
       return reply(formatJar(await store.jar(), now()));
+    case "queue": {
+      if (role !== "owner") return reply("Черга публікацій лише для власника.");
+      const items = await store.listQueue();
+      if (!items.length) return reply("Черга порожня. Нові пости з’являться тут після enqueue.");
+      const shown = items.slice(0, 5);
+      const lines = [
+        "📅 <b>Черга публікацій</b>",
+        ...shown.map((x) => {
+          const mark = x.status === "approved" ? "✅" : "⏳";
+          const preview = esc(x.caption.replace(/\s+/g, " ").slice(0, 60));
+          return `${mark} <code>${esc(x.slug)}</code> · ${esc(x.platforms.join(", "))} · ${fmtKyiv(new Date(x.scheduled_at))}\n${preview}`;
+        }),
+      ];
+      const pending = items.find((x) => x.status === "pending_approval");
+      if (pending) {
+        return reply(
+          lines.join("\n\n"),
+          kb([
+            [btn("✅ За графіком", `cq:ok:${pending.id}`), btn("🚀 Зараз", `cq:now:${pending.id}`)],
+            [btn("✖ Відхилити", `cq:no:${pending.id}`)],
+          ]),
+        );
+      }
+      return reply(lines.join("\n\n"));
+    }
     case "donors":
       if (role !== "owner") return reply("Список з сумами бачить лише власник.");
       return reply(formatDonors(await store.donors()));
@@ -248,7 +277,8 @@ async function handleCallback(cb: any, deps: Deps) {
   const chatId: number | undefined = cb.message?.chat?.id;
   const messageId: number | undefined = cb.message?.message_id;
   const { store, tg, now } = deps;
-  if (chatId === undefined || messageId === undefined || !(await store.getRole(chatId))) return; // чужим молчим
+  const role = chatId !== undefined ? await store.getRole(chatId) : null;
+  if (chatId === undefined || messageId === undefined || !role) return; // чужим молчим
   await tg("answerCallbackQuery", { callback_query_id: cb.id });
   const edit = (text: string) => tg("editMessageText", { chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", reply_markup: { inline_keyboard: [] } });
   const data: string = String(cb.data ?? "");
@@ -268,6 +298,19 @@ async function handleCallback(cb: any, deps: Deps) {
       const at = parseWhen(m[2], n)!;
       await store.setFinaleResult(kg, at);
       return await edit(`✅ Підсумок фіналу <b>${kgs(kg)} кг</b> збережено. Прогнози закрито, результат і топ-10 на сайті: ${whenText(at, n)}.`);
+    }
+    m = data.match(/^cq:(ok|now|no):([0-9a-f-]{36})$/);
+    if (m) {
+      if (role !== "owner") return await edit("Лише власник може керувати чергою.");
+      const dec = m[1] === "ok" ? "approved" : m[1] === "now" ? "now" : "rejected";
+      const row = await store.decideQueue(m[2], dec);
+      if (!row) return await edit("Пост у черзі не знайдено.");
+      const msg = dec === "approved"
+        ? `✅ Пост <code>${esc(row.slug)}</code> схвалено за графіком (${fmtKyiv(new Date(row.scheduled_at))}).`
+        : dec === "now"
+        ? `🚀 Пост <code>${esc(row.slug)}</code> поставлено на негайну публікацію.`
+        : `✖ Пост <code>${esc(row.slug)}</code> відхилено.`;
+      return await edit(msg);
     }
     await edit("Ця кнопка застаріла.");
   } catch (e) {
