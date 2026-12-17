@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { validatePost } from '../content-machine/validate.mjs';
+import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
 
 const VALID_POST = {
   slug: 'ep11-wanted',
@@ -53,4 +57,34 @@ test('validatePost блокує локальний NDA regex коли задан
 
   const resOpen = validatePost({ ...VALID_POST, caption: 'Звичайний тизер' });
   assert.equal(resOpen.ok, true);
+});
+
+test('saveEnv та loadEnv зберігають секрети при порожніх полях, прибирають переноси і беруть значення в лапки', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cm-env-'));
+  const envPath = join(dir, '.env');
+  try {
+    await saveEnv({
+      SUPABASE_URL: 'https://example.supabase.co',
+      TG_BOT_TOKEN: '12345:secret-token\nline2',
+      NDA_BLOCK_REGEX: 'слово #тест',
+      UNKNOWN_IGNORED: 'nope',
+    }, envPath);
+
+    await saveEnv({
+      SUPABASE_URL: 'https://example.supabase.co',
+      TG_BOT_TOKEN: '',
+      TG_OWNER_CHAT_ID: '5599520867',
+    }, envPath);
+
+    const fileVals = await parseEnvFile(envPath);
+    assert.equal(fileVals.TG_BOT_TOKEN, '12345:secret-token line2');
+    assert.equal(fileVals.TG_OWNER_CHAT_ID, '5599520867');
+    assert.equal(fileVals.NDA_BLOCK_REGEX, 'слово #тест');
+    assert.equal(fileVals.UNKNOWN_IGNORED, undefined);
+
+    const loaded = await loadEnv(envPath);
+    assert.equal(loaded.TG_BOT_TOKEN, '12345:secret-token line2');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
