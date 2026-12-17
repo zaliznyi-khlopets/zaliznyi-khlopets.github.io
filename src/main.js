@@ -2,6 +2,7 @@ import { api, myForecast, mode, now } from './data.js';
 import { WINTER } from './season.js';
 if (WINTER) document.documentElement.dataset.winter = '1';
 import { track, trackPageOpen, watchSections } from './analytics.js';
+import { initPwa } from './pwa.js';
 import { icons } from './icons.js';
 import { config } from './config.js';
 import { sound } from './sound.js';
@@ -186,6 +187,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 // Аналитика (src/analytics.js): визит с источником, секции, ключевые клики + точний скрол за якірними посиланнями
 trackPageOpen('home');
+initPwa({ page: 'home' });
 later(() => watchSections({ tablo: '#tablo', forecast: '#prognoz', game: '#gra', route: '#marshrut', footer: '[data-footer]', avenue: '[data-avenue]' }));
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a');

@@ -67,6 +67,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export function trackPageOpen(page) {
   const cut = (v) => (v ? String(v).toLowerCase().slice(0, 40) : undefined);
   const props = { p: page, d: matchMedia('(pointer: coarse)').matches ? 'm' : 'd' };
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) props.pwa = true;
   if (first.host && first.host !== location.hostname) props.ref = cut(first.host);
   for (const [k, p] of [['utm_s', 'utm_source'], ['utm_m', 'utm_medium'], ['utm_c', 'utm_campaign']]) if (cut(q.get(p))) props[k] = cut(q.get(p));
   track('page_open', props);

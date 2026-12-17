@@ -666,3 +666,19 @@ html[data-winter="1"] .topbar::after {
   .finale__row { grid-template-columns: 26px 1fr auto; grid-template-areas: 'pos nick kg' 'pos nick diff'; gap: 0 var(--s3); min-height: 56px; padding: var(--s2) var(--s4); }
   .finale__pos { grid-area: pos; } .finale__nick { grid-area: nick; } .finale__kg { grid-area: kg; text-align: right; } .finale__diff { grid-area: diff; }
 }
+
+/* ---------- PWA: розумна кнопка установки ---------- */
+.pwa-bar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 24;
+  width: min(calc(100vw - 24px), 440px); display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px;
+  padding: 8px 10px 8px 12px; border-radius: 16px; background: linear-gradient(155deg, #131d3ee8, #080e24f0);
+  border: 1px solid #ffd23f55; box-shadow: var(--shadow-deep), 0 0 24px -8px #ffd23f66; backdrop-filter: blur(8px); }
+.pwa-bar[hidden] { display: none; }
+.pwa-bar img { border-radius: 8px; }
+.pwa-bar__txt { display: grid; gap: 1px; min-width: 0; }
+.pwa-bar__txt b { font: 800 13.5px/1.15 var(--font-display); color: var(--ink-100); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pwa-bar__txt span { font: 400 11.5px/1.2 var(--font-text); color: var(--ink-300); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pwa-bar__go { min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+.pwa-bar__x { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-500); font-size: 15px; cursor: pointer; border-radius: 8px; }
+.pwa-bar__x:hover { color: var(--ink-100); background: #ffffff10; }
+.pwa-sheet__lead { color: var(--ink-300); font-size: var(--fs-small); line-height: 1.45; }
+.pwa-sheet__steps { margin-block: var(--s2); }
