@@ -17,7 +17,7 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="PromoEp11"
         component={PromoEp11}
-        durationInFrames={1500}
+        durationInFrames={1434}
         fps={30}
         width={1080}
         height={1920}
