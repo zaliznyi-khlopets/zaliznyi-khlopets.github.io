@@ -27,28 +27,38 @@ const ERR = {
 
 let route = null;
 let paxAll = false;
+let inited = false;
+let routeStarted = false;
+let routeLoad = null;
+let routeIo = null;
 
-export function initRoute() {
-  flapsLoading($('[data-flap="jar"]'));
-  bindBoarding();
-  // Аналітика: відкриття маршруту рахує watchSections({ route: '#marshrut' }) у src/analytics.js (гілка аналітики).
-  // Тут лише track('train_click' | 'ticket_code' | 'jar_open' | 'ticket_issued' | 'ticket_share').
-  // Дані — коли секція близько (або одразу, якщо є квиток, що чекає донату)
-  // Станції малюємо теж лише біля екрана: placeTrain міряє точки, і в прихованій секції (content-visibility) це змушує її розкладку на старті
-  let started = false;
-  const startLoad = () => {
-    if (started) return;
-    started = true;
-    io.disconnect();
+export function ensureRouteLoaded() {
+  if (!routeStarted) {
+    routeStarted = true;
+    routeIo?.disconnect();
     if (!route) renderStops(null);
-    load();
-  };
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) startLoad(); }, { rootMargin: '600px' });
-  io.observe($('[data-route]'));
-  if (myTicket.get() || location.hash === '#marshrut' || location.hash === '#banka') startLoad();
-  renderMyTicket();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && route) { load(); pollTicket(); } });
-  addEventListener('resize', () => placeTrain());
+    routeLoad = load();
+  }
+  return routeLoad || Promise.resolve();
+}
+
+export function initRoute({ eager = false } = {}) {
+  if (!inited) {
+    inited = true;
+    flapsLoading($('[data-flap="jar"]'));
+    bindBoarding();
+    // Аналітика: відкриття маршруту рахує watchSections({ route: '#marshrut' }) у src/analytics.js (гілка аналітики).
+    // Тут лише track('train_click' | 'ticket_code' | 'jar_open' | 'ticket_issued' | 'ticket_share').
+    // Дані — коли секція близько (або одразу, якщо є квиток чи хеш веде до маршруту або нижче)
+    routeIo = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) ensureRouteLoaded(); }, { rootMargin: '600px' });
+    routeIo.observe($('[data-route]'));
+    renderMyTicket();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && route) { load(); pollTicket(); } });
+    addEventListener('resize', () => placeTrain());
+  }
+  const HASHES = ['#marshrut', '#banka', '#gra', '#rekordy', '#avenue'];
+  if (eager || myTicket.get() || HASHES.includes(location.hash)) return ensureRouteLoaded();
+  return Promise.resolve();
 }
 
 let loading = null;
@@ -102,6 +112,7 @@ function placeTrain() {
   const dots = [...document.querySelectorAll('.tstop__dot')];
   if (!dots.length) return;
   const rail = $('.tmap__rail').getBoundingClientRect();
+  if (!rail.height) return;
   const ys = dots.map((d) => { const b = d.getBoundingClientRect(); return b.top + b.height / 2 - rail.top; });
   const pos = route ? trainPos(route.totalUah, nowMs()) : 0;
   const k = Math.min(ys.length - 1, Math.floor(pos)), f = pos - k;
