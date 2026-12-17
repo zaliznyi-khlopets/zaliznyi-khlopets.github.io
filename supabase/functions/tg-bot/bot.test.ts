@@ -8,13 +8,13 @@ const NOW = new Date("2026-12-03T10:00:00Z"); // четверг
 const OWNER = 111, EDITOR = 222, STRANGER = 999;
 
 const mk = (o: Partial<AWindow>): AWindow => ({
-  visitors: 0, funnel: [], sources: { instagram: 0, tiktok: 0, telegram: 0, other: 0 }, d1: { of: 0, back: 0 }, d7: { of: 0, back: 0 },
+  visitors: 0, funnel: [], sources: { instagram: 0, threads: 0, tiktok: 0, telegram: 0, other: 0 }, d1: { of: 0, back: 0 }, d7: { of: 0, back: 0 },
   avenue: { seen: 0, clicks: 0, visitors: 0 }, extra: { forecasts: 0, shares: 0, train_clicks: 0 }, ...o,
 });
 const WIN_TODAY = mk({
   visitors: 10,
   funnel: [{ k: "open", n: 10 }, { k: "game_section", n: 8 }, { k: "game_start", n: 4 }, { k: "result", n: 3 }, { k: "train_click", n: 0 }, { k: "ticket", n: 0 }],
-  sources: { instagram: 7, tiktok: 2, telegram: 0, other: 1 }, d1: { of: 0, back: 0 }, avenue: { seen: 6, clicks: 2, visitors: 2 },
+  sources: { instagram: 7, threads: 3, tiktok: 2, telegram: 0, other: 1 }, campaigns: [{ c: "ep11_train102", n: 4 }], d1: { of: 0, back: 0 }, avenue: { seen: 6, clicks: 2, visitors: 2 },
 });
 const WIN_WEEK = mk({ visitors: 70, funnel: [{ k: "open", n: 70 }, { k: "game_section", n: 0 }], d1: { of: 40, back: 10 }, d7: { of: 5, back: 1 } });
 
@@ -195,7 +195,8 @@ test("/del, /stats, /help", async () => {
   assert.match(txt, /Сьогодні<\/b>: 10 унікальних/);
   assert.match(txt, /2\. доскролив до гри: 8 \(80%\)/); // % від попереднього кроку
   assert.match(txt, /3\. почав гру: 4 \(50%\)/);
-  assert.match(txt, /Instagram 7 · TikTok 2 · Telegram 0 · інше 1/);
+  assert.match(txt, /Instagram 7 · Threads 3 · TikTok 2 · Telegram 0 · інше 1/);
+  assert.match(txt, /Кампанії: ep11_train102 4/);
   assert.match(txt, /D1 25% \(10 з 40\) · D7 20% \(1 з 5\)/);
   assert.match(txt, /Avenue: побачили 6, кліків 2/);
   assert.match(txt, /D1 — · D7 —/); // для «сьогодні» когорти ще немає
