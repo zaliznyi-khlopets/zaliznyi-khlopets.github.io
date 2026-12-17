@@ -3,7 +3,7 @@
 // У кадрі нічого не створюється: пули інстансів, переписувані масиви, одні й ті самі об'єкти подій.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
-  AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFSoftShadowMap,
+  AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFShadowMap,
   Mesh, PlaneGeometry, RingGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
 } from 'three';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
@@ -70,7 +70,7 @@ export class Runner {
     r.outputColorSpace = SRGBColorSpace;
     r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.24;
     r.shadowMap.enabled = !weakGpu();
-    r.shadowMap.type = PCFSoftShadowMap;
+    r.shadowMap.type = PCFShadowMap;
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(60, 1, 0.1, 500);
     this.world = new World(this.scene, park, { reduced });

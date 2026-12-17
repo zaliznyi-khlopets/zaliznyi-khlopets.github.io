@@ -186,6 +186,24 @@ function addCrtKill(buf, t0) {
   addNoise(buf, t0 + 0.04, 0.22, 0.20, 0.5, 0.8, 0);
 }
 
+function addParryClang(buf, t0) {
+  const tmp = makeBuffers();
+  addTone(tmp, t0, 0.22, 1320, 2093, 0.18, 'tri', -0.18, 0.003, 1.6);
+  addTone(tmp, t0 + 0.03, 0.28, 1760, 2637, 0.14, 'sine', 0.18, 0.004, 1.8);
+  addNoise(tmp, t0, 0.10, 0.22, 0.88, 0.72, 0);
+  addReverbTail(tmp, t0, 0.28, ROOM_TAPS, 0.45);
+  for (let i = Math.floor(t0 * SR); i < Math.min(N, Math.floor((t0 + 0.55) * SR)); i++) addSample(buf, i, tmp.L[i], tmp.R[i]);
+}
+
+function addIronRoar(buf, t0) {
+  const tmp = makeBuffers();
+  addTone(tmp, t0, 0.55, 140, 36, 0.54, 'sine', 0, 0.004, 1.5);
+  [220, 330, 440, 660].forEach((f, i) => addTone(tmp, t0 + i * 0.03, 0.32, f, f * 1.15, 0.09, 'saw', (i - 1.5) * 0.22, 0.01, 1.6));
+  addNoise(tmp, t0, 0.28, 0.26, 0.45, 0.35, 0);
+  addReverbTail(tmp, t0, 0.4, ROOM_TAPS, 0.42);
+  for (let i = Math.floor(t0 * SR); i < Math.min(N, Math.floor((t0 + 0.75) * SR)); i++) addSample(buf, i, tmp.L[i], tmp.R[i]);
+}
+
 function add808Glide(buf, t0, dur, fStart, fEnd, amp, beatLen) {
   const s0 = Math.floor(t0 * SR);
   const len = Math.floor(dur * SR);
@@ -228,37 +246,43 @@ function populateSfx(buf) {
   // Frame 97 (~3.25s): CRT TV Power-Off -> тишина 3.65s..4.10s!
   addCrtKill(buf, 3.25);
 
-  // === ACT 2 (4.13s - 8.33s): Взрыв фары + «З ШОУ ЗНЯЛИ. З КОЛІЇ — НІ!» ===
-  addNoise(buf, 3.92, 0.21, 0.22, 0.6, 0.65, 0, true);
-  addBraam(buf, 4.13, 55.0, 1.35);
-  addHorn(buf, 4.15, 1.0);
-  addWhoosh(buf, 5.00, 0.36, 1, 0.30); // удар «З КОЛІЇ — НІ!» @ f148
-  addTone(buf, 5.02, 0.5, 108, 32, 0.55, 'sine', 0, 0.004, 1.4);
-  addWhoosh(buf, 6.20, 0.34, -1, 0.28);
-  addWhoosh(buf, 7.88, 0.45, 1, 0.34);
+  // === ACT 2 (3.87s - 9.00s): Пробудження + Боси 2.0 + Неонові ворота + Залізна воля ===
+  addNoise(buf, 3.68, 0.20, 0.22, 0.6, 0.65, 0, true);
+  addBraam(buf, 3.87, 55.0, 1.25);
+  addHorn(buf, 3.90, 0.95);
+  // 5.00s (Cut 2: Бос 3 Суддя Антибонусу + прохід крізь зелені ворота)
+  addParryClang(buf, 5.00);
+  addTone(buf, 5.02, 0.45, 108, 34, 0.50, 'sine', 0, 0.004, 1.4);
+  addWhoosh(buf, 5.80, 0.32, 1, 0.28);
+  // 6.67s (Cut 3: Сліпий перегін + Залізна воля + ударна хвиля)
+  addIronRoar(buf, 6.67);
+  addParryClang(buf, 7.20);
+  // 7.93s (Cut 4: Бос 2 Потяг-Буфет + Перки)
+  addFlapClick(buf, 7.93, -0.25);
+  addFlapClick(buf, 8.05, 0.25);
+  addWhoosh(buf, 8.55, 0.44, 1, 0.35);
 
-  // === ACT 3 (8.33s - 12.20s): «Темний перегін» + кривая до 3.01 ===
-  addBraam(buf, 8.33, 61.74, 1.1);
-  for (let i = 0; i < 8; i++) addFlapClick(buf, 8.85 + i * 0.10, i % 2 ? -0.18 : 0.18);
-  addTone(buf, 10.55, 0.65, 587.33, 587.33, 0.13, 'sine', -0.2);
-  addTone(buf, 10.68, 0.80, 880.0, 880.0, 0.14, 'sine', 0.2);
-  addWhoosh(buf, 11.75, 0.45, -1, 0.34);
+  // === ACT 3 (9.00s - 12.47s): «Темний перегін» + крива до 3.01 ===
+  addBraam(buf, 9.00, 61.74, 1.1);
+  for (let i = 0; i < 8; i++) addFlapClick(buf, 9.45 + i * 0.09, i % 2 ? -0.18 : 0.18);
+  addTone(buf, 11.00, 0.6, 587.33, 587.33, 0.13, 'sine', -0.2);
+  addTone(buf, 11.12, 0.72, 880.0, 880.0, 0.14, 'sine', 0.2);
+  addWhoosh(buf, 12.05, 0.42, -1, 0.34);
 
-  // === ACT 4 (12.20s - 16.07s): «Народні −5 000 кг» + золотой блеск Story Card ===
-  addBraam(buf, 12.20, 65.41, 1.15);
-  // Шиммер блеска на карточке (shine() @ 13.0s)
+  // === ACT 4 (12.47s - 16.20s): «Народні −5 000 кг» + 2.0 Story Card ===
+  addBraam(buf, 12.47, 65.41, 1.1);
   [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) =>
-    addTone(buf, 12.95 + i * 0.075, 0.36, f, f * 1.015, 0.10, 'tri', (i - 2) * 0.22, 0.008, 1.5),
+    addTone(buf, 13.20 + i * 0.075, 0.36, f, f * 1.015, 0.10, 'tri', (i - 2) * 0.22, 0.008, 1.5),
   );
-  addWhoosh(buf, 15.62, 0.45, 1, 0.36);
+  addWhoosh(buf, 15.75, 0.42, 1, 0.36);
 
-  // === ACT 5 (16.07s - 20.00s): Финальный горизонт KYRYLO.SITE + Verdict Poll ===
-  addBraam(buf, 16.07, 55.0, 1.5);
-  addHorn(buf, 16.12, 1.15);
+  // === ACT 5 (16.20s - 20.00s): KYRYLO.SITE + Verdict Poll ===
+  addBraam(buf, 16.20, 55.0, 1.5);
+  addHorn(buf, 16.24, 1.15);
   [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) =>
-    addTone(buf, 16.45 + i * 0.08, 0.7, f, f, 0.09, 'tri', (i - 2) * 0.16, 0.01, 1.5),
+    addTone(buf, 16.58 + i * 0.08, 0.7, f, f, 0.09, 'tri', (i - 2) * 0.16, 0.01, 1.5),
   );
-  addTone(buf, 17.55, 0.24, 987.77, 1318.5, 0.11, 'sine', 0.15, 0.005, 1.6); // пинг опроса
+  addTone(buf, 17.65, 0.24, 987.77, 1318.5, 0.11, 'sine', 0.15, 0.005, 1.6);
 }
 
 function addMusic(buf) {

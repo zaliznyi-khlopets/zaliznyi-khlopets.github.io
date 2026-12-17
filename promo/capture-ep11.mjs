@@ -1,7 +1,7 @@
 // Детермінований запис 9:16 кліпів під 11 ефір: 3D-екшн із Dutch-angle + живий сайт (табло → прогноз → івент).
 // Використання: node capture-ep11.mjs (сама піднімає локальний vite preview і гасить його після запису).
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -121,14 +121,16 @@ try {
     .catch(() => chromium.launch({ channel: 'chrome', args: swArgs }))
     .catch(() => chromium.launch({ channel: 'msedge', args: swArgs }));
 
-  // 1. ep11-action-hyper.mp4: 180 кадрів (6.00s @ 30fps)
-  //   0..60f:   Dutch-angle low close hero tracking camera in night fog
-  //   60..120f: Dynamic low rear chase camera with autopilot dodging trains
-  //   120..180f: Tarpan hyperspeed roof surf with golden sparks
+  // 1. ep11-action-hyper.mp4: 210 кадрів (7.00s @ 30fps) — Залізний хлопець 2.0 Showcase
+  //   0..50f:   Shot A — нічний перон (Bloom + PMREM рельси + тіні), Бос 1 Тренер
+  //   50..110f: Shot B — Бос 3 Суддя Антибонусу: червоні >>> шеврони + неонові ворота + прохід у зелені
+  //   110..160f: Shot C — Сліпий перегін + Золотий скін + Залізна воля (шлейф + 3D ударна хвиля)
+  //   160..210f: Shot D — Бос 2 Броньований Потяг-Буфет із замками й мигалкою
   {
     const ctx = await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2, hasTouch: true });
     await ctx.addInitScript(() => {
       try { localStorage.setItem('zk:hint', '1'); localStorage.setItem('zk:intro', '1'); } catch { /* ignore */ }
+      Object.defineProperty(navigator, 'canShare', { value: () => false, configurable: true });
     });
     await ctx.addInitScript(installVirtualClock);
     const page = await ctx.newPage();
@@ -138,23 +140,22 @@ try {
     await page.waitForSelector('#start:not([hidden])', { timeout: 120000 });
     await page.addStyleTag({ content: HIDE_HUD_CSS });
     await page.click('#go');
-    await page.waitForFunction(() => window.__zkGame?.runner?.state === 'run', { timeout: 20000 });
+    await page.waitForFunction(() => window.__zkGame?.runner?.state === 'run', null, { timeout: 60000 });
     await page.evaluate(() => {
       window.__lockClock();
       const r = window.__zkGame.runner;
       r.__ep11F = 0;
-      r.coachGap = 5.0;
-      // 145 кг — реальна вага на 11 ефірі
+      r.coachGap = 5.5;
       r.kg = r.shownKg = 145;
       r.kirill.setWeight(145);
       const orig = r.updateCamera.bind(r);
       r.updateCamera = (dt, snap = false) => {
         const f = r.__ep11F;
         const cam = r.camera, p = r.p;
-        if (f < 60) {
-          cam.up.set(0.14, 1, 0).normalize();
-          cam.position.set(p.x * 0.6 - 1.95, p.y + 1.15, -r.d - 4.1);
-          cam.lookAt(p.x * 0.72, p.y + 1.18, -r.d + 2.4);
+        if (f < 50) {
+          cam.up.set(0.12, 1, 0).normalize();
+          cam.position.set(p.x * 0.62 - 1.85, p.y + 1.18, -r.d - 4.0);
+          cam.lookAt(p.x * 0.72, p.y + 1.16, -r.d + 2.4);
           cam.fov = 62;
           cam.updateProjectionMatrix();
           r.fill.intensity = 1.65;
@@ -162,19 +163,26 @@ try {
           r.fill.position.set(cam.position.x, cam.position.y + 1.1, cam.position.z - 0.5);
           r.fill.target.position.set(p.x, p.y + 1.1, -r.d);
           if (r.world.wires) r.world.wires.visible = false;
-        } else if (f < 120) {
+        } else if (f < 110) {
           cam.up.set(0, 1, 0);
           orig(dt, snap);
-          cam.position.set(p.x * 0.88 + 1.15, Math.max(p.y + 1.35, cam.position.y - 2.3), -r.d + 4.9);
-          cam.lookAt(0, p.y + 1.12, -r.d - 16);
-          cam.fov = 70;
+          cam.position.set(p.x * 0.78 + 0.9, Math.max(p.y + 1.9, cam.position.y - 1.5), -r.d + 5.2);
+          cam.lookAt(0, p.y + 1.28, -r.d - 24);
+          cam.fov = 68;
+          cam.updateProjectionMatrix();
+        } else if (f < 160) {
+          cam.up.set(-0.07, 1, 0).normalize();
+          orig(dt, snap);
+          cam.position.set(p.x * 0.75 - 1.05, Math.max(p.y + 1.65, cam.position.y - 1.5), -r.d + 4.3);
+          cam.lookAt(p.x * 0.4, p.y + 1.05, -r.d - 16);
+          cam.fov = 72;
           cam.updateProjectionMatrix();
         } else {
-          cam.up.set(-0.08, 1, 0).normalize();
+          cam.up.set(0.05, 1, 0).normalize();
           orig(dt, snap);
-          cam.position.set(p.x * 0.75 - 1.1, Math.max(p.y + 1.65, cam.position.y - 1.6), -r.d + 4.4);
-          cam.lookAt(p.x * 0.4, p.y + 1.05, -r.d - 18);
-          cam.fov = 72;
+          cam.position.set(p.x * 0.8 + 0.8, Math.max(p.y + 1.75, cam.position.y - 1.4), -r.d + 4.8);
+          cam.lookAt(r.boss?.bossX ?? 0, p.y + 1.35, -r.d - 19);
+          cam.fov = 70;
           cam.updateProjectionMatrix();
         }
       };
@@ -182,32 +190,58 @@ try {
 
     const dst = path.join(OUT, 'ep11-action-hyper.mp4');
     const pipe = startPipe(dst);
-    const FRAMES = 180;
+    const FRAMES = 210;
     for (let f = 0; f < FRAMES; f++) {
       await page.evaluate((frameIdx) => {
-        const r = window.__zkGame.runner;
+        const g = window.__zkGame, r = g.runner;
         r.__ep11F = frameIdx;
         r.p.invulnT = 99;
-        r.coachGap = 5.0;
-        if (frameIdx === 118) {
-          r.startBoost();
+        r.coachGap = 5.5;
+        if (frameIdx === 50) {
+          g.triggerBoss(3);
+        } else if (frameIdx === 110) {
+          r.boss.reset();
+          g.setSkin('gold');
+          g.setDarkStretch(true);
+          g.triggerIronMode();
+        } else if (frameIdx === 160) {
+          g.setDarkStretch(false);
+          r.p.ironT = 0;
+          r.kirill.setIronGlow(false);
+          g.triggerBoss(2);
         }
-        if (frameIdx >= 120 && frameIdx % 5 === 0) {
-          r.burst(r.p.x, r.p.y + 0.5, -r.d + 0.8, 0xffd23f, 8, 3.2, 3.8);
+        if (frameIdx === 114 || frameIdx === 138) {
+          r.triggerRing(r.p.x, 0.12, -r.d, 0xffd23f);
+        }
+        if (frameIdx === 178 && r.boss.active) {
+          r.boss.hitBoss(1, 'ГАНТЕЛЬ В БОСА!');
+          r.triggerRing(r.boss.bossX, 0.12, -r.d - 18, 0xffd23f);
+        }
+        if (frameIdx >= 110 && frameIdx < 160) {
+          r.p.ironT = Math.max(r.p.ironT, 2.5);
+          if (frameIdx % 4 === 0) r.burst(r.p.x, r.p.y + 0.6, -r.d + 0.5, 0xffd23f, 8, 3.6, 4.2);
+        }
+        if (frameIdx >= 160 && frameIdx % 5 === 0) {
+          r.burst(r.p.x, r.p.y + 0.5, -r.d + 0.5, 0xff9f43, 6, 3.0, 3.4);
         }
         if (frameIdx % 4 === 0) {
-          const ahead = r.obstacles.filter((o) => o.solid && !o.hit && o.dFar > r.d - 1 && o.dNear < r.d + 28);
-          const curObs = ahead.filter((o) => o.lane === r.p.lane);
-          if (curObs.length) {
-            if (curObs.every((o) => o.kind === 'beam')) { r.action('slide'); }
-            else {
-              const free = [0, 1, 2].find((l) => !ahead.some((o) => o.lane === l));
-              if (free !== undefined && free !== r.p.lane) r.action(free > r.p.lane ? 'right' : 'left');
-              else r.action('jump');
-            }
+          if (r.boss.active && r.boss.id === 3 && r.boss.gateWave) {
+            const want = r.boss.gateWave.goodLane;
+            if (want !== r.p.lane) r.action(want > r.p.lane ? 'right' : 'left');
           } else {
-            const good = r.pickups.find((pk) => !pk.taken && pk.good && pk.d > r.d + 3 && pk.d < r.d + 18);
-            if (good && good.lane !== r.p.lane && !ahead.some((o) => o.lane === good.lane)) r.action(good.lane > r.p.lane ? 'right' : 'left');
+            const ahead = r.obstacles.filter((o) => o.solid && !o.hit && o.dFar > r.d - 1 && o.dNear < r.d + 28);
+            const curObs = ahead.filter((o) => o.lane === r.p.lane);
+            if (curObs.length) {
+              if (curObs.every((o) => o.kind === 'beam')) { r.action('slide'); }
+              else {
+                const free = [0, 1, 2].find((l) => !ahead.some((o) => o.lane === l));
+                if (free !== undefined && free !== r.p.lane) r.action(free > r.p.lane ? 'right' : 'left');
+                else r.action('jump');
+              }
+            } else {
+              const good = r.pickups.find((pk) => !pk.taken && pk.good && pk.d > r.d + 3 && pk.d < r.d + 18);
+              if (good && good.lane !== r.p.lane && !ahead.some((o) => o.lane === good.lane)) r.action(good.lane > r.p.lane ? 'right' : 'left');
+            }
           }
         }
       }, f);
@@ -218,7 +252,7 @@ try {
     const state = await page.evaluate(() => window.__zkGame?.runner?.state);
     if (state !== 'run') throw new Error(`ep11-action-hyper ended in "${state}"`);
     assertNoErrors();
-    console.log(`captured ${dst}: ${FRAMES} exact frames (6.00s @ 30fps)`);
+    console.log(`captured ${dst}: ${FRAMES} exact frames (7.00s @ 30fps)`);
     await ctx.close();
   }
 
@@ -283,18 +317,46 @@ try {
     await ctx.close();
   }
 
-  // 3. Real Story Card PNG (1080x1920)
-  const scratchCard = 'C:\\Users\\Giga Chad\\.gemini\\antigravity\\brain\\31dc59b8-b0ef-463f-b506-95e2a309c303\\scratch\\ep11-story-card.png';
-  const cardDst = path.join(OUT, 'ep11-story-card.png');
-  if (existsSync(scratchCard)) {
-    copyFileSync(scratchCard, cardDst);
-    console.log(`copied ${cardDst}`);
-  } else {
-    throw new Error(`Missing scratch story card at ${scratchCard}`);
+  // 3. Clean Mobile context: знімаємо свіжу 2.0 Story Card PNG (1080x1920)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    const assertNoErrors = attachErrorGuard(page);
+    await page.goto(`${base}/game/?mock=ep11`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('#start:not([hidden])', { timeout: 60000 });
+    await page.click('#go');
+    await page.waitForFunction(() => window.__zkGame?.runner?.state === 'run', null, { timeout: 30000 });
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'canShare', { value: () => false, configurable: true });
+      const r = window.__zkGame.runner;
+      r.d = 1950;
+      r.lostKg = 52.4;
+      r.stats.bosses = 3;
+      r.stats.parries = 2;
+      r.stats.maxCombo = 24;
+      r.stats.tarpans = 2;
+      r.stats.junk = 0;
+      r.crash(null);
+      r.endT = 1.0;
+      r.skipEnd();
+    });
+    await page.waitForSelector('#shareCard', { timeout: 10000 });
+    await page.click('#shareCard');
+    await page.waitForSelector('.cardview img', { timeout: 15000 });
+    const cardBytes = await page.evaluate(async () => {
+      const src = document.querySelector('.cardview img').src;
+      const buf = await fetch(src).then((res) => res.arrayBuffer());
+      return [...new Uint8Array(buf)];
+    });
+    const cardDst = path.join(OUT, 'ep11-story-card.png');
+    writeFileSync(cardDst, Buffer.from(cardBytes));
+    assertNoErrors();
+    console.log(`captured ${cardDst} (fresh 2.0 Story Card)`);
+    await ctx.close();
   }
 
   await browser.close();
-  console.log('EP11 STUDIO CLIPS READY');
+  console.log('EP11 STUDIO V3 CLIPS READY');
 } finally {
   srv.kill();
 }

@@ -3,6 +3,7 @@ import {
   AbsoluteFill,
   Easing,
   Img,
+  Sequence,
   Solid,
   interpolate,
   spring,
@@ -525,89 +526,115 @@ const SceneBroadcastKill: React.FC = () => {
   );
 };
 
-// АКТ 2 (134f): Пробудження фари -> 3-камерний монтаж 138 BPM + гігантська кінетика «З ШОУ ЗНЯЛИ. З КОЛІЇ — НІ!»
+// АКТ 2 (154f): Гра 2.0 4-кат монтаж — Боси, Неонові ворота, Залізна воля, Потяг-Буфет + Перки
 const SceneHyperChase: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const introZoom = interpolate(frame, [0, 14], [0.42, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const impact2Zoom = frame >= 52 && frame < 62 ? interpolate(frame, [52, 62], [0.35, 0], { extrapolateRight: 'clamp' }) : 0;
-  const beatHit = frame % 13 < 3 ? 6 : 1.5;
+  const introZoom = interpolate(frame, [0, 12], [0.42, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const impact2Zoom = frame >= 34 && frame < 44 ? interpolate(frame, [34, 44], [0.36, 0], { extrapolateRight: 'clamp' }) : 0;
+  const impact3Zoom = frame >= 84 && frame < 94 ? interpolate(frame, [84, 94], [0.38, 0], { extrapolateRight: 'clamp' }) : 0;
+  const impact4Zoom = frame >= 122 && frame < 132 ? interpolate(frame, [122, 132], [0.32, 0], { extrapolateRight: 'clamp' }) : 0;
+  const beatHit = frame % 13 < 3 ? 6.5 : 1.5;
 
-  const t1 = spring({ frame: Math.max(0, frame - 3), fps, config: { damping: 14, stiffness: 250 } });
-  const t2 = spring({ frame: Math.max(0, frame - 26), fps, config: { damping: 13, stiffness: 260 } });
-  const t3 = spring({ frame: Math.max(0, frame - 88), fps, config: { damping: 14, stiffness: 240 } });
+  const t1 = spring({ frame: Math.max(0, frame - 2), fps, config: { damping: 14, stiffness: 260 } });
+  const t2 = spring({ frame: Math.max(0, frame - 34), fps, config: { damping: 13, stiffness: 260 } });
+  const t3 = spring({ frame: Math.max(0, frame - 84), fps, config: { damping: 12, stiffness: 250 } });
+  const t4 = spring({ frame: Math.max(0, frame - 122), fps, config: { damping: 14, stiffness: 240 } });
 
   const flareInt =
-    frame < 18
-      ? interpolate(frame, [0, 4, 18], [1.0, 0.9, 0], { extrapolateRight: 'clamp' })
-      : frame >= 25 && frame < 44
-        ? interpolate(frame, [25, 29, 44], [0, 0.85, 0], { extrapolateRight: 'clamp' })
+    frame < 16
+      ? interpolate(frame, [0, 4, 16], [1.0, 0.85, 0], { extrapolateRight: 'clamp' })
+      : frame >= 83 && frame < 102
+        ? interpolate(frame, [83, 88, 102], [0, 0.95, 0], { extrapolateRight: 'clamp' })
         : 0;
+
+  const bossHpPct = interpolate(frame, [44, 72], [1, 0.35], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
   return (
     <AbsoluteFill style={{ backgroundColor: C.night950 }}>
-      {/* Свіже знятий 3-ракурсний 3D-кліп ep11-action-hyper.mp4 */}
-      {frame < 52 ? (
+      {/* Свіжі 4-кат 3D-кадри Графіки 2.0 з ep11-action-hyper.mp4 (210f) */}
+      <Sequence from={0} durationInFrames={34}>
         <Video
           src={staticFile('clips/ep11-action-hyper.mp4')}
           trimBefore={0}
-          playbackRate={1.12}
+          playbackRate={1.35}
           muted
           objectFit="cover"
+          style={{ width: '100%', height: '100%' }}
           effects={[
             ...(introZoom > 0 ? [zoomBlur({ amount: introZoom, center: [0.5, 0.45], samples: 16 })] : []),
             chromaticAberration({ amount: beatHit }),
             vignette({ amount: 0.42, radius: 0.62, feather: 0.45 }),
           ]}
         />
-      ) : frame < 88 ? (
+      </Sequence>
+      <Sequence from={34} durationInFrames={50}>
         <Video
           src={staticFile('clips/ep11-action-hyper.mp4')}
-          trimBefore={62}
-          playbackRate={1.2}
+          trimBefore={50}
+          playbackRate={1.15}
           muted
           objectFit="cover"
+          style={{ width: '100%', height: '100%' }}
           effects={[
-            ...(impact2Zoom > 0 ? [zoomBlur({ amount: impact2Zoom, center: [0.5, 0.5], samples: 14 })] : []),
+            ...(impact2Zoom > 0 ? [zoomBlur({ amount: impact2Zoom, center: [0.5, 0.45], samples: 14 })] : []),
             chromaticAberration({ amount: beatHit }),
-            vignette({ amount: 0.42, radius: 0.62, feather: 0.45 }),
+            vignette({ amount: 0.38, radius: 0.64, feather: 0.45 }),
           ]}
         />
-      ) : (
+      </Sequence>
+      <Sequence from={84} durationInFrames={38}>
         <Video
           src={staticFile('clips/ep11-action-hyper.mp4')}
-          trimBefore={118}
-          playbackRate={1.18}
+          trimBefore={110}
+          playbackRate={1.25}
           muted
           objectFit="cover"
+          style={{ width: '100%', height: '100%' }}
           effects={[
-            chromaticAberration({ amount: beatHit + 2 }),
-            vignette({ amount: 0.4, radius: 0.65, feather: 0.45 }),
+            ...(impact3Zoom > 0 ? [zoomBlur({ amount: impact3Zoom, center: [0.5, 0.55], samples: 14 })] : []),
+            chromaticAberration({ amount: beatHit + 3 }),
+            vignette({ amount: 0.36, radius: 0.65, feather: 0.45 }),
           ]}
         />
-      )}
+      </Sequence>
+      <Sequence from={122} durationInFrames={32}>
+        <Video
+          src={staticFile('clips/ep11-action-hyper.mp4')}
+          trimBefore={160}
+          playbackRate={1.45}
+          muted
+          objectFit="cover"
+          style={{ width: '100%', height: '100%' }}
+          effects={[
+            ...(impact4Zoom > 0 ? [zoomBlur({ amount: impact4Zoom, center: [0.5, 0.48], samples: 14 })] : []),
+            chromaticAberration({ amount: beatHit + 1.5 }),
+            vignette({ amount: 0.4, radius: 0.64, feather: 0.45 }),
+          ]}
+        />
+      </Sequence>
 
       {/* Кінематографічний градієнт для 100% читабельності */}
       <AbsoluteFill
         style={{
           background:
-            'linear-gradient(180deg, rgba(4,7,17,0.72) 0%, rgba(4,7,17,0.0) 30%, rgba(4,7,17,0.0) 64%, rgba(4,7,17,0.88) 100%)',
+            'linear-gradient(180deg, rgba(4,7,17,0.78) 0%, rgba(4,7,17,0.0) 28%, rgba(4,7,17,0.0) 64%, rgba(4,7,17,0.88) 100%)',
           pointerEvents: 'none',
         }}
       />
 
       {/* Анаморфний спалах фари */}
-      <AnamorphicFlare intensity={flareInt} top={frame < 20 ? 960 : 410} />
+      <AnamorphicFlare intensity={flareInt} top={frame < 20 ? 960 : 520} />
 
-      {/* Удар 1 (0..26f): З ШОУ ЗНЯЛИ. */}
-      {frame < 26 ? (
-        <div style={{ position: 'absolute', top: 210, left: SAFE.left, right: SAFE.right }}>
+      {/* CUT 1 (0..34f): З ШОУ ЗНЯЛИ. З КОЛІЇ — НІ! */}
+      {frame < 34 ? (
+        <div style={{ position: 'absolute', top: 195, left: SAFE.left, right: SAFE.right }}>
           <div
             style={{
               fontFamily: 'Fixel Display, sans-serif',
               fontWeight: 800,
-              fontSize: 96,
+              fontSize: 88,
               lineHeight: 0.94,
               letterSpacing: '-0.03em',
               color: C.ink100,
@@ -616,56 +643,120 @@ const SceneHyperChase: React.FC = () => {
               opacity: interpolate(t1, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
             }}
           >
-            З ШОУ
+            З ШОУ <span style={{ color: C.red }}>ЗНЯЛИ.</span>
             <br />
-            <span style={{ color: C.red }}>ЗНЯЛИ.</span>
+            <span style={{ color: C.shirt }}>З КОЛІЇ — НІ!</span>
           </div>
         </div>
       ) : null}
 
-      {/* Удар 2 (26..88f): З КОЛІЇ — НІ! */}
-      {frame >= 26 && frame < 88 ? (
-        <div style={{ position: 'absolute', top: 205, left: SAFE.left, right: SAFE.right }}>
+      {/* CUT 2 (34..84f): БОС-РАУНД 2.0 + НЕОНОВІ ВОРОТА АНТИБОНУСУ */}
+      {frame >= 34 && frame < 84 ? (
+        <div style={{ position: 'absolute', top: 184, left: SAFE.left, right: SAFE.right, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* In-video Boss HP UI */}
           <div
             style={{
-              fontFamily: 'Fixel Display, sans-serif',
-              fontWeight: 800,
-              fontSize: 102,
-              lineHeight: 0.92,
-              letterSpacing: '-0.03em',
-              color: C.ink100,
-              textShadow: '0 14px 44px rgba(0,0,0,0.96)',
-              transform: `scale(${interpolate(t2, [0, 1], [1.45, 1])})`,
-              transformOrigin: 'left center',
-              opacity: interpolate(t2, [0, 0.25], [0, 1], { extrapolateRight: 'clamp' }),
+              padding: '12px 18px',
+              borderRadius: 18,
+              backgroundColor: 'rgba(14, 18, 36, 0.88)',
+              border: `2px solid ${C.red}`,
+              boxShadow: '0 12px 34px rgba(0,0,0,0.7)',
             }}
           >
-            З КОЛІЇ —
-            <br />
-            <span style={{ color: C.shirt, textShadow: '0 0 50px rgba(255,210,63,0.65)' }}>НІ!</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 19, letterSpacing: '0.12em', color: C.red }}>
+                БОС-РАУНД · ГРА 2.0
+              </span>
+              <span style={{ fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 22, color: C.shirt }}>
+                СУДДЯ АНТИБОНУСУ
+              </span>
+            </div>
+            <div style={{ height: 10, borderRadius: 999, backgroundColor: '#141c38', overflow: 'hidden' }}>
+              <div style={{ width: `${bossHpPct * 100}%`, height: '100%', background: `linear-gradient(90deg, ${C.red}, ${C.shirt})` }} />
+            </div>
           </div>
-        </div>
-      ) : null}
 
-      {/* Удар 3 (88..134f): Гіпершвидкість на даху Тарпана */}
-      {frame >= 88 ? (
-        <div style={{ position: 'absolute', top: 205, left: SAFE.left, right: SAFE.right }}>
           <div
             style={{
               fontFamily: 'Fixel Display, sans-serif',
               fontWeight: 800,
               fontSize: 82,
+              lineHeight: 0.94,
+              letterSpacing: '-0.03em',
+              color: C.ink100,
+              textShadow: '0 14px 44px rgba(0,0,0,0.96)',
+              transform: `scale(${interpolate(t2, [0, 1], [1.35, 1])})`,
+              transformOrigin: 'left center',
+            }}
+          >
+            ЗЛАМАЙ
+            <br />
+            <span style={{ color: C.green, textShadow: '0 0 42px rgba(53,224,139,0.65)' }}>АНТИБОНУС!</span>
+          </div>
+        </div>
+      ) : null}
+
+      {/* CUT 3 (84..122f): ЗАЛІЗНА ВОЛЯ + ВІДБИВ! ×2 */}
+      {frame >= 84 && frame < 122 ? (
+        <div style={{ position: 'absolute', top: 194, left: SAFE.left, right: SAFE.right, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ alignSelf: 'flex-start', padding: '10px 20px', borderRadius: 999, backgroundColor: 'rgba(0, 245, 212, 0.16)', border: '2px solid #00F5D4', fontFamily: 'Fixel Display, sans-serif', fontWeight: 800, fontSize: 28, color: '#00F5D4', boxShadow: '0 0 30px rgba(0,245,212,0.45)' }}>
+            ВІДБИВ! ×2 · СЛІПИЙ ПЕРЕГІН
+          </div>
+          <div
+            style={{
+              fontFamily: 'Fixel Display, sans-serif',
+              fontWeight: 800,
+              fontSize: 94,
+              lineHeight: 0.92,
+              letterSpacing: '-0.03em',
+              color: C.shirt,
+              textShadow: '0 0 54px rgba(255,210,63,0.65), 0 12px 36px rgba(0,0,0,0.95)',
+              transform: `scale(${interpolate(t3, [0, 1], [1.45, 1])})`,
+              transformOrigin: 'left center',
+            }}
+          >
+            ЗАЛІЗНА
+            <br />
+            ВОЛЯ 2.0
+          </div>
+        </div>
+      ) : null}
+
+      {/* CUT 4 (122..154f): ПОТЯГ-БУФЕТ + РОГАЛІК-ПЕРКИ */}
+      {frame >= 122 ? (
+        <div style={{ position: 'absolute', top: 190, left: SAFE.left, right: SAFE.right, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div
+            style={{
+              fontFamily: 'Fixel Display, sans-serif',
+              fontWeight: 800,
+              fontSize: 78,
               lineHeight: 0.96,
               letterSpacing: '-0.025em',
               color: C.ink100,
               textShadow: '0 12px 36px rgba(0,0,0,0.95)',
-              transform: `translateY(${interpolate(t3, [0, 1], [50, 0])}px)`,
-              opacity: interpolate(t3, [0, 0.3], [0, 1], { extrapolateRight: 'clamp' }),
+              transform: `translateY(${interpolate(t4, [0, 1], [44, 0])}px)`,
             }}
           >
-            ТРЕНУЮСЬ
-            <br />
-            <span style={{ color: C.shirt }}>УДОМА САМ.</span>
+            3 БОСИ · <span style={{ color: C.shirt }}>ПЕРКИ · СКІНИ</span>
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            {['⚡ Подвійний стрибок', '🏋️ Турбо-гантеля'].map((lbl) => (
+              <span
+                key={lbl}
+                style={{
+                  padding: '10px 18px',
+                  borderRadius: 14,
+                  backgroundColor: 'rgba(10, 18, 40, 0.9)',
+                  border: `1.5px solid ${C.shirt}`,
+                  fontFamily: 'Fixel Text, sans-serif',
+                  fontWeight: 600,
+                  fontSize: 24,
+                  color: C.ink100,
+                }}
+              >
+                {lbl}
+              </span>
+            ))}
           </div>
         </div>
       ) : null}
@@ -690,23 +781,23 @@ const SceneHyperChase: React.FC = () => {
             whiteSpace: 'nowrap',
             fontFamily: 'Fixel Display, sans-serif',
             fontWeight: 800,
-            fontSize: 27,
+            fontSize: 26,
             letterSpacing: '0.06em',
             color: C.night950,
             transform: `translateX(${-frame * 9}px)`,
           }}
         >
-          ДОМАШНІЙ РЕЙС · 145 КГ → ? КГ · ФІНАЛ 3 СІЧНЯ · ДОМАШНІЙ РЕЙС · 145 КГ → ? КГ · ФІНАЛ 3 СІЧНЯ · ДОМАШНІЙ РЕЙС · 145 КГ → ? КГ ·
+          НОВА ГРА 2.0 · 3 БОСИ · ПЕРКИ · ЗАЛІЗНА ВОЛЯ · ФІНАЛ 3 СІЧНЯ · НОВА ГРА 2.0 · 3 БОСИ · ПЕРКИ ·
         </div>
       </div>
 
-      {frame < 16 ? (
-        <AbsoluteFill style={{ pointerEvents: 'none', mixBlendMode: 'screen', opacity: interpolate(frame, [0, 15], [0.85, 0], { extrapolateRight: 'clamp' }) }}>
+      {frame < 16 || (frame >= 83 && frame < 99) ? (
+        <AbsoluteFill style={{ pointerEvents: 'none', mixBlendMode: 'screen', opacity: 0.8 }}>
           <Solid
             width={1080}
             height={1920}
             color="transparent"
-            effects={[lightLeak({ seed: 2, hueShift: 18, progress: frame / 15 })]}
+            effects={[lightLeak({ seed: frame >= 83 ? 7 : 2, hueShift: 18, progress: ((frame >= 83 ? frame - 83 : frame) % 16) / 15 })]}
           />
         </AbsoluteFill>
       ) : null}
@@ -852,10 +943,11 @@ const SceneEventStoryCard: React.FC = () => {
     <AbsoluteFill style={{ backgroundColor: C.night950 }}>
       <Video
         src={staticFile('clips/ep11-action-hyper.mp4')}
-        trimBefore={54}
+        trimBefore={112}
         playbackRate={0.95}
         muted
         objectFit="cover"
+        style={{ width: '100%', height: '100%' }}
         effects={[
           colorCorrection({ exposure: -0.35, contrast: 1.25, saturation: 0.65 }),
           vignette({ amount: 0.55, radius: 0.6, feather: 0.45 }),
@@ -995,7 +1087,7 @@ const SceneHorizonPoll: React.FC = () => {
         </div>
 
         <div style={{ fontFamily: 'Fixel Text, sans-serif', fontWeight: 600, fontSize: 30, color: C.ink100 }}>
-          Гра · Народний прогноз · Темний перегін
+          Гра 2.0 з босами · Прогноз · Темний перегін
         </div>
 
         <div
@@ -1076,8 +1168,8 @@ export const PromoEp11: React.FC = () => {
 
         <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 8 })} />
 
-        {/* 2. Headlight Ignition & Hyper Chase (134f) */}
-        <TransitionSeries.Sequence durationInFrames={134}>
+        {/* 2. Game 2.0 Bosses, Gates & Iron Will (154f) */}
+        <TransitionSeries.Sequence durationInFrames={154}>
           <SceneHyperChase />
         </TransitionSeries.Sequence>
 
@@ -1087,8 +1179,8 @@ export const PromoEp11: React.FC = () => {
           motionBlur={{ shutterAngle: 180, samples: 12 }}
         />
 
-        {/* 3. Темний перегін + live site (126f) */}
-        <TransitionSeries.Sequence durationInFrames={126}>
+        {/* 3. Темний перегін + live site (114f) */}
+        <TransitionSeries.Sequence durationInFrames={114}>
           <SceneDarkStretch />
         </TransitionSeries.Sequence>
 
@@ -1098,15 +1190,15 @@ export const PromoEp11: React.FC = () => {
           motionBlur={{ shutterAngle: 180, samples: 12 }}
         />
 
-        {/* 4. Collective Event + Real Golden Story Card (126f) */}
-        <TransitionSeries.Sequence durationInFrames={126}>
+        {/* 4. Collective Event + Real 2.0 Story Card (122f) */}
+        <TransitionSeries.Sequence durationInFrames={122}>
           <SceneEventStoryCard />
         </TransitionSeries.Sequence>
 
         <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: 10 })} />
 
-        {/* 5. Cinema Horizon + Live Debate Poll (128f) -> Total = 638 - 38 = 600f */}
-        <TransitionSeries.Sequence durationInFrames={128}>
+        {/* 5. Cinema Horizon + Live Debate Poll (124f) -> Total = 638 - 38 = 600f */}
+        <TransitionSeries.Sequence durationInFrames={124}>
           <SceneHorizonPoll />
         </TransitionSeries.Sequence>
       </TransitionSeries>

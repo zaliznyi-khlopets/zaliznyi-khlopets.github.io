@@ -90,7 +90,7 @@ function drawPoster(g, res, kgText, gained, where) {
   if (res.stats.parries) line.push(`відбито ×${res.stats.parries}`);
   if (res.stats.tarpans) line.push(`«Тарпан» ×${res.stats.tarpans}`);
   if (!res.stats.junk) line.push('без фастфуду');
-  g.fillText(line.join(' · '), W / 2, 1300);
+  fit(g, line.join(' · '), W / 2, 1300, W - 96, 'center');
 }
 
 // ---------------------------------------------------------------- дрібниці
