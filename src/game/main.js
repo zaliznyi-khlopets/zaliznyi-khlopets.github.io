@@ -178,7 +178,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const goal = Math.max(1, Number(eventState.goal_kg) || 5000);
     const kg = Math.max(0, Math.round(Number(eventState.total_kg) || 0));
     const pct = Math.min(100, (kg / goal) * 100);
-    const evTitle = WINTER ? '❄ Різдвяний експрес · Проти антибонусу' : 'Івент до 20.12 · Проти антибонусу';
+    const evTitle = WINTER ? '❄ Різдвяний експрес · Проти антибонусу' : 'Івент до 21.12 · Проти антибонусу';
     box.innerHTML = `<div class="evbox__top"><b>${evTitle}</b><span>−${nf.format(kg)} / ${nf.format(goal)} кг</span></div><div class="evbox__bar" aria-hidden="true"><i style="transform:scaleX(${(pct / 100).toFixed(4)})"></i></div><p class="evbox__hint">Скинь ≥ 45 кг → золотий штамп у сторіс · Топ-3 дня в Stories Кирила</p>`;
     box.hidden = false;
   };

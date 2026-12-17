@@ -1,4 +1,4 @@
--- Ефір 11 (145,0 кг, виліт через антибонус) + колективний івент «Народні −5 000 кг у відповідь на антибонус» (17–20.12).
+-- Ефір 11 (145,0 кг, виліт через антибонус) + колективний івент «Народні −5 000 кг у відповідь на антибонус» (17–21.12).
 -- ROLLBACK (вручну):
 --   delete from public.weigh_ins where episode = 11 and weight_kg = 145.0;
 --   drop function if exists public.get_event(), private.get_event();
@@ -14,7 +14,7 @@ language sql stable security definer set search_path = '' as $$
   with bounds as (
     select
       timestamptz '2026-12-17T00:00:00+02:00' as starts_at,
-      timestamptz '2026-12-20T23:59:59+02:00' as ends_at
+      timestamptz '2026-12-21T23:59:59+02:00' as ends_at
   ),
   ev as (
     select a.visitor, coalesce((a.props->>'kg')::numeric, 0) as kg
