@@ -22,7 +22,7 @@ export const JAR = {
  * або Приват24 Конверт (`https://next.privat24.ua/...`). Поки `url` порожній — працює переказ за карткою.
  */
 export const PAY = {
-  url: '',
+  url: 'https://donatello.to/zaliznyi',
   provider: 'donatello', // 'donatello' | 'privat' | 'link'
   label: 'Apple Pay / Google Pay',
 };

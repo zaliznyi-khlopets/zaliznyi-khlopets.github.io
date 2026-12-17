@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
   if (!secret) return text("not configured", 503);
 
   const url = new URL(req.url);
-  const got = req.headers.get("x-donatello-secret") || req.headers.get("x-token") || url.searchParams.get("secret") || "";
+  const got = req.headers.get("x-key") || req.headers.get("x-donatello-secret") || req.headers.get("x-token") || url.searchParams.get("secret") || "";
   if (!safeEqual(got, secret)) return text("forbidden", 403);
 
   let raw: Record<string, unknown>;
