@@ -12,7 +12,6 @@ import { checkTikTok } from './providers/tiktok.mjs';
 
 const HOST = '127.0.0.1';
 const DEFAULT_PORT = 4190;
-const META_SCOPES = 'instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list,pages_read_engagement,pages_manage_posts';
 
 const json = (res, status, data) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -185,10 +184,8 @@ function renderPage(port) {
       <ol class="steps">
         <li><span class="num">1</span><div>Убедись, что Instagram <code>@kirill26092002</code> переключён в <b>Профессиональный</b> аккаунт и привязан к публичной Странице Facebook.<div class="links"><a class="link-btn" href="https://business.facebook.com/latest/settings/instagram_account" target="_blank" rel="noopener">Проверить привязку IG и FB</a></div></div></li>
         <li><span class="num">2</span><div>Открой <b>Meta for Developers</b> (без старой ссылки /apps/), нажми справа вверху <b>Начать / Мои приложения -> Создать приложение -> Другое -> Бизнес</b>, назови <code>Zaliznyi Content</code> и создай.<div class="links"><a class="link-btn" href="https://developers.facebook.com/" target="_blank" rel="noopener">Открыть Meta for Developers</a></div></div></li>
-        <li><span class="num">3</span><div>Открой <b>Graph API Explorer</b>, выбери справа своё приложение <code>Zaliznyi Content</code>, добавь все 6 прав из рамки ниже и нажми <b>Generate Access Token</b>.<div class="links"><a class="link-btn" href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Открыть Graph API Explorer</a></div>
-          <div class="copy-box"><code id="metaScopes">${META_SCOPES}</code><button class="link-btn" type="button" data-copy="metaScopes">Копировать права</button></div>
-        </div></li>
-        <li><span class="num">4</span><div>Вставь полученный токен ниже и нажми <b>«Найти мой Instagram и Facebook автоматически»</b>. Числовые ID найдутся сами.</div></li>
+        <li><span class="num">3</span><div>В панели своего приложения открой 2-ю строку <b>«Управление сообщениями и контентом в Instagram» -> Настройка API с помощью входа через Instagram -> Добавить аккаунт</b> (добавь <code>@kirill26092002</code>) и нажми <b>Сгенерировать токен</b>. (Или для связки со Страницей Facebook открой <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" style="color:#93c5fd;">Graph API Explorer</a>).</div></li>
+        <li><span class="num">4</span><div>Вставь полученный токен (<code>IG...</code> или <code>EAA...</code>) ниже и нажми <b>«Найти мой Instagram и Facebook автоматически»</b>. Числовые ID найдутся сами.</div></li>
       </ol>
       <div>
         <label for="META_ACCESS_TOKEN"><span class="state-dot" data-dot="META_ACCESS_TOKEN"></span>Meta Access Token (для Instagram и Facebook)</label>
@@ -428,7 +425,11 @@ function renderPage(port) {
         $('META_ACCESS_TOKEN').value = '';
         await loadStatus();
         await runCheck();
-        out.textContent = 'Найдено: FB "' + d.pageName + '" (ID ' + d.pageId + ')' + (d.igUsername ? ', IG @' + d.igUsername + ' (ID ' + d.igId + ')' : ' (IG пока не привязан к этой странице FB)');
+        if (d.mode === 'instagram_login') {
+          out.textContent = 'Найдено: Instagram @' + d.igUsername + ' (ID ' + d.igId + ', прямой вход Instagram)';
+        } else {
+          out.textContent = 'Найдено: FB "' + d.pageName + '" (ID ' + d.pageId + ')' + (d.igUsername ? ', IG @' + d.igUsername + ' (ID ' + d.igId + ')' : ' (IG пока не привязан к этой странице FB)');
+        }
       } catch (e) {
         out.textContent = 'Ошибка: ' + e.message;
       } finally {
@@ -527,6 +528,25 @@ export function createSetupServer(envPath = DEFAULT_ENV_PATH) {
         const env = await loadEnv(envPath);
         const token = String(body.token || env.META_ACCESS_TOKEN || '').trim();
         if (!token) return json(res, 400, { ok: false, error: 'Сначала вставь Meta Access Token' });
+
+        if (token.startsWith('IG')) {
+          const iq = new URLSearchParams({ fields: 'user_id,username', access_token: token });
+          const ir = await fetch(`https://graph.instagram.com/v22.0/me?${iq}`);
+          const idata = await ir.json().catch(() => ({}));
+          const igId = String(idata.user_id || idata.id || '');
+          if (!ir.ok || idata.error || !igId) {
+            return json(res, 400, { ok: false, error: idata.error?.message || `HTTP ${ir.status}` });
+          }
+          await saveEnv({ META_ACCESS_TOKEN: token, IG_USER_ID: igId }, envPath);
+          return json(res, 200, {
+            ok: true,
+            mode: 'instagram_login',
+            igId,
+            igUsername: idata.username || igId,
+            pageName: '',
+            pageId: '',
+          });
+        }
 
         const q = new URLSearchParams({
           fields: 'id,name,access_token,instagram_business_account{id,username}',
