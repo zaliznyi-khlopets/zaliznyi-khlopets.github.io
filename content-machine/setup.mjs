@@ -151,7 +151,7 @@ function renderPage(port) {
         <span class="badge ok">URL и Chat ID уже заполнены</span>
       </div>
       <ol class="steps">
-        <li><span class="num">1</span><div>Открой настройки ключей Supabase, пролистай до <b>service_role</b>, нажми <b>Reveal</b> и скопируй ключ.<div class="links"><a class="link-btn" href="https://supabase.com/dashboard/project/ivdikiopsyhcqkggezid/settings/api-keys" target="_blank" rel="noopener">1. Открыть ключи Supabase</a></div></div></li>
+        <li><span class="num">1</span><div>Открой ключи Supabase и внизу в блоке <b>Secret keys -> default</b> нажми иконку копирования рядом с глазом, чтобы скопировать ключ <code>sb_secret_...</code> (или старый <code>service_role</code> во вкладке <b>View legacy API keys</b>).<div class="links"><a class="link-btn" href="https://supabase.com/dashboard/project/ivdikiopsyhcqkggezid/settings/api-keys" target="_blank" rel="noopener">1. Открыть ключи Supabase</a></div></div></li>
         <li><span class="num">2</span><div>Открой <b>@BotFather</b> в Telegram, напиши <code>/mybots</code>, выбери своего бота, нажми <b>API Token</b> и скопируй строку токена.<div class="links"><a class="link-btn" href="https://t.me/BotFather" target="_blank" rel="noopener">2. Открыть @BotFather</a></div></div></li>
         <li><span class="num">3</span><div>Вставь оба ключа ниже и нажми кнопку проверки. На этом шаге очередь постов и кнопки в Telegram уже заработают.</div></li>
       </ol>
@@ -165,8 +165,8 @@ function renderPage(port) {
           <input id="TG_OWNER_CHAT_ID" placeholder="5599520867" />
         </div>
         <div>
-          <label for="SUPABASE_SERVICE_ROLE_KEY"><span class="state-dot" data-dot="SUPABASE_SERVICE_ROLE_KEY"></span>Supabase service_role ключ</label>
-          <input id="SUPABASE_SERVICE_ROLE_KEY" type="password" autocomplete="off" placeholder="Вставь длинный ключ eyJ..." />
+          <label for="SUPABASE_SERVICE_ROLE_KEY"><span class="state-dot" data-dot="SUPABASE_SERVICE_ROLE_KEY"></span>Supabase Secret key (sb_secret_...)</label>
+          <input id="SUPABASE_SERVICE_ROLE_KEY" type="password" autocomplete="off" placeholder="Вставь ключ sb_secret_... (или service_role)" />
         </div>
         <div>
           <label for="TG_BOT_TOKEN"><span class="state-dot" data-dot="TG_BOT_TOKEN"></span>Токен Telegram-бота</label>
