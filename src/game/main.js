@@ -323,6 +323,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if (key === coachKey) return;
     coachKey = key;
     pips.forEach((p, i) => p.toggleAttribute('data-on', i < n));
+    $('coach').hidden = n === 0;
     $('coach').toggleAttribute('data-danger', gap < 6);
     $('vignette').style.opacity = v;
     $('torch').style.opacity = torch; $('torch').style.visibility = torch === '0.00' ? 'hidden' : 'visible';
@@ -653,6 +654,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('speedlines').removeAttribute('data-on'); $('vignette').style.opacity = 0; $('torch').style.opacity = 0; $('torch').style.visibility = 'hidden'; coachKey = '';
     for (const b of bubbles) b.el.hidden = true;
     $('event').hidden = true; $('station').hidden = true; comboEl.hidden = true;
+    $('coach').hidden = true; $('coach').removeAttribute('data-danger');
     if ($('bossHud')) $('bossHud').hidden = true;
     if ($('perkPills')) { $('perkPills').hidden = true; $('perkPills').innerHTML = ''; }
     if ($('willBtn')) { $('willBtn').hidden = true; $('willBtn').removeAttribute('data-ready'); $('willBtn').removeAttribute('data-active'); }
