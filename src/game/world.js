@@ -4,16 +4,16 @@
 //  • Коридор (заборы, гаражи, хаты, дома, деревья…) — чанки по 40 м: пулы InstancedModel из common.glb,
 //    раскладка детерминирована номером чанка, позади — выгрузка в пул. В кадре нет аллокаций.
 //  • Символы городов (Держпром, Біла альтанка, Батьківщина-мати…) — отдельные GLB, грузятся лениво за ~700 м.
-import {
-  Group, Mesh, InstancedMesh, BoxGeometry, PlaneGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute,
-  MeshStandardMaterial, MeshLambertMaterial, MeshBasicMaterial, ShaderMaterial, PointsMaterial, Points, Color, Fog,
-  HemisphereLight, DirectionalLight, CanvasTexture, SRGBColorSpace, RepeatWrapping, AdditiveBlending, BackSide, Matrix4, MathUtils,
-  LineSegments, LineBasicMaterial,
+import { Group, Mesh, InstancedMesh, BoxGeometry, PlaneGeometry, SphereGeometry, CylinderGeometry, BufferGeometry, Float32BufferAttribute,
+  MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial, PointsMaterial, Points, Color, Fog, Vector2,
+  HemisphereLight, DirectionalLight, CanvasTexture, SRGBColorSpace, LinearSRGBColorSpace, RepeatWrapping, AdditiveBlending,
+  BackSide, DoubleSide, Matrix4, MathUtils, LineSegments, LineBasicMaterial, PMREMGenerator, Scene, BufferAttribute,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT_LIFT, RIM, loadKit, distantMaterials } from './kit.js';
 import { ROUTE, FINISH_AT } from './route.js';
 import { GRADE } from './post.js';
+import { WINTER } from '../season.js';
 
 export const LANE = 3.3;            // шаг колей, м
 export const LANES = [-LANE, 0, LANE];
@@ -55,14 +55,14 @@ const prng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 // Малюємо генераторами шматками (yield): bakeTextures() пече їх наперед між задачами, поки вантажаться моделі,
 // а World бере готове полотно (не допечене — домальовує одразу). Порядок rnd той самий — пікселі ті самі.
 function* gravelDraw(g) {
-  g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#626266'; g.fillRect(0, 0, 256, 256);
   const rnd = prng(7);
-  for (let i = 0; i < 700; i++) {
-    const v = 95 + rnd() * 105 | 0, w = rnd() < 0.5 ? 8 : -5;
-    const x = rnd() * 128, y = rnd() * 128, r = 1.2 + rnd() * 2.8;
-    g.fillStyle = 'rgba(20,20,26,.55)'; g.beginPath(); g.ellipse(x + 0.8, y + 0.9, r, r * 0.75, 0, 0, 7); g.fill();
-    g.fillStyle = `rgb(${v + w},${v},${v - w})`; g.beginPath(); g.ellipse(x, y, r, r * 0.75, rnd() * 3, 0, 7); g.fill();
-    if (i % 140 === 139) yield;
+  for (let i = 0; i < 2200; i++) {
+    const v = 88 + rnd() * 112 | 0, w = rnd() < 0.5 ? 9 : -6;
+    const x = rnd() * 256, y = rnd() * 256, r = 1.6 + rnd() * 4.2;
+    g.fillStyle = 'rgba(14,14,20,.58)'; g.beginPath(); g.ellipse(x + 1.1, y + 1.2, r, r * 0.72, 0, 0, 7); g.fill();
+    g.fillStyle = `rgb(${v + w},${v},${v - w})`; g.beginPath(); g.ellipse(x, y, r, r * 0.72, rnd() * 3, 0, 7); g.fill();
+    if (i % 440 === 439) yield;
   }
 }
 
@@ -81,7 +81,7 @@ function* groundDraw(g) {
   }
 }
 
-const GROUND = ['ground', 256, 256, groundDraw], GRAVEL = ['gravel', 128, 128, gravelDraw];
+const GROUND = ['ground', 256, 256, groundDraw], GRAVEL = ['gravel', 256, 256, gravelDraw];
 const canvases = {};
 function canvasOf([key, w, h, draw]) {
   if (!canvases[key]) { const c = document.createElement('canvas'); c.width = w; c.height = h; canvases[key] = { c, steps: draw(c.getContext('2d')) }; }
@@ -93,9 +93,53 @@ export async function bakeTextures(pause) {
   for (const spec of [GROUND, GRAVEL]) { const e = canvasOf(spec); while (!e.steps.next().done) await pause(); }
 }
 
-function repeatTex(c) { const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t; }
+function repeatTex(c, colorSpace = SRGBColorSpace) {
+  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = colorSpace; t.anisotropy = 4; return t;
+}
+function normalFromCanvas(c, strength = 2.4) {
+  const w = c.width, h = c.height;
+  const src = c.getContext('2d').getImageData(0, 0, w, h).data;
+  const outC = document.createElement('canvas'); outC.width = w; outC.height = h;
+  const og = outC.getContext('2d'), dst = og.createImageData(w, h);
+  const lum = (x, y) => {
+    const i = (((y + h) % h) * w + ((x + w) % w)) * 4;
+    return (src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11) / 255;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (lum(x + 1, y) - lum(x - 1, y)) * strength;
+    const dy = (lum(x, y + 1) - lum(x, y - 1)) * strength;
+    const inv = 1 / Math.hypot(-dx, -dy, 1);
+    const i = (y * w + x) * 4;
+    dst.data[i] = ((-dx * inv) * 0.5 + 0.5) * 255;
+    dst.data[i + 1] = ((-dy * inv) * 0.5 + 0.5) * 255;
+    dst.data[i + 2] = (inv * 0.5 + 0.5) * 255;
+    dst.data[i + 3] = 255;
+  }
+  og.putImageData(dst, 0, 0);
+  return repeatTex(outC, LinearSRGBColorSpace);
+}
 const gravelTexture = () => repeatTex(baked(GRAVEL));
+const gravelNormalTexture = () => normalFromCanvas(baked(GRAVEL), 2.8);
 const groundTexture = () => repeatTex(baked(GROUND));
+function sleeperCanvas() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 32;
+  const g = c.getContext('2d'), rnd = prng(31);
+  g.fillStyle = '#c8c4be'; g.fillRect(0, 0, 128, 32);
+  for (let y = 0; y < 32; y += 2) { const v = 165 + rnd() * 60 | 0; g.fillStyle = `rgb(${v},${v - 4},${v - 10})`; g.fillRect(0, y, 128, 1.5); }
+  for (const px of [18, 92]) { // сталеві підкладки кріплення рейок + болти
+    g.fillStyle = '#5a606c'; g.fillRect(px, 2, 18, 28);
+    g.fillStyle = '#2d3138'; g.fillRect(px + 2, 5, 4, 4); g.fillRect(px + 12, 23, 4, 4);
+  }
+  return c;
+}
+function coneTexture() {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 128;
+  const g = c.getContext('2d');
+  const r = g.createLinearGradient(0, 0, 0, 128);
+  r.addColorStop(0, 'rgba(255,255,255,0.55)'); r.addColorStop(0.35, 'rgba(255,255,255,0.16)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 32, 128);
+  return new CanvasTexture(c);
+}
 
 /** Поперечный градиент: тёмная середина, прозрачные края (тень-подложка вдоль насыпи). */
 function stripTexture() {
@@ -154,6 +198,11 @@ export class World {
     this.scene = scene; this.park = park; this.reduced = reduced;
     this.root = new Group(); scene.add(this.root);
     this.pal = 0; this.palFrom = 0; this.palTo = 0; this.palT = 1;
+    this.darkK = 0;
+    this.baseHemi = 1.55; this.baseKey = 1.8; this.baseMoon = 1.1;
+    this.baseFogNear = 40; this.baseFogFar = 240;
+    this.baseFogCol = new Color(0x141f45); this.darkFogCol = new Color(0x03060f);
+    this.baseHaloOp = 0.85; this.basePoolOp = 0.42; this.baseConeOp = 0.24;
     this.colors = {
       skyTop: new Color(), skyMid: new Color(), skyHor: new Color(), fog: new Color(), ground: new Color(), grass: new Color(), bed: new Color(),
       hemiSky: new Color(), hemiGround: new Color(), key: new Color(), moon: new Color(), lamp: new Color(), rim: new Color(),
@@ -169,9 +218,38 @@ export class World {
     this.applyPalette(0, 0, 1);
   }
 
+  buildEnv(renderer) {
+    if (!renderer) return;
+    try {
+      const pmrem = new PMREMGenerator(renderer);
+      const env = new Scene();
+      const sky = new Mesh(new BoxGeometry(20, 20, 20), new MeshBasicMaterial({ color: 0x162448, side: BackSide }));
+      const top = new Mesh(new PlaneGeometry(12, 12), new MeshBasicMaterial({ color: 0x3f64b8, side: DoubleSide }));
+      top.rotation.x = Math.PI / 2; top.position.y = 8;
+      const warmL = new Mesh(new PlaneGeometry(6, 3), new MeshBasicMaterial({ color: 0xffb861, side: DoubleSide }));
+      warmL.position.set(-7, 2.5, -2); warmL.rotation.y = Math.PI / 2;
+      const warmR = new Mesh(new PlaneGeometry(6, 3), new MeshBasicMaterial({ color: 0xffd28a, side: DoubleSide }));
+      warmR.position.set(7, 2.5, -2); warmR.rotation.y = -Math.PI / 2;
+      env.add(sky, top, warmL, warmR);
+      const rt = pmrem.fromScene(env, 0.04);
+      this.scene.environment = rt.texture;
+      this.scene.environmentIntensity = 0.72;
+      pmrem.dispose();
+      [sky, top, warmL, warmR].forEach((m) => { m.geometry.dispose(); m.material.dispose(); });
+    } catch { /* fallback без environment */ }
+  }
+
   buildLights() {
     this.hemi = new HemisphereLight(0xffffff, 0x222222, 1); this.scene.add(this.hemi);
-    this.key = new DirectionalLight(0xffffff, 1); this.key.position.set(9, 7, -6); this.scene.add(this.key); this.scene.add(this.key.target);
+    this.key = new DirectionalLight(0xffffff, 1);
+    this.key.position.set(11, 15, 6);
+    this.key.castShadow = true;
+    this.key.shadow.mapSize.set(512, 512);
+    const sc = this.key.shadow.camera;
+    sc.left = -15; sc.right = 15; sc.top = 18; sc.bottom = -12; sc.near = 1; sc.far = 62;
+    this.key.shadow.bias = -0.0005;
+    this.key.shadow.normalBias = 0.035;
+    this.scene.add(this.key); this.scene.add(this.key.target);
     this.moon = new DirectionalLight(0xffffff, 1); this.moon.position.set(-8, 14, 8); this.scene.add(this.moon); this.scene.add(this.moon.target);
     this.scene.fog = new Fog(0x000000, 30, 150);
   }
@@ -210,16 +288,17 @@ export class World {
 
   buildGround() {
     const gtex = groundTexture(); gtex.repeat.set(26, (VIEW + 120) / 16);
-    this.groundMat = new MeshLambertMaterial({ map: gtex, color: 0x111111 });
+    this.groundMat = new MeshStandardMaterial({ map: gtex, color: 0x111111, roughness: 0.96, metalness: 0.0 });
     this.ground = new Mesh(new PlaneGeometry(420, VIEW + 120), this.groundMat);
-    this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.34; this.root.add(this.ground);
+    this.ground.rotation.x = -Math.PI / 2; this.ground.position.y = -0.34; this.ground.receiveShadow = true; this.root.add(this.ground);
     const tex = gravelTexture(); tex.repeat.set(6, (VIEW + 60) / 2.5);
-    this.bedMat = new MeshLambertMaterial({ map: tex, color: 0x777777 });
+    const ntex = gravelNormalTexture(); ntex.repeat.set(6, (VIEW + 60) / 2.5);
+    this.bedMat = new MeshStandardMaterial({ map: tex, normalMap: ntex, normalScale: new Vector2(1.15, 1.15), color: 0x888888, roughness: 0.92, metalness: 0.04 });
     this.bed = new Mesh(new PlaneGeometry(LANE * 3 + 3.2, VIEW + 60), this.bedMat);
-    this.bed.rotation.x = -Math.PI / 2; this.bed.position.y = -0.24; this.root.add(this.bed);
+    this.bed.rotation.x = -Math.PI / 2; this.bed.position.y = -0.24; this.bed.receiveShadow = true; this.root.add(this.bed);
     const slope = new Mesh(new PlaneGeometry(2.4, VIEW + 60), this.bedMat);
     for (const sx of [-1, 1]) {
-      const m = slope.clone(); m.position.set(sx * ((LANE * 3 + 3.2) / 2 + 1.15), 0, -0.38); m.rotation.set(0, sx * 0.32, 0); this.bed.add(m);
+      const m = slope.clone(); m.position.set(sx * ((LANE * 3 + 3.2) / 2 + 1.15), 0, -0.38); m.rotation.set(0, sx * 0.32, 0); m.receiveShadow = true; this.bed.add(m);
     }
     // тень-подложка у подножия насыпи: тёмная мягкая полоса, «сажает» насыпь на землю
     this.aoMat = new MeshBasicMaterial({ color: 0x000000, map: stripTexture(), transparent: true, opacity: 0.5, depthWrite: false });
@@ -229,8 +308,10 @@ export class World {
 
   buildTrack() {
     const n = Math.ceil((VIEW + 60) / SLEEPER);
-    const sleeperMat = new MeshLambertMaterial({ color: 0xffffff });
+    const sc = sleeperCanvas();
+    const sleeperMat = new MeshStandardMaterial({ map: repeatTex(sc), normalMap: normalFromCanvas(sc, 1.8), normalScale: new Vector2(0.85, 0.85), color: 0xffffff, roughness: 0.82, metalness: 0.12 });
     this.sleepers = new InstancedMesh(new BoxGeometry(2.5, 0.14, 0.24), sleeperMat, n * 3);
+    this.sleepers.receiveShadow = true;
     const m = new Matrix4(), col = new Color();
     // шпали не однакові: дерево старе й нове, бетонні — сірі. Візерунок з періодом 20 шпал = крок «перескоку» колії
     const TONE_SEQ = [0, 1, 0, 2, 4, 0, 1, 3, 0, 4, 1, 0, 2, 0, 4, 1, 0, 3, 2, 0];
@@ -246,7 +327,8 @@ export class World {
       const b = new BoxGeometry(0.09, 0.15, VIEW + 60); b.translate(x + dx, -0.075, -(VIEW + 60) / 2 + 40); rails.push(b);
       const f = new BoxGeometry(0.16, 0.04, VIEW + 60); f.translate(x + dx, -0.13, -(VIEW + 60) / 2 + 40); rails.push(f);
     }
-    this.rails = new Mesh(mergeGeometries(rails), new MeshStandardMaterial({ color: 0xb8c0d0, metalness: 0.82, roughness: 0.22 }));
+    this.rails = new Mesh(mergeGeometries(rails), new MeshStandardMaterial({ color: 0xd8e0f0, metalness: 0.92, roughness: 0.16 }));
+    this.rails.receiveShadow = true;
     this.rails.frustumCulled = false;
     this.track = new Group(); this.track.add(this.sleepers, this.rails); this.root.add(this.track);
   }
@@ -272,6 +354,33 @@ export class World {
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pts, 3));
     this.wireMat = new LineBasicMaterial({ color: 0x0b1230, transparent: true, opacity: 0.85 });
     this.wires = new LineSegments(g, this.wireMat); this.wires.frustumCulled = false;
+    if (WINTER) {
+      const gPos = [], gCol = [], pal = [0xffd23f, 0xff9f43, 0xff5544, 0x35e08b], tc = new Color();
+      let ci = 0;
+      for (let z = 40; z > 40 - L; z -= this.mastPeriod) {
+        for (let b = 0; b <= 10; b++) {
+          const u = b / 10, x = MathUtils.lerp(-8.8, 8.8, u), y = 6.35 - Math.sin(u * Math.PI) * 0.95;
+          gPos.push(x, y, z);
+          tc.setHex(pal[ci++ % pal.length]);
+          gCol.push(tc.r, tc.g, tc.b);
+        }
+        for (const sx of [-13.2, 13.2]) {
+          for (let h = 0; h < 3; h++) {
+            gPos.push(sx, 2.1 + h * 0.95, z - 12);
+            tc.setHex(pal[(ci + h) % pal.length]);
+            gCol.push(tc.r, tc.g, tc.b);
+          }
+        }
+      }
+      const gg = new BufferGeometry();
+      gg.setAttribute('position', new Float32BufferAttribute(gPos, 3));
+      gg.setAttribute('color', new Float32BufferAttribute(gCol, 3));
+      this.garlands = new Points(gg, new PointsMaterial({
+        map: GLOW, size: 0.72, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, opacity: 0.95,
+      }));
+      this.garlands.frustumCulled = false;
+      this.catenary.add(this.garlands);
+    }
     this.root.add(this.catenary, this.wires);
   }
 
@@ -298,6 +407,17 @@ export class World {
     for (let i = 0; i < pos.length; i += 3) { const p = pool.clone(); p.translate(pos[i] * 0.62, -0.2, pos[i + 2]); pools.push(p); }
     this.lampGroup.add(new Mesh(mergeGeometries(pools), this.poolMat)); // одним вызовом вместо десятка
     this.lampGroup.children.at(-1).frustumCulled = false;
+    // об'ємні світлові конуси під ліхтарями — одним merge-мешем (0 зайвих draw call)
+    this.coneMat = new MeshBasicMaterial({
+      map: coneTexture(), color: 0xffd28a, transparent: true, opacity: 0.24,
+      depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+    });
+    const cone = new CylinderGeometry(0.22, 2.85, 5.1, 10, 1, true);
+    const cones = [];
+    for (let i = 0; i < pos.length; i += 3) { const c = cone.clone(); c.translate(pos[i], 2.55, pos[i + 2]); cones.push(c); }
+    const coneMesh = new Mesh(mergeGeometries(cones), this.coneMat);
+    coneMesh.frustumCulled = false;
+    this.lampGroup.add(coneMesh);
     // пилинки у повітрі під ліхтарями — глибина простору на 0,1 мс CPU
     const dp = [], dr = prng(53);
     for (let i = 0; i < 160; i++) dp.push((dr() - 0.5) * 26, 0.5 + dr() * 6.5, 40 - dr() * (VIEW + 80));
@@ -305,7 +425,26 @@ export class World {
     this.dustMat = new PointsMaterial({ map: GLOW, color: 0xffdca8, size: 0.22, transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending });
     this.dust = new Points(dg, this.dustMat); this.dust.frustumCulled = false;
     this.root.add(this.lampGroup, this.dust);
+    if (WINTER && !this.reduced) {
+      const SN = 280, sr = prng(79);
+      this.snowPos = new Float32Array(SN * 3);
+      this.snowPhase = new Float32Array(SN);
+      for (let i = 0; i < SN; i++) {
+        this.snowPos[i * 3] = (sr() - 0.5) * 28;
+        this.snowPos[i * 3 + 1] = 0.4 + sr() * 11.6;
+        this.snowPos[i * 3 + 2] = 8 - sr() * 83;
+        this.snowPhase[i] = sr() * Math.PI * 2;
+      }
+      const sg = new BufferGeometry();
+      sg.setAttribute('position', new BufferAttribute(this.snowPos, 3));
+      this.snowMat = new PointsMaterial({ map: GLOW, color: 0xeef6ff, size: 0.28, transparent: true, opacity: 0.78, depthWrite: false, blending: AdditiveBlending });
+      this.snow = new Points(sg, this.snowMat);
+      this.snow.frustumCulled = false;
+      this.scene.add(this.snow);
+    }
   }
+
+  setSnow(on) { if (this.snow) this.snow.visible = !!on; }
 
   // ---------------------------------------------------------------- коридор
   buildProps(kit) {
@@ -349,7 +488,7 @@ export class World {
       } else {
         this.put(ch, 'bushes', s * (11.8 + rnd() * 2), z(rnd() * 18), { rot: rnd() * 0.4 });
         this.put(ch, 'bushes', s * (12.2 + rnd() * 2), z(20 + rnd() * 18), { rot: rnd() * 0.4, scale: 0.8 + rnd() * 0.4 });
-        this.put(ch, rnd() < 0.5 ? 'poplar' : 'spruce', s * (13.5 + rnd() * 4), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.85 + rnd() * 0.35 });
+        this.put(ch, rnd() < (WINTER ? 0.72 : 0.5) ? 'spruce' : 'poplar', s * (13.5 + rnd() * 4), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.85 + rnd() * 0.35 });
       }
       // середня смуга: що за парканом — село, гаражі/склади чи місто. Перед символом міста — лише низьке, щоб його було видно
       const r2 = rnd();
@@ -369,7 +508,8 @@ export class World {
       } else if (r2 < 0.7 + u * 0.3 + 0.08) { // місто: хрущовки ближче, дев'ятиповерхівки далі
         this.put(ch, 'khrush', s * (24 + rnd() * 6), z(20), { rot: (rnd() - 0.5) * 0.1 });
       } else { // лісосмуга
-        for (let i = 0; i < 4; i++) this.put(ch, ['spruce', 'tree_round', 'poplar'][(rnd() * 3) | 0], s * (17 + rnd() * 12), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.5 });
+        const trees = WINTER ? ['spruce', 'spruce', 'tree_round', 'poplar'] : ['spruce', 'tree_round', 'poplar'];
+        for (let i = 0; i < 4; i++) this.put(ch, trees[(rnd() * trees.length) | 0], s * (17 + rnd() * 12), z(rnd() * CHUNK), { rot: rnd() * 6, scale: 0.8 + rnd() * 0.5 });
       }
       // дальній план: силует міста (у тумані), щільніший біля станцій
       if (rnd() < 0.25 + u * 0.6) this.put(ch, rnd() < 0.55 ? 'block9' : 'khrush', s * (52 + rnd() * 50), z(rnd() * CHUNK), { rot: (rnd() - 0.5) * 0.6, scale: 1 + rnd() * 0.5 });
@@ -425,14 +565,25 @@ export class World {
     this.skyMat.uniforms.top.value.copy(c.skyTop); this.skyMat.uniforms.mid.value.copy(c.skyMid); this.skyMat.uniforms.hor.value.copy(c.skyHor);
     const sun = L(A.sun, B.sun, t);
     this.skyMat.uniforms.sun.value = sun; this.skyMat.uniforms.moonK.value = 1 - sun;
+    this.baseFogCol.copy(c.fog);
     this.scene.fog.color.copy(c.fog);
     this.groundMat.color.copy(c.grass).lerp(c.ground, 0.35).multiplyScalar(2.8); this.bedMat.color.copy(c.bed).multiplyScalar(2.6);
-    this.hemi.color.copy(c.hemiSky); this.hemi.groundColor.copy(c.hemiGround); this.hemi.intensity = L(A.hemi[2], B.hemi[2], t);
-    this.key.color.copy(c.key); this.key.intensity = L(A.key[1], B.key[1], t);
-    this.moon.color.copy(c.moon); this.moon.intensity = L(A.moon[1], B.moon[1], t);
+    if (WINTER) {
+      this.groundMat.color.lerp(this.tmpA.set(0xd8e4f5), 0.58);
+      this.bedMat.color.lerp(this.tmpA.set(0xcbd6e8), 0.28);
+    }
+    this.baseHemi = L(A.hemi[2], B.hemi[2], t);
+    this.baseKey = L(A.key[1], B.key[1], t);
+    this.baseMoon = L(A.moon[1], B.moon[1], t);
+    this.hemi.color.copy(c.hemiSky); this.hemi.groundColor.copy(c.hemiGround); this.hemi.intensity = this.baseHemi;
+    this.key.color.copy(c.key); this.key.intensity = this.baseKey;
+    this.moon.color.copy(c.moon); this.moon.intensity = this.baseMoon;
     this.haloMat.color.copy(c.lamp); this.poolMat.color.copy(c.lamp);
+    if (this.coneMat) this.coneMat.color.copy(c.lamp);
     const night = 1 - sun;
-    this.haloMat.opacity = 0.85 * night; this.poolMat.opacity = 0.42 * night;
+    this.baseHaloOp = 0.85 * night; this.basePoolOp = 0.42 * night; this.baseConeOp = 0.24 * night;
+    this.haloMat.opacity = this.baseHaloOp; this.poolMat.opacity = this.basePoolOp;
+    if (this.coneMat) this.coneMat.opacity = this.baseConeOp;
     if (this.dustMat) this.dustMat.opacity = 0.14 + 0.26 * night;
     this.starMat.opacity = L(A.stars, B.stars, t);
     this.wireMat.color.copy(c.skyTop).multiplyScalar(0.5);
@@ -441,7 +592,33 @@ export class World {
     // корекція кадру: уночі тіні йдуть у колір туману міста і сильніша віньєтка, вранці — чистіше
     GRADE.lift.value.copy(c.fog).multiplyScalar(0.16 * night + 0.03);
     GRADE.vig.value = 0.16 + 0.14 * night; GRADE.sat.value = 1.08 + 0.06 * night; GRADE.con.value = 0.18 + 0.08 * sun;
-    this.scene.fog.near = L(A.fogNear, B.fogNear, t); this.scene.fog.far = L(A.fogFar, B.fogFar, t);
+    this.baseFogNear = L(A.fogNear, B.fogNear, t);
+    this.baseFogFar = L(A.fogFar, B.fogFar, t);
+    this.scene.fog.near = this.baseFogNear; this.scene.fog.far = this.baseFogFar;
+    if (this.darkK > 0.001) this.applyDarkness();
+  }
+
+  /** «Сліпий перегін»: темрява 0..1 — глушимо ліхтарі/небо, зближуємо туман під ліхтар Кирила. */
+  setDarkness(k) {
+    const clamped = MathUtils.clamp(k, 0, 1);
+    if (clamped === this.darkK) return;
+    this.darkK = clamped;
+    this.applyDarkness();
+  }
+
+  applyDarkness() {
+    const k = this.darkK;
+    const L = MathUtils.lerp;
+    this.hemi.intensity = L(this.baseHemi, 0.22, k);
+    this.key.intensity = L(this.baseKey, 0.16, k);
+    this.moon.intensity = L(this.baseMoon, 0.22, k);
+    this.scene.fog.near = L(this.baseFogNear, 12, k);
+    this.scene.fog.far = L(this.baseFogFar, 62, k);
+    this.scene.fog.color.copy(this.baseFogCol).lerp(this.darkFogCol, k);
+    this.haloMat.opacity = L(this.baseHaloOp, 0.14, k);
+    this.poolMat.opacity = L(this.basePoolOp, 0.06, k);
+    if (this.coneMat) this.coneMat.opacity = L(this.baseConeOp, 0.02, k);
+    if (this.scene.environment) this.scene.environmentIntensity = L(0.72, 0.18, k);
   }
 
   /** Плавный переход к палитре станции idx (по прибытии). */
@@ -461,8 +638,21 @@ export class World {
     this.ground.position.z = snap(16) - VIEW / 2 + 30;
     this.bed.position.z = snap(2.5) - (VIEW + 60) / 2 + 40;
     this.sky.position.copy(camera.position); this.stars.position.copy(camera.position);
-    this.key.position.set(9, 7, z - 6); this.key.target.position.set(0, 0, z - 20);
-    this.moon.position.set(-8, 14, z + 8); this.moon.target.position.set(0, 0, z - 10);
+    if (this.snow && this.snow.visible) {
+      const sp = this.snowPos, ph = this.snowPhase, cz = camera.position.z;
+      const zMin = cz - 75, zMax = cz + 8;
+      for (let i = 0; i < ph.length; i++) {
+        const i3 = i * 3;
+        sp[i3] += Math.sin(ph[i] + z * 0.08) * dt * 0.9;
+        sp[i3 + 1] -= dt * (2.2 + (ph[i] % 1.4));
+        if (sp[i3 + 1] < 0.2) sp[i3 + 1] = 12.0;
+        if (sp[i3 + 2] > zMax) sp[i3 + 2] -= 83;
+        else if (sp[i3 + 2] < zMin) sp[i3 + 2] += 83;
+      }
+      this.snow.geometry.attributes.position.needsUpdate = true;
+    }
+    this.key.position.set(11, 15, z + 6); this.key.target.position.set(0, 0, z - 12); this.key.target.updateMatrixWorld();
+    this.moon.position.set(-8, 14, z + 8); this.moon.target.position.set(0, 0, z - 10); this.moon.target.updateMatrixWorld();
     // свет города включается заранее (PAL_LEAD до перрона), чтобы город встречал в своей палитре; телепорт — сразу
     const jump = Math.abs(z - this.lastZ) > 60;
     let want = 0; for (let i = 0; i < ROUTE.length; i++) if (-z >= ROUTE[i].at - PAL_LEAD) want = i;
@@ -499,7 +689,7 @@ export class World {
       else this.put(ch, 'footbridge', 0, -S.at - 52);
     } else {
       // запасной вариант, пока common.glb не догрузился
-      const platMat = new MeshLambertMaterial({ color: 0x3a3f4c });
+      const platMat = new MeshStandardMaterial({ color: 0x3a3f4c, roughness: 0.88 });
       for (const sx of [-1, 1]) { const p = new Mesh(new BoxGeometry(5.2, 1.0, len), platMat); p.position.set(sx * 9.25, 0.2, 0); g.add(p); }
     }
     // одна табличка на обидва боки: 1024×256 з текстом — ~50 мс на телефоні, а станція будується й посеред забігу

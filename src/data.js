@@ -127,11 +127,13 @@ const live = {
     const r = await rpc('get_leaderboard', { p_period: period, p_limit: 20, p_device_id: deviceId() });
     return (r.entries || []).map((e) => ({ nick: e.nick || 'Гість', kg: Number(e.kg), distanceM: e.distance_m, honor: !!e.honor }));
   },
+  getEvent: () => rpc('get_event'),
   checkNick: (nick) => rpc('check_nick', { p_nick: nick }).catch((e) => ({ error: e.code })),
 };
 
 // ---------- Моки (только для ревью состояний) ----------
 const FAKE = [190, 183.2, 179.6, 176.1, 173.8, 171.0, 169.4, 166.7, 164.9]; // вигадані, лише для ?mock
+const EP11 = [190, 183, 180, 176, 175, 169, 166, 162, 156, 155, 150, 145]; // реальні ефіри 0–11 для ?mock=ep11
 function fakeBuckets(total) {
   const b = [];
   for (let kg = 70; kg <= 170; kg += 2) {
@@ -148,8 +150,8 @@ const mock = {
   cachedBoard: () => null,
   async getBoard() {
     await slow(500); failIfError();
-    const n = mockMode === 'start' ? 1 : FAKE.length;
-    const weighIns = FAKE.slice(0, n).map((kg, i) => ({ episode: i + 1, kg, airedOn: new Date(Date.UTC(2026, 9, 4 + i * 7)).toISOString().slice(0, 10) }));
+    const list = mockMode === 'ep11' ? EP11 : FAKE.slice(0, mockMode === 'start' ? 1 : FAKE.length);
+    const weighIns = list.map((kg, i) => ({ episode: mockMode === 'ep11' ? i : i + 1, kg, airedOn: new Date(Date.UTC(2026, 8, (mockMode === 'ep11' ? 27 : 34) + i * 7)).toISOString().slice(0, 10) }));
     const past = mockMode === 'closed' || mockMode === 'final';
     const finaleAt = past ? new Date(Date.now() - 3600e3).toISOString() : mockMode === 'start' ? null : '2027-01-03T17:00:00Z';
     return { startKg: 190, goalKg: 90, weighIns, finaleAt, forecastOpen: !past, resultPublished: mockMode === 'final', serverTime: new Date().toISOString() };
@@ -174,10 +176,15 @@ const mock = {
   },
   async getRecords(period) {
     await slow(600); failIfError();
-    if (mockMode === 'start' || (period === 'day' && mockMode !== 'many' && mockMode !== 'full')) return [];
+    if (mockMode === 'start' || (period === 'day' && mockMode !== 'many' && mockMode !== 'full' && mockMode !== 'ep11')) return [];
     const k = mockMode === 'many' ? 10 : 7;
     return NICKS.slice(0, k).map((nick, i) => ({ nick, kg: +(48.6 - i * 3.7 - (period === 'week' ? 0 : 6)).toFixed(1), distanceM: 9200 - i * 640, honor: i % 3 === 1 }));
   },
+  getEvent: async () => ({
+    ok: true, id: 'antibonus_ep11', active: true,
+    starts_at: '2026-12-17T00:00:00+02:00', ends_at: '2026-12-21T23:59:59+02:00',
+    server_time: new Date().toISOString(), goal_kg: 5000, total_kg: 1842, runs: 47, players: 21, heroes: 8,
+  }),
   checkNick: async (nick) => (/хуй|бля|пизд|fuck/i.test(nick) ? { error: 'nick_rejected' } : { nick: nick.trim().replace(/\s+/g, ' ') }),
 };
 

@@ -9,6 +9,7 @@ import {
   HemisphereLight, DirectionalLight, PointLight, BufferGeometry, Float32BufferAttribute, Points, PointsMaterial,
   LineSegments, LineBasicMaterial, ACESFilmicToneMapping, SRGBColorSpace, MathUtils, Vector3, DoubleSide, ShaderMaterial, UniformsLib,
 } from 'three';
+import { WINTER } from '../season.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STOP_Z = -9.5; // где останавливается кабина
@@ -215,7 +216,7 @@ export async function mountPlatform(host, kg = 190) {
   const floorGlow = glowTexture('rgba(255,170,90,0.55)', 'rgba(255,159,67,0)');
 
   // Перрон
-  const platMat = new MeshStandardMaterial({ color: 0x1a2246, roughness: 0.7, metalness: 0.1 });
+  const platMat = new MeshStandardMaterial({ color: WINTER ? 0x24305a : 0x1a2246, roughness: 0.7, metalness: 0.1 });
   const plat = new Mesh(new BoxGeometry(7, 1.2, 160), platMat); plat.position.set(-1.4, -0.6, -60); scene.add(plat);
   const tiles = new LineSegments(platformLines(), new LineBasicMaterial({ color: 0x232d58, transparent: true, opacity: 0.55 }));
   scene.add(tiles);
@@ -283,13 +284,41 @@ export async function mountPlatform(host, kg = 190) {
   stars.setAttribute('position', new Float32BufferAttribute(sp, 3));
   scene.add(new Points(stars, new PointsMaterial({ color: 0xbfc9ff, size: 0.5, sizeAttenuation: true, fog: false, transparent: true, opacity: 0.8 })));
 
-  // Пылинки под фонарями
+  // Пылинки под фонарями (взимку — м’який сніг + тепла гірлянда вздовж навісів)
   const dustGeo = new BufferGeometry();
   const dp = [];
-  for (let i = 0; i < 260; i++) dp.push(-3 + Math.random() * 5, Math.random() * 5.2, 6 - Math.random() * 40);
+  const dCount = WINTER ? 320 : 260;
+  for (let i = 0; i < dCount; i++) dp.push(-4 + Math.random() * 10, Math.random() * 6.5, 6 - Math.random() * 44);
   dustGeo.setAttribute('position', new Float32BufferAttribute(dp, 3));
-  const dust = new Points(dustGeo, new PointsMaterial({ map: glowTex, color: 0xffd9a0, size: 0.09, transparent: true, opacity: 0.7, blending: AdditiveBlending, depthWrite: false }));
+  const dust = new Points(dustGeo, new PointsMaterial({
+    map: glowTex,
+    color: WINTER ? 0xeef6ff : 0xffd9a0,
+    size: WINTER ? 0.15 : 0.09,
+    transparent: true,
+    opacity: WINTER ? 0.85 : 0.7,
+    blending: AdditiveBlending,
+    depthWrite: false,
+  }));
   scene.add(dust);
+  if (WINTER) {
+    const gp = [], gc = [], pal = [0xffd23f, 0xff9f43, 0xff5544, 0x35e08b], tc = new Color();
+    let ci = 0;
+    for (let i = 0; i < 8; i++) {
+      const z0 = 4 - i * 9.5, z1 = z0 - 9.5;
+      for (let s = 0; s < 6; s++) {
+        const u = s / 6;
+        gp.push(-2.15, 5.15 - Math.sin(u * Math.PI) * 0.55, MathUtils.lerp(z0, z1, u));
+        tc.setHex(pal[ci++ % pal.length]);
+        gc.push(tc.r, tc.g, tc.b);
+      }
+    }
+    const gg = new BufferGeometry();
+    gg.setAttribute('position', new Float32BufferAttribute(gp, 3));
+    gg.setAttribute('color', new Float32BufferAttribute(gc, 3));
+    scene.add(new Points(gg, new PointsMaterial({
+      map: glowTex, size: 0.42, vertexColors: true, transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false,
+    })));
+  }
 
   // Туман-дымка: крупные мягкие спрайты
   const mistTex = glowTexture('rgba(150,170,255,0.5)', 'rgba(150,170,255,0)');
@@ -352,7 +381,17 @@ export async function mountPlatform(host, kg = 190) {
       camera.rotateZ(sway * MathUtils.degToRad(0.6) * 0.5);
       hero.userData.breathe && (hero.userData.breathe.scale.y = 1 + Math.sin(t * 1.6) * 0.012);
       hero.userData.mixer?.update(dt);
-      dust.position.y = (t * 0.05) % 0.6; dust.rotation.y = Math.sin(t * 0.05) * 0.02;
+      if (WINTER) {
+        const dPos = dust.geometry.attributes.position.array;
+        for (let i = 0; i < dPos.length; i += 3) {
+          dPos[i + 1] -= dt * 0.85;
+          dPos[i] += Math.sin(t + i) * dt * 0.18;
+          if (dPos[i + 1] < 0) dPos[i + 1] = 6.5;
+        }
+        dust.geometry.attributes.position.needsUpdate = true;
+      } else {
+        dust.position.y = (t * 0.05) % 0.6; dust.rotation.y = Math.sin(t * 0.05) * 0.02;
+      }
       mists.forEach((m, i) => { m.position.x += Math.sin(t * 0.1 + i) * 0.004; });
       halos.forEach((h, i) => { h.material.opacity = 0.85 + Math.sin(t * 7 + i * 3) * 0.03 * (i === 2 ? 4 : 1); });
     } else {

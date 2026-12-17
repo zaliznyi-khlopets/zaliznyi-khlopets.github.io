@@ -1,4 +1,6 @@
 import { api, myForecast, mode, now } from './data.js';
+import { WINTER } from './season.js';
+if (WINTER) document.documentElement.dataset.winter = '1';
 import { track, trackPageOpen, watchSections } from './analytics.js';
 import { icons } from './icons.js';
 import { config } from './config.js';
@@ -79,6 +81,7 @@ const boardReady = loadBoard();
 boardReady.then((s) => initForecast({ board: s ? { startKg: board.startKg, currentKg: s.last.kg, resultPublished: board.resultPublished } : null }));
 later(() => import('./records.js').then((m) => m.initRecords()));
 later(() => import('./route.js').then((m) => { routeMod = m; m.initRoute(); }));
+later(() => import('./event.js').then((m) => m.initEvent()));
 
 let rt = 0;
 addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => board && renderTracks(board), 200); });

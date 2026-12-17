@@ -128,6 +128,15 @@ export const sfx = {
     }
   },
   finish() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f, 0.4, 0.08, i * 0.1)); },
+  parry() { if (!on()) return; tone('triangle', 880, 1760, 0.14, 0.16); tone('sine', 1320, 2093, 0.18, 0.12, 0.04); hiss(4200, 1800, 0.11, 0.14, 2.2); },
+  bossHit() { if (!on()) return; tone('sawtooth', 190, 75, 0.18, 0.14); tone('sine', 110, 48, 0.22, 0.24); hiss(1200, 240, 0.15, 0.18, 0.9, 'lowpass'); },
+  bossKo() { if (!on()) return; tone('sine', 140, 42, 0.45, 0.35); [523, 659, 784, 1046, 1568].forEach((f, i) => tone('triangle', f, f, 0.28, 0.1, i * 0.065)); },
+  ironMode() { if (!on()) return; tone('sawtooth', 165, 330, 0.36, 0.12); [220, 330, 440, 660].forEach((f, i) => tone('triangle', f, f * 1.12, 0.26, 0.09, i * 0.05)); },
+  perkPick() { if (!on()) return; [587, 880, 1175].forEach((f, i) => tone('sine', f, f, 0.2, 0.11, i * 0.055)); },
+  shockwave() { if (!on()) return; tone('sine', 220, 48, 0.26, 0.26); hiss(1400, 160, 0.24, 0.22, 0.7, 'lowpass'); },
+  gateGood() { if (!on()) return; [659, 988, 1318].forEach((f, i) => tone('triangle', f, f, 0.16, 0.1, i * 0.04)); },
+  jingle() { if (!on()) return; [1318, 1568, 2093, 2637].forEach((f, i) => tone(i % 2 ? 'sine' : 'triangle', f, f, 0.24, 0.09, i * 0.045)); hiss(5500, 3200, 0.08, 0.05, 3); },
+  gateBad() { if (!on()) return; tone('sawtooth', 180, 95, 0.28, 0.14); tone('square', 130, 82, 0.26, 0.09, 0.05); },
   /** Стук колёс: пара щелчков на каждый «стык». */
   clack() { hiss(3200, 1800, 0.035, 0.05, 2.5); hiss(3000, 1700, 0.035, 0.045, 2.5, 'bandpass', 0.09); },
   /** Гул ветра/рельсов, громкость 0..1 от скорости. */

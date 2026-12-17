@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "studio": "npx remotion studio src/index.ts",
-    "render": "npx remotion render PromoReels out/promo-video-only.mp4 --codec=h264 --pixel-format=yuv420p"
+    "render": "npx remotion render PromoReels out/promo-video-only.mp4 --codec=h264 --pixel-format=yuv420p",
+    "render:ep11": "npx remotion render PromoEp11 out/ep11-video-only.mp4 --codec=h264 --pixel-format=yuv420p",
+    "render:cover": "npx remotion still PromoEp11Cover out/zaliznyi-ep11-cover-wanted.png"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.400",

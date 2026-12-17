@@ -133,9 +133,11 @@ function showDone(focus) {
   const done = $('[data-forecast-done]');
   done.hidden = false;
   $('[data-mine-kg]').textContent = mine.kg;
-  $('[data-mine-note]').innerHTML = mine.nick
-    ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі 3&nbsp;січня. На&nbsp;того, хто вгадає найточніше, чекає особистий сюрприз від Кирила.`
-    : 'Побачимось на&nbsp;фіналі 3&nbsp;січня. Квиток збережено на&nbsp;цьому телефоні.';
+  $('[data-mine-note]').innerHTML = currentKg <= 145
+    ? `${mine.nick ? `${escapeHtml(mine.nick)}, п` : 'П'}ісля 11&nbsp;ефіру на&nbsp;табло ${fmtKg(currentKg)}&nbsp;кг. До&nbsp;3&nbsp;січня&nbsp;— тиша без камер. Твій прогноз у&nbsp;грі: кидай у&nbsp;сторіс і&nbsp;спитай друзів, хто ближче.`
+    : mine.nick
+      ? `${escapeHtml(mine.nick)}, побачимось на&nbsp;фіналі 3&nbsp;січня. На&nbsp;того, хто вгадає найточніше, чекає особистий сюрприз від Кирила.`
+      : 'Побачимось на&nbsp;фіналі 3&nbsp;січня. Квиток збережено на&nbsp;цьому телефоні.';
   $('[data-ticket-no]').textContent = `Квиток № ${String(Math.abs(hash(mine.at)) % 100000).padStart(5, '0')}`;
   highlightMine(mine.kg);
   // без preventScroll фокус перекручував сторінку: квиток стрибав під шапку, а «Підтримати банку» виїжджала з-під пальця

@@ -13,18 +13,29 @@ export const RIM = { color: new Color(0x6f8be0).multiplyScalar(0.35) };
 const RIM_U = { value: RIM.color };
 
 export function kitMaterials() {
-  const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.06 });
-  // игрушечные цвета не тонут в ночи: добавляем часть альбедо в эмиссию (дешевле, чем ещё один источник света);
-  // мягкий rim по краю силуэта отделяет вагоны и дома от тёмного фона — две строки в шейдере, без проходов
+  const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.44, metalness: 0.10 });
+  // контактне AO біля землі + легке зерно матеріалу + нічна підсвітка + контровий відблиск (0 зайвих проходів)
   paint.onBeforeCompile = (s) => {
     s.uniforms.uLift = PAINT_LIFT; s.uniforms.uRim = RIM_U;
+    s.vertexShader = s.vertexShader
+      .replace('void main() {', 'varying vec3 vWPos;\nvoid main() {')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+	vec4 _wp = vec4( transformed, 1.0 );
+	#ifdef USE_INSTANCING
+		_wp = instanceMatrix * _wp;
+	#endif
+	vWPos = ( modelMatrix * _wp ).xyz;`);
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', 'uniform float uLift;\nuniform vec3 uRim;\nvoid main() {')
+      .replace('void main() {', 'varying vec3 vWPos;\nuniform float uLift;\nuniform vec3 uRim;\nvoid main() {')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+	float gAo = mix( 0.72, 1.0, smoothstep( 0.0, 0.9, max( 0.0, vWPos.y ) ) );
+	float grain = 1.0 + 0.03 * sin( vWPos.x * 19.0 + vWPos.z * 17.0 ) * cos( vWPos.y * 23.0 );
+	diffuseColor.rgb *= gAo * grain;
 	totalEmissiveRadiance += diffuseColor.rgb * uLift;
-	float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-	totalEmissiveRadiance += uRim * (rimF * rimF * rimF) * (0.6 + 0.4 * diffuseColor.rgb);`);
+	float rimF = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
+	totalEmissiveRadiance += uRim * ( rimF * rimF * rimF ) * ( 0.6 + 0.4 * diffuseColor.rgb );`);
   };
+  paint.customProgramCacheKey = () => 'kit-paint-ao';
   return { paint, glow: new MeshBasicMaterial({ vertexColors: true, toneMapped: false }) };
 }
 
@@ -67,6 +78,7 @@ export async function loadKit(url, { onProgress, materials = kitMaterials() } = 
       const g = new Group(); g.name = name;
       for (const p of need(models, name).parts) {
         const m = new Mesh(p.geometry, p.glow ? materials.glow : materials.paint);
+        m.castShadow = !p.glow; m.receiveShadow = !p.glow;
         m.applyMatrix4(p.matrix);
         g.add(m);
       }
@@ -88,6 +100,7 @@ export class InstancedModel {
     this.object = new Group();
     this.meshes = model.parts.map((p) => {
       const im = new InstancedMesh(p.geometry, p.glow ? materials.glow : materials.paint, count);
+      im.castShadow = !p.glow; im.receiveShadow = !p.glow;
       im.frustumCulled = false; // инстансы разбросаны по трассе: сфера пересчитывалась бы каждый кадр
       im.count = 0; im.visible = false; // пустой пул не рисуется: в парке ~20 серий × 2 материала, занята малая часть
       this.object.add(im);

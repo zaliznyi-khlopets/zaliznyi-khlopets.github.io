@@ -23,6 +23,10 @@ export const ACHIEVEMENTS = [
   { id: 'limbo', title: 'Під дротами', text: '12 підкатів під балками за забіг', test: (r) => r.stats.slides >= 12 },
   { id: 'second', title: 'Друге дихання', text: 'Вирватися з рук тренера', test: (r) => r.stats.hearts >= 1 },
   { id: 'kyiv', title: 'Київ мій', text: 'Добігти до Києва', test: (r) => r.station >= KY },
+  { id: 'boss_slayer', title: 'Бос-кілер', text: 'Здолати боса на станції', test: (r) => (r.stats?.bosses || 0) >= 1 },
+  { id: 'all_bosses', title: 'Залізний локомотив', text: 'Здолати всіх 3 босів за один забіг', test: (r) => (r.stats?.bosses || 0) >= 3 },
+  { id: 'parry_master', title: 'Відбив!', text: 'Відбити атаку боса назад у ціль', test: (r) => (r.stats?.parries || 0) >= 1 },
+  { id: 'iron_will', title: 'Залізна воля', text: 'Активувати Залізний режим ульти', test: (r) => (r.stats?.ironModes || 0) >= 1 },
   { id: 'friend', title: 'Твоя черга була', text: 'Побити рекорд друга за посиланням', test: (r, c) => !!c.beatFriend },
 ];
 

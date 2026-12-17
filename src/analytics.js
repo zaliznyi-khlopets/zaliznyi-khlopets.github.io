@@ -1,7 +1,7 @@
 // Своя аналитика: без cookies и без баннера согласия, без персональных данных (docs/ANALYTICS.md).
 // Единственная точка входа: track(name, props). Всё остальное в проекте только зовёт её.
 //   - visitor — случайный id в localStorage, session — случайный id вкладки (sessionStorage); на сервере visitor хешируется с перцем
-//   - source — ТОЛЬКО категория (instagram | tiktok | telegram | other), user agent и referrer целиком не уходят
+//   - source — ТОЛЬКО категория (instagram | tiktok | telegram | threads | other), user agent и referrer целиком не уходят
 //   - события копятся и уходят пачкой (до 25) раз в пару секунд и при закрытии страницы; любая ошибка глотается
 //   - имена событий ограничены белым списком на сервере (supabase/migrations/*_analytics.sql), лишние молча отбрасываются
 import { supa, mode } from './data.js';
@@ -17,14 +17,14 @@ const off = mode !== 'live' || (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(locati
 let visitor = kv(localStorage, 'zk:vid'); if (!ok(visitor)) { visitor = rid(); kv(localStorage, 'zk:vid', visitor); }
 let session = kv(sessionStorage, 'zk:sid'); if (!ok(session)) { session = rid(); kv(sessionStorage, 'zk:sid', session); }
 
-/** Категория источника: вшитый браузер Instagram/TikTok/Telegram по user agent, затем utm_source, затем referrer. */
+/** Категория источника: вшитый браузер Threads/Instagram/TikTok/Telegram по user agent, затем utm_source, затем referrer. */
 export function detectSource() {
   const ua = navigator.userAgent || '';
-  const byUa = /Instagram/i.test(ua) ? 'instagram' : /musical_ly|BytedanceWebview|TikTok|trill/i.test(ua) ? 'tiktok' : /Telegram/i.test(ua) ? 'telegram' : null;
+  const byUa = /Barcelona|Threads/i.test(ua) ? 'threads' : /Instagram/i.test(ua) ? 'instagram' : /musical_ly|BytedanceWebview|TikTok|trill/i.test(ua) ? 'tiktok' : /Telegram/i.test(ua) ? 'telegram' : null;
   const utm = (q.get('utm_source') || '').toLowerCase();
-  const byUtm = /^(ig|insta)/.test(utm) ? 'instagram' : /^(tt|tiktok)/.test(utm) ? 'tiktok' : /^(tg|telegram|t\.me)/.test(utm) ? 'telegram' : null;
+  const byUtm = /^(th|threads)/.test(utm) ? 'threads' : /^(ig|insta)/.test(utm) ? 'instagram' : /^(tt|tiktok)/.test(utm) ? 'tiktok' : /^(tg|telegram|t\.me)/.test(utm) ? 'telegram' : null;
   let host = ''; try { host = document.referrer ? new URL(document.referrer).hostname : ''; } catch { /* пусто */ }
-  const byRef = /(^|\.)instagram\.com$/.test(host) ? 'instagram' : /(^|\.)tiktok\.com$/.test(host) ? 'tiktok' : /(^|\.)(t\.me|telegram\.org)$/.test(host) ? 'telegram' : null;
+  const byRef = /(^|\.)threads\.(net|com)$/.test(host) ? 'threads' : /(^|\.)instagram\.com$/.test(host) ? 'instagram' : /(^|\.)tiktok\.com$/.test(host) ? 'tiktok' : /(^|\.)(t\.me|telegram\.org)$/.test(host) ? 'telegram' : null;
   return { cat: byUa || byUtm || byRef || 'other', host };
 }
 const first = detectSource();

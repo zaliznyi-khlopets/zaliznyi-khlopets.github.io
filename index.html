@@ -181,7 +181,7 @@
       <div class="wrap troute">
         <div class="section__head reveal">
           <h2 id="marshrut-title" class="h2">Маршрут до&nbsp;фіналу</h2>
-          <p class="lead"><b class="troute__name">На&nbsp;нове життя.</b> <span data-route-lost hidden>Я&nbsp;вже скинув <b>0</b> і&nbsp;з&nbsp;колії не&nbsp;сходжу. </span>Ця банка на&nbsp;життя після шоу, щоб результат залишився зі&nbsp;мною назавжди. Старі штани вже тримаються на&nbsp;чесному слові, а&nbsp;футболки сидять як плащ. Кожна гривня штовхає «Тарпан» до&nbsp;фіналу і&nbsp;відкриває нове в&nbsp;грі для&nbsp;всіх.</p>
+          <p class="lead"><b class="troute__name">Домашній рейс.</b> <span data-route-lost hidden>Із&nbsp;табору&nbsp;— додому: я&nbsp;вже скинув <b>0</b> і&nbsp;з&nbsp;колії не&nbsp;сходжу. </span>Тепер зал, харчування й&nbsp;новий одяг&nbsp;— повністю на&nbsp;мені. Кожна гривня штовхає «Тарпан» до&nbsp;фіналу 3&nbsp;січня і&nbsp;відкриває нове в&nbsp;грі для&nbsp;всіх.</p>
         </div>
 
         <div class="troute__side" id="banka">
@@ -195,7 +195,7 @@
             <p class="tjar__meta" data-route-meta>Ціль 50&nbsp;000&nbsp;₴ до&nbsp;фіналу</p>
             <button class="btn btn--primary btn--block" type="button" data-card-open="jar"><span data-icon="heart"></span>Поповнити банку</button>
             <button class="btn btn--secondary btn--block" type="button" data-board-open>Сісти на&nbsp;потяг: код для&nbsp;ніку <span data-icon="ticket"></span></button>
-            <p class="tjar__tiers">Оплата в&nbsp;2&nbsp;кліки: картка, Apple Pay, Google Pay або крипто. Від&nbsp;50&nbsp;₴: іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴: твій нік на&nbsp;розтяжці над коліями в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті видно тільки рівень.</p>
+            <p class="tjar__tiers">Оплата в&nbsp;2&nbsp;кліки: картка, Apple Pay, Google Pay або крипто — підтримати Кирила на&nbsp;різдвяну підготовку до&nbsp;фіналу. Від&nbsp;50&nbsp;₴: іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴: твій нік на&nbsp;розтяжці над коліями в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті видно тільки рівень.</p>
           </div>
           <div class="myticket reveal" data-myticket hidden aria-live="polite"></div>
         </div>
@@ -213,16 +213,40 @@
       </div>
     </section>
 
-    <!-- 4. Гра -->
+    <!-- 4. Гра та івент -->
     <section class="section section--game" id="gra" aria-labelledby="gra-title">
-      <div class="wrap game-teaser reveal">
-        <div class="game-teaser__text">
-          <h2 id="gra-title" class="h2">Тепер за&nbsp;мене можна пограти</h2>
-          <p class="lead">Нічний перекус у&nbsp;депо і&nbsp;втеча від тренера по&nbsp;дахах потягів. Тут вага замість очок: що менше, то краще.</p>
-          <ul class="stations" aria-label="Маршрут гри">
-            <li>Лозова</li><li>Харків</li><li>Київ</li><li>Нове життя</li>
+      <div class="wrap game-stack">
+        <article class="evcard reveal" data-event hidden aria-labelledby="ev-title">
+          <div class="evcard__head">
+            <span class="evcard__badge"><i class="lamp-dot lamp-dot--amber"></i><span data-ev-badge>❄ Різдвяний експрес · Проти антибонусу</span></span>
+            <span class="label evcard__timer" data-ev-timer></span>
+          </div>
+          <h2 id="ev-title" class="h3 evcard__title" data-ev-title>Народні −5&nbsp;000&nbsp;кг у&nbsp;відповідь на&nbsp;антибонус</h2>
+          <p class="evcard__lead">На&nbsp;11&nbsp;ефірі мені дали антибонус, але гра триває. Кожен забіг на&nbsp;сайті додає кілограми в&nbsp;спільну ціль.</p>
+          <div class="evcard__meter">
+            <div class="evcard__nums">
+              <strong data-ev-kg>−0&nbsp;кг</strong>
+              <span data-ev-goal>із 5&nbsp;000&nbsp;кг</span>
+            </div>
+            <div class="evcard__bar" aria-hidden="true"><i data-ev-bar></i></div>
+            <p class="evcard__meta" data-ev-meta>Рахуємо забіги…</p>
+          </div>
+          <ul class="evcard__perks">
+            <li><b>від −45&nbsp;кг за&nbsp;забіг</b><span>лімітований золотий штамп «ПРОТИ АНТИБОНУСУ» на&nbsp;картці для&nbsp;сторіс</span></li>
+            <li><b>Топ-3 «Рейсу дня»</b><span>Кирило особисто відмічає у&nbsp;себе в&nbsp;Stories</span></li>
           </ul>
-          <a class="btn btn--primary" href="/game/" data-track="teaser_play">Грати за&nbsp;Кирила <span data-icon="play"></span></a>
+          <a class="btn btn--primary evcard__cta" href="/game/?utm_source=site&amp;utm_medium=event" data-track="event_play">Додати свої кг у&nbsp;грі <span data-icon="play"></span></a>
+        </article>
+
+        <div class="game-teaser reveal">
+          <div class="game-teaser__text">
+            <h2 id="gra-title" class="h2">Тепер за&nbsp;мене можна пограти</h2>
+            <p class="lead">Нічний перекус у&nbsp;депо і&nbsp;втеча від тренера по&nbsp;дахах потягів. Тут вага замість очок: що менше, то краще.</p>
+            <ul class="stations" aria-label="Маршрут гри">
+              <li>Лозова</li><li>Харків</li><li>Київ</li><li>Нове життя</li>
+            </ul>
+            <a class="btn btn--primary" href="/game/" data-track="teaser_play">Грати за&nbsp;Кирила <span data-icon="play"></span></a>
+          </div>
         </div>
       </div>
     </section>

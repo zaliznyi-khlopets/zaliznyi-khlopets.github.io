@@ -2,7 +2,8 @@
 export type AWindow = {
   visitors: number;
   funnel: { k: string; n: number }[];
-  sources: { instagram: number; tiktok: number; telegram: number; other: number };
+  sources: { instagram: number; threads?: number; tiktok: number; telegram: number; other: number };
+  campaigns?: { c: string; n: number }[];
   d1: { of: number; back: number };
   d7: { of: number; back: number };
   avenue: { seen: number; clicks: number; visitors: number };
@@ -20,6 +21,8 @@ const STEP: Record<string, string> = {
 };
 const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : "—");
 
+const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 function block(title: string, w: AWindow): string {
   const f = w.funnel.map((s, i) => `${i + 1}. ${STEP[s.k] ?? s.k}: ${s.n}${i ? ` (${pct(s.n, w.funnel[i - 1].n)})` : ""}`);
   const s = w.sources;
@@ -27,7 +30,8 @@ function block(title: string, w: AWindow): string {
   return [
     `<b>${title}</b>: ${w.visitors} унікальних`,
     ...f,
-    `Джерела: Instagram ${s.instagram} · TikTok ${s.tiktok} · Telegram ${s.telegram} · інше ${s.other}`,
+    `Джерела: Instagram ${s.instagram} · Threads ${s.threads ?? 0} · TikTok ${s.tiktok} · Telegram ${s.telegram} · інше ${s.other}`,
+    ...(w.campaigns?.length ? [`Кампанії: ${w.campaigns.map((x) => `${esc(x.c)} ${x.n}`).join(" · ")}`] : []),
     `Повернення: D1 ${ret(w.d1)} · D7 ${ret(w.d7)}`,
     `Avenue: побачили ${w.avenue.seen}, кліків ${w.avenue.clicks} (${w.avenue.visitors} унік.)`,
   ].join("\n");
