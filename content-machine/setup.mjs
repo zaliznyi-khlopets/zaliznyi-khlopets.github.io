@@ -191,6 +191,19 @@ function renderPage(port) {
         <label for="META_ACCESS_TOKEN"><span class="state-dot" data-dot="META_ACCESS_TOKEN"></span>Meta Access Token (для Instagram и Facebook)</label>
         <input id="META_ACCESS_TOKEN" type="password" autocomplete="off" placeholder="Вставь токен из Graph API Explorer" />
       </div>
+      <details style="margin-top:10px;border-top:0;padding-top:0;">
+        <summary>Чтобы токен жил 60 дней вместо 1 часа (App ID и App Secret из Settings -> Basic)</summary>
+        <div class="grid grid-2" style="margin-top:8px;">
+          <div>
+            <label for="META_APP_ID"><span class="state-dot" data-dot="META_APP_ID"></span>Meta App ID</label>
+            <input id="META_APP_ID" autocomplete="off" placeholder="Из Настройки приложения -> Основное" />
+          </div>
+          <div>
+            <label for="META_APP_SECRET"><span class="state-dot" data-dot="META_APP_SECRET"></span>Meta App Secret</label>
+            <input id="META_APP_SECRET" type="password" autocomplete="off" placeholder="Секрет приложения" />
+          </div>
+        </div>
+      </details>
       <div class="links" style="margin-top:10px;">
         <button class="btn-sec" type="button" id="metaDiscoverBtn">Найти мой Instagram и Facebook автоматически</button>
       </div>
@@ -415,20 +428,24 @@ function renderPage(port) {
       out.textContent = 'Ищу привязанные Instagram и Facebook...';
       try {
         const token = $('META_ACCESS_TOKEN').value.trim();
+        const appId = $('META_APP_ID')?.value.trim() || '';
+        const appSecret = $('META_APP_SECRET')?.value.trim() || '';
         const r = await fetch('/api/meta-discover', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ token }),
+          body: JSON.stringify({ token, appId, appSecret }),
         });
         const d = await r.json();
         if (!r.ok || !d.ok) throw new Error(d.error || 'Не удалось найти аккаунты');
         $('META_ACCESS_TOKEN').value = '';
+        if (appSecret && $('META_APP_SECRET')) $('META_APP_SECRET').value = '';
         await loadStatus();
         await runCheck();
+        const suffix = d.longLived ? ' · токен продлён на 60 дней' : (d.exchangeNote ? ' · ' + d.exchangeNote : '');
         if (d.mode === 'instagram_login') {
-          out.textContent = 'Найдено: Instagram @' + d.igUsername + ' (ID ' + d.igId + ', прямой вход Instagram)';
+          out.textContent = 'Найдено: Instagram @' + d.igUsername + ' (ID ' + d.igId + ', прямой вход Instagram)' + suffix;
         } else {
-          out.textContent = 'Найдено: FB "' + d.pageName + '" (ID ' + d.pageId + ')' + (d.igUsername ? ', IG @' + d.igUsername + ' (ID ' + d.igId + ')' : ' (IG пока не привязан к этой странице FB)');
+          out.textContent = 'Найдено: FB "' + d.pageName + '" (ID ' + d.pageId + ')' + (d.igUsername ? ', IG @' + d.igUsername + ' (ID ' + d.igId + ')' : ' (IG пока не привязан к этой странице FB)') + suffix;
         }
       } catch (e) {
         out.textContent = 'Ошибка: ' + e.message;
@@ -526,8 +543,37 @@ export function createSetupServer(envPath = DEFAULT_ENV_PATH) {
         if (!isAllowedHost(req)) return json(res, 403, { ok: false, error: 'Forbidden host' });
         const body = await readJsonBody(req);
         const env = await loadEnv(envPath);
-        const token = String(body.token || env.META_ACCESS_TOKEN || '').trim();
+        let token = String(body.token || env.META_ACCESS_TOKEN || '').trim();
+        const appId = String(body.appId || env.META_APP_ID || '').trim();
+        const appSecret = String(body.appSecret || env.META_APP_SECRET || '').trim();
         if (!token) return json(res, 400, { ok: false, error: 'Сначала вставь Meta Access Token' });
+
+        if (appId || appSecret) {
+          await saveEnv({ META_APP_ID: appId, META_APP_SECRET: appSecret }, envPath);
+        }
+
+        let longLived = false;
+        let exchangeNote = '';
+        if (!token.startsWith('IG') && appId && appSecret) {
+          try {
+            const exQ = new URLSearchParams({
+              grant_type: 'fb_exchange_token',
+              client_id: appId,
+              client_secret: appSecret,
+              fb_exchange_token: token,
+            });
+            const exR = await fetch(`https://graph.facebook.com/v21.0/oauth/access_token?${exQ}`);
+            const exD = await exR.json().catch(() => ({}));
+            if (exR.ok && exD.access_token) {
+              token = String(exD.access_token).trim();
+              longLived = true;
+            } else if (exD.error?.message) {
+              exchangeNote = `обмен на 60д не прошёл: ${exD.error.message}`;
+            }
+          } catch (e) {
+            exchangeNote = `обмен на 60д не прошёл: ${e.message}`;
+          }
+        }
 
         if (token.startsWith('IG')) {
           const iq = new URLSearchParams({ fields: 'user_id,username', access_token: token });
@@ -545,6 +591,8 @@ export function createSetupServer(envPath = DEFAULT_ENV_PATH) {
             igUsername: idata.username || igId,
             pageName: '',
             pageId: '',
+            longLived,
+            exchangeNote,
           });
         }
 
@@ -577,6 +625,8 @@ export function createSetupServer(envPath = DEFAULT_ENV_PATH) {
             pageName: picked.name,
             igId: '',
             igUsername: '',
+            longLived,
+            exchangeNote,
           });
         }
         return json(res, 200, {
@@ -585,6 +635,8 @@ export function createSetupServer(envPath = DEFAULT_ENV_PATH) {
           pageName: picked.name,
           igId: ig.id,
           igUsername: ig.username || ig.id,
+          longLived,
+          exchangeNote,
         });
       }
 

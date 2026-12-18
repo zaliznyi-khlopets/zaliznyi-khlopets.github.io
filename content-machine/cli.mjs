@@ -232,6 +232,20 @@ async function cmdInsights(env) {
   console.log(`- Последние в очереди: ${Array.isArray(recent) && recent.length ? recent.map((r) => `${r.slug}[${r.status}]`).join(', ') : 'очередь пуста'}`);
 }
 
+async function cmdWatch(intervalSec = 30) {
+  const sec = Math.max(5, Math.min(3600, Math.round(Number(intervalSec) || 30)));
+  console.log(`Content Machine watcher started (every ${sec}s). Reading content-machine/.env fresh on each tick.`);
+  for (;;) {
+    try {
+      const freshEnv = await loadEnv();
+      await cmdRun(false, freshEnv);
+    } catch (e) {
+      console.error(`[${new Date().toISOString()}] Watch tick error: ${e.message}`);
+    }
+    await new Promise((r) => setTimeout(r, sec * 1000));
+  }
+}
+
 const env = await loadEnv();
 const args = process.argv.slice(2);
 const cmd = args[0] || 'doctor';
@@ -239,8 +253,9 @@ const cmd = args[0] || 'doctor';
 if (cmd === 'doctor') await cmdDoctor(env);
 else if (cmd === 'enqueue') await cmdEnqueue(args[1], env);
 else if (cmd === 'run') await cmdRun(args.includes('--dry-run'), env);
+else if (cmd === 'watch') await cmdWatch(args[1]);
 else if (cmd === 'insights') await cmdInsights(env);
 else {
-  console.error(`Unknown command: ${cmd}. Use doctor | enqueue <file.json> | run [--dry-run] | insights`);
+  console.error(`Unknown command: ${cmd}. Use doctor | enqueue <file.json> | run [--dry-run] | watch [sec] | insights`);
   process.exitCode = 1;
 }
