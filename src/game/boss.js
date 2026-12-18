@@ -229,11 +229,12 @@ export class BossController {
   start(id, lap = 0) {
     const def = DEF_BY_ID[id];
     if (!def || this.active) return;
+    const rk = this.r.rookieCfg || { bossHpDelta: 0, bossCdK: 1, bossAmmoCd: 2.45, bossProjSpeedK: 1 };
     this.reset();
     this.active = true;
     this.id = id;
     this.lap = lap;
-    this.maxHp = def.baseHp + Math.min(3, lap);
+    this.maxHp = Math.max(3, def.baseHp + Math.min(3, lap) + (lap === 0 ? rk.bossHpDelta : 0));
     this.hp = this.maxHp;
     this.t = 0;
     this.bossLane = 1;
@@ -241,8 +242,8 @@ export class BossController {
     this.bossX = LANES[1];
     this.telegraphT = 0;
     this.telegraphLanes.length = 0;
-    this.attackCd = 1.05;
-    this.ammoCd = 1.65;
+    this.attackCd = 1.15 * rk.bossCdK;
+    this.ammoCd = Math.min(1.65, rk.bossAmmoCd * 0.72);
     this.gateCd = 0.22;
 
     this.r.clearAhead(160, false);
@@ -387,6 +388,7 @@ export class BossController {
     const def = DEF_BY_ID[this.id];
     const id = this.id, lap = this.lap;
     this.reset();
+    this.r.clearAhead(55, false);
     this.r.hitStop = 0.095;
     this.r.shake = 0.58;
     sfx.bossKo();
@@ -410,6 +412,7 @@ export class BossController {
   retreat() {
     const id = this.id;
     this.reset();
+    this.r.clearAhead(55, false);
     this.r.coachGap = 15;
     this.r.emit('boss', { active: false, ko: false, id });
     this.r.emit('popup', { text: 'Бос відступив', kind: 'good', label: 'біжи далі!' });
@@ -456,13 +459,14 @@ export class BossController {
     }
 
     // 3. Паттерни атак босів
+    const rk = r.rookieCfg || { bossCdK: 1, bossAmmoCd: 2.45, bossProjSpeedK: 1, coachPenK: 1 };
     this.attackCd -= dt;
     this.ammoCd -= dt;
-    const projSpeed = 16 + this.lap * 3.5;
+    const projSpeed = (16 + this.lap * 3.5) * rk.bossProjSpeedK;
 
     if (this.id === 1 || this.id === 2) {
       if (this.attackCd <= 0) {
-        this.attackCd = Math.max(1.05, (this.id === 2 ? 1.7 : 1.9) - this.lap * 0.15);
+        this.attackCd = Math.max(1.05, (this.id === 2 ? 1.7 : 1.9) - this.lap * 0.15) * rk.bossCdK;
         const safe = Math.floor(Math.random() * 3);
         const lanes = [0, 1, 2].filter((l) => l !== safe);
         this.targetLane = lanes[0];
@@ -471,7 +475,7 @@ export class BossController {
         for (const l of lanes) this.spawnProjectile(kind, l, 24, projSpeed, false);
       }
       if (this.ammoCd <= 0) {
-        this.ammoCd = 2.45;
+        this.ammoCd = rk.bossAmmoCd;
         const ammoLane = Math.floor(Math.random() * 3);
         this.spawnProjectile('dumbbell', ammoLane, 28, 12, true);
       }
@@ -508,14 +512,14 @@ export class BossController {
             r.emit('popup', { text: fmtDelta(pen), kind: 'bad', label: 'АНТИБОНУС!' });
           }
           this.gateWave = null;
-          this.gateCd = Math.max(0.85, 1.3 - this.lap * 0.15);
+          this.gateCd = Math.max(0.85, 1.3 - this.lap * 0.15) * rk.bossCdK;
         }
       } else {
         this.gateCd -= dt;
         if (this.gateCd <= 0) this.spawnGateWave();
       }
       if (this.attackCd <= 0) {
-        this.attackCd = 2.6;
+        this.attackCd = 2.6 * rk.bossCdK;
         const l = Math.floor(Math.random() * 3);
         this.spawnProjectile('burger', l, 24, projSpeed, false);
       }
@@ -577,7 +581,7 @@ export class BossController {
               } else {
                 const pen = 2.0 * (r.perks.has('riskX2') ? 1.35 : 1);
                 r.addKg(pen, true);
-                r.coachGap -= 3.2;
+                r.coachGap -= 3.2 * (rk.coachPenK ?? 1);
                 r.breakCombo();
                 r.shake = 0.38;
                 sfx.bad(); vibrate(35);

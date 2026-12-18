@@ -32,6 +32,7 @@ function detectMode() {
   if (/Instagram|Barcelona|Threads|musical_ly|BytedanceWebview|TikTok|trill|Telegram/i.test(ua)) return 'webview';
   const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (isIos && !/CriOS|FxiOS|EdgiOS/i.test(ua)) return 'ios';
+  if (/Android/i.test(ua)) return 'android_manual';
   return 'none';
 }
 
@@ -46,7 +47,8 @@ function openHelpDialog(mode) {
     });
   }
   const isWv = mode === 'webview';
-  const title = isWv ? 'Відкрий у браузері' : 'Додай на екран iPhone';
+  const isAndroid = mode === 'android_manual';
+  const title = isWv ? 'Відкрий у браузері' : isAndroid ? 'Додай на екран Android' : 'Додай на екран iPhone';
   const lead = isWv
     ? 'Instagram / TikTok не дозволяють встановлювати додатки всередині себе. Це займає 5 секунд:'
     : 'Додаток відкриватиметься на весь екран як звичайна гра з App Store:';
@@ -55,10 +57,15 @@ function openHelpDialog(mode) {
         'Натисни <b>•••</b> у правому верхньому чи нижньому кутку екрана',
         'Обери <b>«Відкрити в браузері»</b> (Chrome або Safari) — там кнопка «Встановити» спрацює в 1 клік',
       ]
-    : [
-        'Натисни кнопку <b>«Поділитися»</b> (квадрат зі стрілкою вгору) знизу екрана Safari',
-        'Прогорни трохи вниз і натисни <b>«На екран «Домів»»</b> → <b>«Додати»</b>',
-      ];
+    : isAndroid
+      ? [
+          'Натисни <b>⋮</b> у правому верхньому кутку браузера',
+          'Обери <b>«Додати на головний екран»</b> або <b>«Встановити додаток»</b> → <b>«Додати»</b>',
+        ]
+      : [
+          'Натисни кнопку <b>«Поділитися»</b> (квадрат зі стрілкою вгору) знизу екрана Safari',
+          'Прогорни трохи вниз і натисни <b>«На екран «Домів»»</b> → <b>«Додати»</b>',
+        ];
   helpDlg.innerHTML = `<div class="sheet__inner">
     <div class="sheet__head">
       <p class="h3" id="pwa-sheet-title">${title}</p>
@@ -71,7 +78,7 @@ function openHelpDialog(mode) {
   if (!helpDlg.open) helpDlg.showModal();
 }
 
-export function initPwa({ page = 'home', slotBtn = null } = {}) {
+export function initPwa({ page = 'home', slotBtn = null, slotBtns = [] } = {}) {
   registerSw();
 
   if (isStandalone()) {
@@ -83,9 +90,14 @@ export function initPwa({ page = 'home', slotBtn = null } = {}) {
     return { onGameEnd() {} };
   }
 
+  const buttons = [
+    ...(slotBtn ? [{ el: slotBtn, where: 'game_end', alwaysVisible: false }] : []),
+    ...slotBtns.filter((b) => b?.el),
+  ];
+
   let bar = null;
   let promptTrackedHome = false;
-  let promptTrackedEnd = false;
+  const promptTracked = new Set();
 
   const isDismissed = () => {
     const ts = Number(lsGet(DISMISS_KEY) || 0);
@@ -118,7 +130,7 @@ export function initPwa({ page = 'home', slotBtn = null } = {}) {
 
   function hideAll() {
     if (bar) bar.hidden = true;
-    if (slotBtn) slotBtn.hidden = true;
+    for (const b of buttons) b.el.hidden = true;
   }
 
   function ensureHomeBar() {
@@ -139,6 +151,12 @@ export function initPwa({ page = 'home', slotBtn = null } = {}) {
     });
   }
 
+  function trackPromptOnce(where, mode) {
+    if (promptTracked.has(where)) return;
+    promptTracked.add(where);
+    track('pwa_prompt', { where, mode });
+  }
+
   function syncUi() {
     const mode = detectMode();
     if (mode === 'installed' || mode === 'none') {
@@ -154,16 +172,14 @@ export function initPwa({ page = 'home', slotBtn = null } = {}) {
         track('pwa_prompt', { where: 'home_bar', mode });
       }
     }
-    if (slotBtn && !slotBtn.hidden) {
-      if (!promptTrackedEnd) {
-        promptTrackedEnd = true;
-        track('pwa_prompt', { where: 'game_end', mode });
-      }
+    for (const b of buttons) {
+      if (b.alwaysVisible) b.el.hidden = false;
+      if (!b.el.hidden) trackPromptOnce(b.where, mode);
     }
   }
 
-  if (slotBtn) {
-    slotBtn.addEventListener('click', () => triggerInstall('game_end'));
+  for (const b of buttons) {
+    b.el.addEventListener('click', () => triggerInstall(b.where));
   }
 
   if (page === 'home') {
@@ -191,13 +207,12 @@ export function initPwa({ page = 'home', slotBtn = null } = {}) {
 
   return {
     onGameEnd() {
-      if (!slotBtn) return;
       const mode = detectMode();
       const ok = mode !== 'installed' && mode !== 'none';
-      slotBtn.hidden = !ok;
-      if (ok && !promptTrackedEnd) {
-        promptTrackedEnd = true;
-        track('pwa_prompt', { where: 'game_end', mode });
+      for (const b of buttons) {
+        if (b.alwaysVisible) continue;
+        b.el.hidden = !ok;
+        if (ok) trackPromptOnce(b.where, mode);
       }
     },
   };

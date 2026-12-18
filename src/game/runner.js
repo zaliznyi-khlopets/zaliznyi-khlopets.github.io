@@ -14,6 +14,7 @@ import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain,
 import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
 import { pickPerkPair } from './perks.js';
+import { rookieConfig } from './rookie.js';
 import { WINTER } from '../season.js';
 
 export { speedAt, canLandOnTrain, isSideBlockedByTop };
@@ -202,7 +203,9 @@ export class Runner {
     this.skin = 'default';
     this.forceDark = null;
     this.perks = new Set();
-    this.will = 0; this.hitStop = 0; this.perkPause = false; this.perkOptions = null;
+    this.rookie = false;
+    this.rookieCfg = rookieConfig(false);
+    this.will = 0; this.hitStop = 0; this.perkPause = false; this.perkOptions = null; this.guidePause = false;
     this.tmpV = new Vector3();
     this.shake = 0;
     this.frameTimes = []; this.lowFor = 0;
@@ -246,7 +249,8 @@ export class Runner {
     };
     this.d = 0; this.kg = START_KG; this.lostKg = 0; this.shownKg = START_KG; this.time = 0;
     this.coachGap = 9; this.state = 'idle'; this.stationNext = 1; this.paused = false; this.shoutT = 0; this.clackD = 0;
-    this.will = 0; this.willSent = -1; this.hitStop = 0; this.perkPause = false; this.perkOptions = null;
+    this.rookie = this.rookie ?? false; this.rookieCfg = rookieConfig(this.rookie);
+    this.will = 0; this.willSent = -1; this.hitStop = 0; this.perkPause = false; this.perkOptions = null; this.guidePause = false;
     this.perks = new Set(); this.bossesTriggered = new Set(); this.nextExpressBossD = FINISH_AT + 480;
     this.nextGiftD = 320;
     this.darkBannerShown = false; this.darkK = 0; this.forceDark = null; this.skinSparksT = 0;
@@ -293,7 +297,11 @@ export class Runner {
     if (this.state !== 'idle') return;
     this.state = 'intro'; this.introT = quick ? 0.8 : 0;
     this.coach.object.visible = true; this.coach.play('Run');
-    this.coachGap = 16;
+    this.coachGap = this.rookieCfg.startCoachGap;
+    if (this.rookieCfg.startHearts > 0) {
+      this.p.hearts = Math.max(this.p.hearts, this.rookieCfg.startHearts);
+      this.emit('heart', { n: this.p.hearts });
+    }
     sfx.whistle();
     this.emit('shout', { text: 'КИРИЛЕ!!!' });
   }
@@ -311,6 +319,12 @@ export class Runner {
   stationReached() { let i = 0; STATIONS.forEach((s, k) => { if (this.d >= s.at) i = k; }); return i; }
 
   pause(v) { if (this.paused === v) return; this.paused = v; this.emit('pause', v); }
+  setRookie(on) { this.rookie = !!on; this.rookieCfg = rookieConfig(this.rookie); }
+  setGuidePause(on) {
+    this.guidePause = !!on;
+    if (this.guidePause) sfx.rumble(0);
+    else this.p.invulnT = Math.max(this.p.invulnT, 0.9);
+  }
   setSkin(id = 'default') { this.skin = id || 'default'; this.kirill.setSkin(this.skin); }
   setTarpanSponsors(nicks = []) {
     this.tarpanSponsors = [...new Set((Array.isArray(nicks) ? nicks : []).filter(Boolean))];
@@ -319,10 +333,10 @@ export class Runner {
   // ---------------------------------------------------------------- керування
   action(a) {
     if (a === 'perk1' || a === 'perk2') { if (this.perkPause) this.choosePerk(a === 'perk1' ? 0 : 1); return; }
-    if (a === 'pause') { if (this.state === 'run' && !this.perkPause) this.pause(!this.paused); return; }
+    if (a === 'pause') { if (this.state === 'run' && !this.perkPause && !this.guidePause) this.pause(!this.paused); return; }
     const p = this.p;
     if (a === 'jumpUp') { if (!p.ground && p.vy > 0) p.cut = true; return; }
-    if (this.state !== 'run' || this.paused || this.perkPause) return;
+    if (this.state !== 'run' || this.paused || this.perkPause || this.guidePause) return;
     if (a === 'ult') { this.activateIronWill(); return; }
     if (a === 'left' || a === 'right') {
       const dir = a === 'left' ? -1 : 1, to = p.lane + dir;
@@ -388,7 +402,7 @@ export class Runner {
   bump(dir, wall = false) {
     const p = this.p;
     if (p.invulnT > 0) return;
-    this.coachGap -= wall ? 2.5 : 6.0; this.stats.bumps++;
+    this.coachGap -= (wall ? 2.5 : 6.0) * this.rookieCfg.coachPenK; this.stats.bumps++;
     p.invulnT = 0.45; this.shake = 0.3; p.vx -= dir * 9;
     this.breakCombo();
     this.kirill.play(dir < 0 ? 'StrafeR' : 'StrafeL', { fade: 0.05, timeScale: 1.4 });
@@ -404,7 +418,7 @@ export class Runner {
     if (p.invulnT > 0) return;
     if (p.shieldT > 0) { this.saveByShield(o); return; }
     o.hit = true; p.invulnT = 0.9; p.stumbleT = 0.55; p.speedK = 0.42; this.shake = 0.45;
-    this.coachGap -= 5.5; this.stats.stumbles++;
+    this.coachGap -= 5.5 * this.rookieCfg.coachPenK; this.stats.stumbles++;
     this.breakCombo();
     this.kirill.play('StrafeL', { fade: 0.05, timeScale: 0.9 });
     sfx.bump(); vibrate([50, 30, 50]);
@@ -547,7 +561,7 @@ export class Runner {
   // ---------------------------------------------------------------- кадр
   frame(dt, render = true) {
     dt = Math.min(dt, 1 / 20);
-    if (!this.paused && !this.perkPause) {
+    if (!this.paused && !this.perkPause && !this.guidePause) {
       if (this.hitStop > 0) {
         this.hitStop = Math.max(0, this.hitStop - dt);
         this.updateFx(dt * 0.25);
@@ -575,7 +589,7 @@ export class Runner {
       }
     }
     if (!render) return;
-    const still = this.paused || this.perkPause || (this.endSent && this.endT > 3.4);
+    const still = this.paused || this.perkPause || this.guidePause || (this.endSent && this.endT > 3.4);
     if (!still || !this.pausedDrawn) this.draw();
     this.pausedDrawn = still;
     this.adaptQuality(dt);
@@ -585,7 +599,7 @@ export class Runner {
     this.introT += dt;
     if (this.introT > 0.35 && this.kirill.current !== this.kirill.actions.Run) this.kirill.play('Run', { fade: 0.25 });
     if (this.introT > 0.35) this.d += speedAt(0) * Math.min(1, (this.introT - 0.35) / 0.7) * dt;
-    this.coachGap = MathUtils.lerp(16, 10, Math.min(1, this.introT / 1.2));
+    this.coachGap = MathUtils.lerp(this.rookieCfg.startCoachGap, this.rookieCfg.introEndGap, Math.min(1, this.introT / 1.2));
     this.placeHeroes(dt);
     if (this.introT > 1.05) { this.state = 'run'; this.emit('run'); this.say('start'); }
   }
@@ -594,7 +608,8 @@ export class Runner {
     const p = this.p;
     const boost = p.boostT > 0;
     const diffK = Math.min(1.45, 1 + MathUtils.clamp((this.d - 600) / 1800, 0, 0.14) + this.expressLap * 0.08);
-    const vNom = speedAt(this.d) * diffK;
+    const rookieSpd = this.express ? this.rookieCfg.expressSpeedK : this.rookieCfg.speedK;
+    const vNom = speedAt(this.d) * diffK * rookieSpd;
     if (p.stumbleT > 0) p.stumbleT -= dt; else p.speedK += (1 - p.speedK) * Math.min(1, dt * 2.4);
     const v = vNom * p.speedK * (boost ? BOOST_K : p.ironT > 0 ? 1.18 : 1);
     this.speed = v;
@@ -675,10 +690,10 @@ export class Runner {
       }
     }
 
-    // «Сліпий перегін»: темрява + ліхтар Кирила перед Києвом (1780..2040 м) та періодично в Експресі
+    // «Сліпий перегін»: темрява + ліхтар Кирила перед Києвом (1780..2040 м) та періодично в Експресі (ніколи не накладається на боса)
     const wantDark = this.forceDark !== null
       ? !!this.forceDark
-      : ((d >= 1780 && d <= 2040) || (this.express && (d % 900) >= 420 && (d % 900) <= 640));
+      : (!this.boss.active && ((d >= 1780 && d <= 2040) || (this.express && (d % 900) >= 420 && (d % 900) <= 640)));
     this.darkK = MathUtils.clamp(this.darkK + (wantDark ? 1 : -1) * dt * 2.2, 0, 1);
     this.world.setDarkness(this.darkK);
     if (wantDark && !this.darkBannerShown && this.forceDark === null) {
@@ -1346,6 +1361,22 @@ export class Runner {
 
   // ---------------------------------------------------------------- фінали
   crash(o) {
+    const p = this.p;
+    if (p.hearts > 0) { // «Друге дихання» рятує і при зіткненні з вагоном/перешкодою
+      p.hearts--; this.stats.hearts++;
+      if (o) o.hit = true;
+      this.clearAhead(32, false);
+      this.coachGap = Math.max(this.coachGap, 15);
+      p.invulnT = 1.8; p.speedK = 1.1; p.stumbleT = 0; p.slideT = 0;
+      this.shake = 0.35;
+      sfx.power(); vibrate([30, 30, 60]);
+      this.burst(p.x, p.y + 1.1, -this.d, 0xff4d6a, 24, 4.8, 5.2);
+      this.triggerRing(p.x, p.y + 0.12, -this.d, 0xff4d6a);
+      this.say('second');
+      this.emit('popup', { text: 'Врятувався!', kind: 'power', label: 'друге дихання' });
+      this.emit('heart', { n: p.hearts, used: true });
+      return;
+    }
     this.state = 'dead'; this.endT = 0; this.endReason = 'crash'; this.crashO = o;
     this.coachCommanded = false; this.squatStarted = false;
     this.p.slideT = 0; this.p.stumbleT = 0;

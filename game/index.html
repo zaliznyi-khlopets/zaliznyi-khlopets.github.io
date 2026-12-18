@@ -159,7 +159,10 @@
   <section class="screen screen--start" id="start" hidden aria-labelledby="start-title">
     <header class="topbar">
       <a class="brand" href="/" aria-label="Залізний хлопець — на головну"><img src="/mark.svg" width="32" height="32" alt=""><span>Залізний хлопець</span></a>
-      <button class="icon-btn" type="button" data-sound aria-pressed="false" aria-label="Звук"><span data-icon="soundOff"></span></button>
+      <div class="topbar__actions">
+        <button class="topbar__pwa" type="button" id="installStartBtn" hidden><span aria-hidden="true">📲</span><span>Додаток</span></button>
+        <button class="icon-btn" type="button" data-sound aria-pressed="false" aria-label="Звук"><span data-icon="soundOff"></span></button>
+      </div>
     </header>
     <div class="gsheet">
       <p class="label label--shirt">Гра за&nbsp;Кирила</p>
@@ -170,6 +173,12 @@
         <div class="modes" role="group" aria-label="Режим">
           <button class="mode" type="button" id="modeDay" aria-pressed="true">Рейс дня</button>
           <button class="mode" type="button" id="modeFree" aria-pressed="false">Вільний забіг</button>
+        </div>
+        <div class="rookie" id="rookieBox">
+          <button class="rookie__btn" type="button" id="rookieToggle" aria-pressed="true">
+            <span class="rookie__lead"><b id="rookieTitle">🌱 Режим новачка</b><span id="rookieSub">+1 Друге дихання · спокійніший темп · підказки босів</span></span>
+            <span class="rookie__pill" id="rookiePill">УВІМК</span>
+          </button>
         </div>
         <div class="ticket__head"><span class="label" id="modeLabel">Одна траса на&nbsp;всіх</span><span class="label" id="seedLabel">№ —</span></div>
         <p class="run__route">Лозова <span aria-hidden="true">→</span><span class="sr-only">до</span> Нове&nbsp;життя</p>
@@ -200,6 +209,17 @@
         <button class="perkcard" type="button" id="perkOpt0"></button>
         <button class="perkcard" type="button" id="perkOpt1"></button>
       </div>
+    </div>
+  </section>
+
+  <!-- Інструктаж перед першою зустріччю з босом -->
+  <section class="screen screen--guide" id="bossGuide" hidden aria-labelledby="bossGuideTitle" role="dialog" aria-modal="true">
+    <div class="gsheet gsheet--card guidesheet">
+      <p class="label label--shirt" id="bossGuideBadge">БОС #1</p>
+      <h2 class="gsheet__title guidesheet__title" id="bossGuideTitle">Тренер на&nbsp;коліях</h2>
+      <p class="guidesheet__lead" id="bossGuideLead"></p>
+      <ul class="guidesheet__list" id="bossGuideList"></ul>
+      <button class="btn btn--primary btn--block" type="button" id="bossGuideGo" data-autofocus>Зрозуміло, в&nbsp;бій! <span data-icon="arrow"></span></button>
     </div>
   </section>
 
@@ -253,6 +273,7 @@
           <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Кинути виклик</button>
         </div>
         <p class="record__msg" id="shareMsg" role="status"></p>
+        <button class="btn btn--secondary btn--sm btn--block endcard__install" type="button" id="installAppBtn" hidden>📲 Додати гру на головний екран</button>
         <button class="btn btn--secondary btn--block endcard__jar" type="button" data-card-open="game_end"><span data-icon="heart"></span>Підтримати Кирила</button>
         <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#banka" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
       </div>
@@ -262,7 +283,6 @@
         <a class="btn btn--secondary btn--sm" href="/">На головну</a>
         <a class="btn btn--secondary btn--sm" href="/#rekordy">Рекорди</a>
       </div>
-      <button class="btn btn--secondary btn--sm btn--block endcard__install" type="button" id="installAppBtn" hidden>📲 Додати гру на екран</button>
       <a class="endcard__credit" id="endAvenue" href="https://avenue-digital.github.io/?utm_source=zaliznyi&amp;utm_medium=game_result&amp;utm_campaign=kirill" target="_blank" rel="noopener"><i class="avenue__dot" aria-hidden="true"></i><span>3D-гру зібрано в&nbsp;<b>Avenue Digital</b></span><span data-icon="arrow"></span></a>
     </div>
   </section>
