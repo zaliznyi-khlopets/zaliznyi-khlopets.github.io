@@ -17,6 +17,10 @@ import { prewarm } from './prewarm.js';
 import { installCutscene } from './cutscene.js';
 import { WINTER } from '../season.js';
 import { buildLadder, evalChase, overtakeMessage, endChaseSummary } from './chase.js';
+import {
+  ROOKIE_RUNS, resolveRookieEnabled, getBossGuide, shouldShowBossGuide,
+  readRookiePref, writeRookiePref, readSeenBosses, markBossSeen,
+} from './rookie.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
@@ -82,7 +86,13 @@ addEventListener('offline', paintOnline);
 paintOnline();
 flushQueue();
 trackPageOpen('game');
-const pwa = initPwa({ page: 'game', slotBtn: $('installAppBtn') });
+const pwa = initPwa({
+  page: 'game',
+  slotBtns: [
+    { el: $('installStartBtn'), where: 'game_start', alwaysVisible: true },
+    { el: $('installAppBtn'), where: 'game_end', alwaysVisible: false },
+  ],
+});
 
 // ---------------------------------------------------------------- нет WebGL
 // Отдельный пробный контекст не создаём (на SwiftShader это ~0,4 с главного потока): нет WebGL — Runner.create бросит, см. start()
@@ -171,6 +181,33 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   }; // для автотестів і консолі
   let depot = loadDepot();
   runner.setSkin(depot.skin);
+  let rookiePref = readRookiePref();
+  let rookieOn = resolveRookieEnabled({ runs: depot.runs, pref: rookiePref });
+  let seenBosses = readSeenBosses();
+  function syncRookieUi() {
+    rookieOn = resolveRookieEnabled({ runs: depot.runs, pref: rookiePref });
+    runner.setRookie(rookieOn);
+    const btn = $('rookieToggle');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', rookieOn);
+    if ($('rookiePill')) $('rookiePill').textContent = rookieOn ? 'УВІМК' : 'ВИМК';
+    if ($('rookieTitle')) $('rookieTitle').textContent = rookieOn ? '🌱 Режим новачка' : '🔥 Стандартний режим';
+    if ($('rookieSub')) {
+      $('rookieSub').textContent = rookieOn
+        ? (rookiePref === null && depot.runs < ROOKIE_RUNS
+            ? `Забіг ${depot.runs + 1} з ${ROOKIE_RUNS} · +1 Друге дихання · спокійніший темп`
+            : '+1 Друге дихання · спокійніший темп · підказки босів')
+        : 'Повний темп і складність босів · можна увімкнути';
+    }
+  }
+  $('rookieToggle')?.addEventListener('click', () => {
+    rookiePref = rookieOn ? 'off' : 'on';
+    writeRookiePref(rookiePref);
+    sfx.lane();
+    syncRookieUi();
+    track('rookie_toggle', { on: rookieOn ? 1 : 0 });
+  });
+  syncRookieUi();
   const daySeedV = seed;
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [], eventState = null;
   let dayEntries = [], dayMeKg = 0;
@@ -367,7 +404,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   });
   runner.on('boost', ({ on }) => $('speedlines').toggleAttribute('data-on', on && !reduced));
   runner.on('iron', ({ on }) => $('speedlines').toggleAttribute('data-on', (on || runner.p.boostT > 0) && !reduced));
-  runner.on('boss', ({ active, name, hp, maxHp, hint }) => {
+  runner.on('boss', ({ active, id, name, hp, maxHp, hint }) => {
     const hud = $('bossHud');
     if (!hud) return;
     if (!active) { hud.hidden = true; return; }
@@ -377,7 +414,31 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('bossHpText').textContent = `${hp} / ${maxHp}`;
     $('bossBar').style.transform = `scaleX(${maxHp > 0 ? Math.max(0, hp / maxHp).toFixed(4) : 0})`;
     $('bossHint').textContent = hint || '';
+    if (id && shouldShowBossGuide(id, seenBosses)) {
+      seenBosses = markBossSeen(id);
+      const guide = getBossGuide(id, { touch, winter: WINTER });
+      if (guide && $('bossGuide')) {
+        $('bossGuideBadge').textContent = guide.badge;
+        $('bossGuideTitle').textContent = guide.title;
+        $('bossGuideLead').textContent = guide.lead;
+        const list = $('bossGuideList');
+        list.innerHTML = '';
+        for (const item of guide.bullets) {
+          const li = document.createElement('li');
+          li.textContent = item;
+          list.append(li);
+        }
+        runner.setGuidePause(true);
+        show('bossGuide');
+      }
+    }
   });
+  function closeBossGuide() {
+    if (openScreen !== 'bossGuide') return;
+    show(null);
+    runner.setGuidePause(false);
+  }
+  $('bossGuideGo')?.addEventListener('click', closeBossGuide);
   runner.on('will', ({ pct, ready, active, left }) => {
     const btn = $('willBtn');
     if (!btn) return;
@@ -576,6 +637,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   $('restart').addEventListener('click', () => { runner.pause(false); again(); });
   addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return; // Escape закриває блок банки, а не паузу; Enter не перезапускає
+    if (openScreen === 'bossGuide' && ['Enter', 'Space', 'Escape', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); closeBossGuide(); return; }
     if (!$('gta').hidden && ['Escape', 'Space', 'Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); runner.skipEnd(); return; }
     if (e.code === 'Escape' && openScreen === 'pause') { e.preventDefault(); runner.pause(false); }
     // миттєвий рестарт з екрана результату: Enter, R або пробіл (не в полі ніку і не на іншій кнопці)
@@ -661,6 +723,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if ($('perkPills')) { $('perkPills').hidden = true; $('perkPills').innerHTML = ''; }
     if ($('willBtn')) { $('willBtn').hidden = true; $('willBtn').removeAttribute('data-ready'); $('willBtn').removeAttribute('data-active'); }
     if ($('perkModal')) $('perkModal').hidden = true;
+    if ($('bossGuide')) $('bossGuide').hidden = true;
+    runner.setGuidePause(false);
     clearTimeout(chaseFlashT);
     rivalBeaten = false; chasePassed = 0; chaseKey = '';
     if (rivalEl) {
@@ -700,6 +764,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const depotRes = saveDepotRun(result);
     depot = depotRes.depot;
     renderDepot();
+    syncRookieUi();
     // друг або лідерборд-гонка
     const er = $('endRival');
     if (rival) {
