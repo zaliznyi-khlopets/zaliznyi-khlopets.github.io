@@ -267,14 +267,17 @@
       </form>
       <p class="record__msg" id="freeNote" hidden>Рекорди дня доступні лише в&nbsp;«Рейсі дня», бо там траса однакова для&nbsp;всіх.</p>
       <div class="gsheet__cta">
+        <button class="btn btn--block endcard__jar" type="button" data-card-open="game_end">
+          <span class="endcard__jar-ico" aria-hidden="true"><span data-icon="heart"></span></span>
+          <span class="endcard__jar-txt"><b>Підтримати Кирила</b><small>2&nbsp;кліки · нік і&nbsp;скіни у&nbsp;3D-грі</small></span>
+        </button>
         <button class="btn btn--primary btn--block" type="button" id="again">Ще раз <span class="btn__kbd" aria-hidden="true">Enter</span><span data-icon="retry"></span></button>
         <div class="gsheet__row">
           <button class="btn btn--secondary btn--sm" type="button" id="shareCard"><span data-icon="share"></span>У&nbsp;сторіс</button>
           <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Кинути виклик</button>
         </div>
         <p class="record__msg" id="shareMsg" role="status"></p>
-        <button class="btn btn--secondary btn--sm btn--block endcard__install" type="button" id="installAppBtn" hidden>📲 Додати гру на головний екран</button>
-        <button class="btn btn--secondary btn--block endcard__jar" type="button" data-card-open="game_end"><span data-icon="heart"></span>Підтримати Кирила</button>
+        <button class="btn btn--secondary btn--sm btn--block endcard__install" type="button" id="installAppBtn" hidden>📲 Додати гру на&nbsp;головний екран</button>
         <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#banka" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
       </div>
       <div class="endcard__ach" id="endAch" hidden></div>
