@@ -73,6 +73,25 @@ export async function publishThreads(job, mediaUrl, env) {
   return { rootId: pub.id, replyIds: replies, topicTag: topicTag || null, hasVideo: Boolean(mediaUrl), permalink };
 }
 
+export async function fetchThreadsInsights(mediaId, env) {
+  const token = env.THREADS_ACCESS_TOKEN;
+  if (!token || !mediaId) return { ok: false, error: 'missing token or mediaId' };
+  try {
+    const q = new URLSearchParams({ metric: 'views,likes,replies,reposts,quotes', access_token: token });
+    const r = await fetch(`${THREADS}/${mediaId}/insights?${q}`);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) return { ok: false, error: d.error?.message || `HTTP ${r.status}` };
+    const out = { ok: true, views: 0, likes: 0, replies: 0, reposts: 0, quotes: 0 };
+    for (const row of Array.isArray(d.data) ? d.data : []) {
+      const val = Number(row.total_value?.value ?? row.values?.[0]?.value ?? 0) || 0;
+      if (row.name in out) out[row.name] = val;
+    }
+    return out;
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 export async function checkThreads(env) {
   const token = env.THREADS_ACCESS_TOKEN;
   if (!token) return { configured: false, ok: false, detail: 'missing THREADS_ACCESS_TOKEN' };

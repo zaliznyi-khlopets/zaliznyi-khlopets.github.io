@@ -5,6 +5,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport, formatFollowupCaption } from '../content-machine/validate.mjs';
+import { dueCheckpoints, summarizeSiteEvents, buildIntelligenceReport } from '../content-machine/analytics-report.mjs';
 import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
 import { igGraphBase } from '../content-machine/providers/meta.mjs';
 import { createSetupServer } from '../content-machine/setup.mjs';
@@ -200,4 +201,55 @@ test('formatPublishReport формує зрозумілий звіт із дет
   assert.match(cap, /Матеріал для сторіс \(1\/1\)<\/b> · Одразу після репосту/);
   assert.match(cap, /<code>https:\/\/kyrylo\.site\/game\/\?utm_source=ig<\/code>/);
   assert.match(cap, /<code>Грати за Кирила<\/code>/);
+});
+
+test('dueCheckpoints обирає вчасний інтервал (+1ч, +6ч, +24ч, +72ч) і не спамить старими', () => {
+  const pub = '2026-12-18T17:00:00Z';
+  assert.deepEqual(dueCheckpoints({ scheduled_at: pub }, new Date('2026-12-18T17:45:00Z')), []);
+  assert.equal(dueCheckpoints({ scheduled_at: pub }, new Date('2026-12-18T18:05:00Z'))[0].key, '1h');
+  assert.equal(
+    dueCheckpoints({ scheduled_at: pub, publish_log: { analytics_checkpoints: { '1h': { at: 'x' } } } }, new Date('2026-12-18T18:30:00Z')).length,
+    0,
+  );
+  assert.equal(dueCheckpoints({ scheduled_at: pub }, new Date('2026-12-19T18:00:00Z'))[0].key, '24h');
+});
+
+test('summarizeSiteEvents та buildIntelligenceReport рахують ліфт до/після, воронку й висновки', () => {
+  const startMs = Date.parse('2026-12-18T17:00:00Z');
+  const prevStartMs = Date.parse('2026-12-18T16:00:00Z');
+  const endMs = Date.parse('2026-12-18T18:00:00Z');
+  const events = [
+    { created_at: '2026-12-18T16:20:00Z', visitor: 'v0', name: 'page_open', source: 'instagram', props: {} },
+    { created_at: '2026-12-18T17:10:00Z', visitor: 'v1', name: 'page_open', source: 'threads', props: { c: 'ep11_wanted' } },
+    { created_at: '2026-12-18T17:11:00Z', visitor: 'v1', name: 'game_start', source: 'threads', props: {} },
+    { created_at: '2026-12-18T17:14:00Z', visitor: 'v1', name: 'run_end', source: 'threads', props: { kg: 46 } },
+    { created_at: '2026-12-18T17:15:00Z', visitor: 'v2', name: 'page_open', source: 'instagram', props: { c: 'ep11_wanted' } },
+    { created_at: '2026-12-18T17:16:00Z', visitor: 'v3', name: 'page_open', source: 'instagram', props: { c: 'ep11_wanted' } },
+    { created_at: '2026-12-18T17:17:00Z', visitor: 'v3', name: 'jar_open', source: 'instagram', props: {} },
+    { created_at: '2026-12-18T17:18:00Z', visitor: 'v3', name: 'cta_click', source: 'instagram', props: { id: 'pay_direct' } },
+  ];
+  const site = summarizeSiteEvents(events, { startMs, endMs, prevStartMs, campaign: 'ep11_wanted' });
+  assert.equal(site.prev.visitors, 1);
+  assert.equal(site.cur.visitors, 3);
+  assert.equal(site.visitorsLiftPct, 200);
+  assert.equal(site.cur.campaignVisitors, 3);
+  assert.equal(site.cur.runs, 1);
+  assert.equal(site.cur.totalKg, 46);
+  assert.equal(site.cur.donateClicks, 1);
+
+  const html = buildIntelligenceReport({
+    job: { slug: 'ep11', platforms: ['instagram', 'facebook'], utm_campaign: 'ep11_wanted', caption: 'Скинув 5 кг!' },
+    checkpoint: { key: '1h', hours: 1, title: 'Пульс старта (+1 год)' },
+    social: {
+      instagram: { ok: true, views: 420, reach: 310, likes: 38, comments: 6, saved: 9, shares: 5 },
+      facebook: { ok: true, views: 85, likes: 4, comments: 0 },
+    },
+    site,
+    now: new Date(endMs),
+  });
+  assert.match(html, /Аналітика: Пульс старта \(\+1 год\)/);
+  assert.match(html, /\+200%/);
+  assert.match(html, /Instagram Reels веде з відривом/);
+  assert.match(html, /Висновки й куди тиснути/);
+  assert.equal(/[—–]/.test(html), false);
 });

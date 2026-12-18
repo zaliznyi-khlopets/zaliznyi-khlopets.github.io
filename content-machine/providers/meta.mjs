@@ -113,6 +113,67 @@ export async function publishInstagramStory(job, mediaUrl, env) {
   return { containerId: created.id, mediaId: pub.id, isVideo };
 }
 
+async function parseIgInsights(base, mediaId, token, metrics) {
+  const r = await fetch(`${base}/${mediaId}/insights?${new URLSearchParams({ metric: metrics, access_token: token })}`);
+  const d = await r.json().catch(() => ({}));
+  return { r, d };
+}
+
+export async function fetchInstagramInsights(mediaId, env) {
+  const token = env.META_ACCESS_TOKEN;
+  if (!token || !mediaId) return { ok: false, error: 'missing token or mediaId' };
+  const base = igGraphBase(token);
+  try {
+    const [metaRes, ins1] = await Promise.all([
+      fetch(`${base}/${mediaId}?${new URLSearchParams({ fields: 'like_count,comments_count,permalink', access_token: token })}`),
+      parseIgInsights(base, mediaId, token, 'views,reach,saved,shares'),
+    ]);
+    const meta = await metaRes.json().catch(() => ({}));
+    let ins = ins1;
+    if ((!ins.r.ok || ins.d?.error) && /metric|views/i.test(String(ins.d?.error?.message || ''))) {
+      ins = await parseIgInsights(base, mediaId, token, 'plays,reach,saved,shares');
+    }
+    const out = {
+      ok: Boolean(metaRes.ok || ins.r.ok),
+      views: 0,
+      reach: 0,
+      saved: 0,
+      shares: 0,
+      likes: Number(meta.like_count || 0),
+      comments: Number(meta.comments_count || 0),
+      permalink: meta.permalink || null,
+    };
+    for (const row of Array.isArray(ins.d?.data) ? ins.d.data : []) {
+      const val = Number(row.total_value?.value ?? row.values?.[0]?.value ?? 0) || 0;
+      if (row.name === 'views' || row.name === 'plays') out.views = Math.max(out.views, val);
+      else if (row.name === 'reach' || row.name === 'saved' || row.name === 'shares') out[row.name] = val;
+    }
+    if (!out.ok) out.error = ins.d?.error?.message || meta.error?.message || 'IG insights unavailable';
+    return out;
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+export async function fetchFacebookInsights(videoId, env) {
+  const token = env.FB_PAGE_ACCESS_TOKEN || (!String(env.META_ACCESS_TOKEN || '').startsWith('IG') ? env.META_ACCESS_TOKEN : '');
+  if (!token || !videoId) return { ok: false, error: 'missing token or videoId' };
+  try {
+    const q = new URLSearchParams({ fields: 'views,likes.summary(true),comments.summary(true)', access_token: token });
+    const r = await fetch(`${FB_GRAPH}/${videoId}?${q}`);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) return { ok: false, error: d.error?.message || `HTTP ${r.status}` };
+    return {
+      ok: true,
+      views: Number(d.views || 0),
+      likes: Number(d.likes?.summary?.total_count || 0),
+      comments: Number(d.comments?.summary?.total_count || 0),
+    };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 export async function checkMeta(env) {
   const token = env.META_ACCESS_TOKEN;
   const igId = env.IG_USER_ID;
