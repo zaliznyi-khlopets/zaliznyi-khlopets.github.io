@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { validatePost } from '../content-machine/validate.mjs';
+import { validatePost, formatKyivSchedule, formatPlatforms } from '../content-machine/validate.mjs';
 import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
 import { igGraphBase } from '../content-machine/providers/meta.mjs';
 import { createSetupServer } from '../content-machine/setup.mjs';
@@ -133,4 +133,12 @@ test('всі локальні чернетки в content-machine/drafts про�
     const res = validatePost(post);
     assert.equal(res.ok, true, `${f}: ${res.errors.join('; ')}`);
   }
+});
+
+test('formatKyivSchedule та formatPlatforms форматують час по Києву зрозуміло для людини', () => {
+  const now = new Date('2026-12-18T16:30:00Z');
+  assert.equal(formatKyivSchedule('2026-12-18T17:30:00+00:00', now), 'Сьогодні, 18.12 о 19:30 (Київ)');
+  assert.equal(formatKyivSchedule('2026-12-19T12:00:00Z', now), 'Завтра, 19.12 о 14:00 (Київ)');
+  assert.equal(formatKyivSchedule('2026-12-21T17:00:00Z', now), '21.12 о 19:00 (Київ)');
+  assert.equal(formatPlatforms(['instagram', 'facebook']), 'Instagram Reels, Facebook Reels');
 });

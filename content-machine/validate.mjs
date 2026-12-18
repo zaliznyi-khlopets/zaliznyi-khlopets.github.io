@@ -2,6 +2,48 @@
 
 export const ALLOWED_PLATFORMS = ['instagram', 'facebook', 'threads', 'youtube', 'tiktok'];
 
+const PLATFORM_LABELS = {
+  instagram: 'Instagram Reels',
+  facebook: 'Facebook Reels',
+  threads: 'Threads',
+  youtube: 'YouTube Shorts',
+  tiktok: 'TikTok',
+};
+
+const kyivDayFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Kyiv',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const kyivPartsFmt = new Intl.DateTimeFormat('uk-UA', {
+  timeZone: 'Europe/Kyiv',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+export function formatPlatforms(platforms) {
+  return (Array.isArray(platforms) ? platforms : []).map((p) => PLATFORM_LABELS[p] || p).join(', ');
+}
+
+/** Людяний формат дати/часу за Києвом: «Сьогодні, 18.12 о 19:30 (Київ)» / «Завтра, 19.12 о 14:00 (Київ)». */
+export function formatKyivSchedule(iso, now = new Date()) {
+  const dt = new Date(iso);
+  if (!Number.isFinite(dt.getTime())) return String(iso || '');
+  const parts = Object.fromEntries(kyivPartsFmt.formatToParts(dt).map((p) => [p.type, p.value]));
+  const ddmm = `${parts.day}.${parts.month}`;
+  const hhmm = `${parts.hour}:${parts.minute}`;
+  const targetDay = kyivDayFmt.format(dt);
+  const todayDay = kyivDayFmt.format(now);
+  const tomorrowDay = kyivDayFmt.format(new Date(now.getTime() + 86400e3));
+  const prefix = targetDay === todayDay ? 'Сьогодні, ' : targetDay === tomorrowDay ? 'Завтра, ' : '';
+  return `${prefix}${ddmm} о ${hhmm} (Київ)`;
+}
+
 /** Проверяет пост перед постановкой в очередь или публикацией. Возвращает { ok, errors }. */
 export function validatePost(post, opts = {}) {
   const errors = [];
