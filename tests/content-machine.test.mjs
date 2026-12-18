@@ -149,3 +149,15 @@ test('validatePost перевіряє Threads topic_tag за правилами 
   assert.equal(validatePost({ ...VALID_POST, topic_tag: 'A & B' }).ok, false);
   assert.equal(validatePost({ ...VALID_POST, topic_tag: 'A'.repeat(51) }).ok, false);
 });
+
+test('validatePost та formatPlatforms підтримують instagram_story', () => {
+  const story = {
+    slug: 'ep11-story-1',
+    platforms: ['instagram_story'],
+    media_path: 'promo/out/stories/ep11-story-1-teaser.png',
+    caption: 'Новий Reels вже в стрічці!',
+    scheduled_at: '2026-12-18T19:35:00+02:00',
+  };
+  assert.equal(validatePost(story).ok, true);
+  assert.equal(formatPlatforms(['instagram_story']), 'Instagram Stories');
+});

@@ -1,9 +1,10 @@
 // Предполётная проверка постов контент-машины: лимит хештегов IG, запрет тире (—/–) и локальный NDA-фильтр.
 
-export const ALLOWED_PLATFORMS = ['instagram', 'facebook', 'threads', 'youtube', 'tiktok'];
+export const ALLOWED_PLATFORMS = ['instagram', 'instagram_story', 'facebook', 'threads', 'youtube', 'tiktok'];
 
 const PLATFORM_LABELS = {
   instagram: 'Instagram Reels',
+  instagram_story: 'Instagram Stories',
   facebook: 'Facebook Reels',
   threads: 'Threads',
   youtube: 'YouTube Shorts',
