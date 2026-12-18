@@ -74,8 +74,19 @@ export function validatePost(post, opts = {}) {
     post.title,
     post.caption,
     post.first_comment,
+    post.topic_tag,
     ...(Array.isArray(post.thread_replies) ? post.thread_replies : []),
   ].filter((x) => typeof x === 'string' && x.length > 0);
+
+  if (post.topic_tag !== undefined && post.topic_tag !== null) {
+    if (typeof post.topic_tag !== 'string') {
+      errors.push('topic_tag must be a string');
+    } else {
+      const tag = post.topic_tag.trim();
+      if (tag.length > 50) errors.push(`Threads topic_tag must be <= 50 chars (found ${tag.length})`);
+      if (/[#&.]/.test(tag)) errors.push('Threads topic_tag cannot contain #, &, or .');
+    }
+  }
 
   for (const txt of textParts) {
     if (/[—–]/.test(txt)) {

@@ -36,6 +36,8 @@ export async function publishThreads(job, mediaUrl, env) {
     text: job.caption,
     access_token: token,
   };
+  const topicTag = String(job.topic_tag || job.publish_log?.topic_tag || '').trim();
+  if (topicTag) createParams.topic_tag = topicTag;
   if (mediaUrl) createParams.video_url = mediaUrl;
 
   const created = await threadsPost(`/${userId}/threads`, createParams);

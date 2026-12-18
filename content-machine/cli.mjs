@@ -72,6 +72,7 @@ async function cmdEnqueue(fileArg, env) {
 
   const baseUrl = env.SUPABASE_URL.replace(/\/+$/, '');
   const publishLog = Array.isArray(post.thread_replies) ? { thread_replies: post.thread_replies } : {};
+  if (post.topic_tag?.trim()) publishLog.topic_tag = post.topic_tag.trim();
   const payload = {
     slug: post.slug,
     platforms: post.platforms,
@@ -98,6 +99,7 @@ async function cmdEnqueue(fileArg, env) {
   const preview = [
     `🆕 <b>Пост на підтвердження</b>`,
     `📍 ${esc(formatPlatforms(row.platforms))}\n🕒 Час: <b>${esc(formatKyivSchedule(row.scheduled_at))}</b>`,
+    post.topic_tag?.trim() ? `🏷 Тема Threads: ${esc(post.topic_tag.trim())}` : '',
     row.title ? `Заголовок: ${esc(row.title)}` : '',
     esc(row.caption.slice(0, 1200)),
     row.first_comment ? `💬 Перший коментар:\n${esc(row.first_comment)}` : '',
@@ -147,7 +149,7 @@ async function cmdRun(dryRun, env) {
   for (const job of jobs) {
     console.log(`${dryRun ? '[DRY RUN] ' : ''}Processing ${job.slug} (${job.platforms.join(', ')})`);
     const check = validatePost(
-      { ...job, thread_replies: job.publish_log?.thread_replies },
+      { ...job, topic_tag: job.publish_log?.topic_tag, thread_replies: job.publish_log?.thread_replies },
       { ndaRegex: env.NDA_BLOCK_REGEX },
     );
     if (!check.ok) {

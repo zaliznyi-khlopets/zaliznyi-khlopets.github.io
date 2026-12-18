@@ -142,3 +142,10 @@ test('formatKyivSchedule та formatPlatforms форматують час по �
   assert.equal(formatKyivSchedule('2026-12-21T17:00:00Z', now), '21.12 о 19:00 (Київ)');
   assert.equal(formatPlatforms(['instagram', 'facebook']), 'Instagram Reels, Facebook Reels');
 });
+
+test('validatePost перевіряє Threads topic_tag за правилами API', () => {
+  assert.equal(validatePost({ ...VALID_POST, topic_tag: 'Зважені та щасливі' }).ok, true);
+  assert.equal(validatePost({ ...VALID_POST, topic_tag: '#зважені' }).ok, false);
+  assert.equal(validatePost({ ...VALID_POST, topic_tag: 'A & B' }).ok, false);
+  assert.equal(validatePost({ ...VALID_POST, topic_tag: 'A'.repeat(51) }).ok, false);
+});
