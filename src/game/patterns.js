@@ -29,6 +29,11 @@ export function canLandOnTrain(top, y, prevY = y, margin = 0.85) {
 export function isSideBlockedByTop(top, y, margin = 0.75) {
   return y < top - margin;
 }
+export function resolveJunkCollision({ boostT = 0, ironT = 0 } = {}) {
+  if (ironT > 0) return 'smash_iron';
+  if (boostT > 0) return 'sweep_boost';
+  return 'harm';
+}
 const K_MIN = heavyK(250);
 
 /** Висота над стартом через t с після відриву; short — коротке натискання. */

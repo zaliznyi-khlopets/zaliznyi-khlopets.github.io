@@ -10,7 +10,7 @@ import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
 import { sfx, vibrate } from './audio.js';
 import { Fxaa, GRADE } from './post.js';
-import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain, isSideBlockedByTop } from './patterns.js';
+import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain, isSideBlockedByTop, resolveJunkCollision } from './patterns.js';
 import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
 import { pickPerkPair } from './perks.js';
@@ -926,6 +926,12 @@ export class Runner {
       }
       if (magnet && it.good && dz < 16 && dz > -1) { it.fly = 0.01; it.fx = LANES[it.lane]; it.fy = it.y; it.fz = -it.d; continue; }
       if (dz > 1.2 || dz < -1.0) continue;
+      if (boost && !it.good && !it.power) {
+        it.taken = true;
+        this.freePickup(it);
+        this.burst(LANES[it.lane], it.y + 0.5, -it.d, 0xffd23f, 8, 2.8, 3.0);
+        continue;
+      }
       const dx = Math.abs(LANES[it.lane] - p.x);
       const top = p.y + (p.slideT > 0 ? 0.9 : 1.8);
       if (!boost && (dx > 1.3 || it.y + 0.4 < p.y - 0.2 || it.y > top + 0.35)) continue;
@@ -965,22 +971,28 @@ export class Runner {
       this.addWill(4 * this.mult);
       sfx.good(this.mult); vibrate(10);
       this.emit('popup', { text: fmtDelta(kg), kg, kind: 'good', label: def.label });
-    } else if (p.ironT > 0) {
-      this.burst(px, py, pz, 0xffd23f, 18, 4.0, 4.6);
-      this.addKg(-1.5, true);
-      sfx.good(1.5); vibrate(14);
-      this.emit('popup', { text: '−1,5 кг', kind: 'power', label: `РОЗТРОЩИВ ${def.label.toUpperCase()}!` });
     } else {
-      this.burst(px, py, pz, 0xff5544, 14, 3.4, 3.6);
-      this.stats.bad++; this.stats.junk++; if (it.kind === 'burger') this.stats.burgers++;
-      this.breakCombo();
-      const pen = def.kg * (this.perks.has('riskX2') ? 1.35 : 1);
-      this.addKg(pen, true);
-      this.coachGap -= def.coach;
-      sfx.bad(); vibrate(35);
-      this.say('junk');
-      this.emit('popup', { text: fmtDelta(pen), kg: pen, kind: 'bad', label: def.label });
-      if (this.coachGap <= 1.2) this.caught();
+      const mode = resolveJunkCollision(p);
+      if (mode === 'smash_iron') {
+        this.burst(px, py, pz, 0xffd23f, 18, 4.0, 4.6);
+        this.addKg(-1.5, true);
+        sfx.good(1.5); vibrate(14);
+        this.emit('popup', { text: '−1,5 кг', kind: 'power', label: `РОЗТРОЩИВ ${def.label.toUpperCase()}!` });
+      } else if (mode === 'sweep_boost') {
+        this.burst(px, py, pz, 0xffd23f, 12, 3.4, 3.8);
+        return;
+      } else {
+        this.burst(px, py, pz, 0xff5544, 14, 3.4, 3.6);
+        this.stats.bad++; this.stats.junk++; if (it.kind === 'burger') this.stats.burgers++;
+        this.breakCombo();
+        const pen = def.kg * (this.perks.has('riskX2') ? 1.35 : 1);
+        this.addKg(pen, true);
+        this.coachGap -= def.coach * this.rookieCfg.coachPenK;
+        sfx.bad(); vibrate(35);
+        this.say('junk');
+        this.emit('popup', { text: fmtDelta(pen), kg: pen, kind: 'bad', label: def.label });
+        if (this.coachGap <= 1.2) this.caught();
+      }
     }
   }
 

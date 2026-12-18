@@ -210,9 +210,8 @@
             </div>
             <div class="tjar__bar" aria-hidden="true"><i data-route-bar></i></div>
             <p class="tjar__meta" data-route-meta>Ціль 50&nbsp;000&nbsp;₴ до&nbsp;фіналу</p>
-            <button class="btn btn--primary btn--block" type="button" data-card-open="jar"><span data-icon="heart"></span>Поповнити банку</button>
-            <button class="btn btn--secondary btn--block" type="button" data-board-open>Сісти на&nbsp;потяг: код для&nbsp;ніку <span data-icon="ticket"></span></button>
-            <p class="tjar__tiers">Оплата в&nbsp;2&nbsp;кліки: картка, Apple Pay, Google Pay або крипто — підтримати Кирила на&nbsp;різдвяну підготовку до&nbsp;фіналу. Від&nbsp;50&nbsp;₴: іменний квиток і&nbsp;значок «Почесний пасажир». Від&nbsp;200&nbsp;₴: твій нік на&nbsp;розтяжці над коліями в&nbsp;грі. Суму бачимо лише ми, на&nbsp;сайті видно тільки рівень.</p>
+            <button class="btn btn--primary btn--block" type="button" data-card-open="jar"><span data-icon="heart"></span>Поповнити банку й&nbsp;сісти на&nbsp;«Тарпан»</button>
+            <p class="tjar__tiers">Оплата в&nbsp;2&nbsp;кліки (картка, Apple Pay, Google Pay, крипто), нік підхоплюється автоматично. Від&nbsp;50&nbsp;₴: іменний квиток · 200&nbsp;₴: нік у&nbsp;3D-грі · 500&nbsp;₴: золотий вагон · 1&nbsp;000&nbsp;₴: скін «VIP Золото» · 2&nbsp;000&nbsp;₴: супер-скін «Прайм» + іменний «Тарпан» + Stories Кирила.</p>
           </div>
           <div class="myticket reveal" data-myticket hidden aria-live="polite"></div>
         </div>
@@ -346,38 +345,6 @@
       <div class="sheet__actions">
         <button class="btn btn--primary btn--block" type="button" data-sheet-share><span data-icon="share"></span>Поділитися</button>
         <a class="btn btn--secondary btn--block" href="/og/home.png" data-sheet-download download="zaliznyi-khlopets.png"><span data-icon="download"></span>Зберегти PNG</a>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- Посадка на «Тарпан»: нік → код → банка -->
-  <dialog class="sheet" data-board aria-labelledby="board-title">
-    <div class="sheet__inner board-sheet">
-      <div class="sheet__head">
-        <p class="h3" id="board-title">Квиток на&nbsp;«Тарпан»</p>
-        <button class="icon-btn" type="button" data-board-close aria-label="Закрити"><span data-icon="close"></span></button>
-      </div>
-      <form class="board-sheet__step" data-board-form novalidate>
-        <p class="board-sheet__text">Даємо код, ти&nbsp;вставляєш цей код у&nbsp;повідомлення до&nbsp;донату, і&nbsp;за&nbsp;хвилину-дві тут з’явиться твій квиток із&nbsp;номером місця.</p>
-        <ul class="board-sheet__tiers">
-          <li><b>від 50&nbsp;₴</b><span>квиток для&nbsp;сторіс і&nbsp;значок «Почесний пасажир» біля ніку в&nbsp;рекордах</span></li>
-          <li><b>від 200&nbsp;₴</b><span>твій нік на&nbsp;розтяжці над коліями в&nbsp;грі</span></li>
-        </ul>
-        <div class="field">
-          <label for="board-nick" class="field__label">Нік <span class="field__opt">(як у&nbsp;грі й&nbsp;рекордах)</span></label>
-          <input id="board-nick" class="field__input" type="text" name="nick" maxlength="20" autocomplete="nickname" enterkeyhint="go" placeholder="Наприклад, lozova_fan" data-board-nick required>
-          <p class="field__error" data-board-error role="alert" hidden></p>
-        </div>
-        <button class="btn btn--primary btn--block" type="submit" data-board-submit><span data-btn-text>Отримати код</span> <span data-icon="arrow"></span></button>
-        <p class="sheet__hint">Сума будь-яка. Публічно видно лише рівень, не&nbsp;суму.</p>
-      </form>
-      <div class="board-sheet__step" data-board-code hidden>
-        <p class="label label--shirt">Твій код</p>
-        <p class="board-sheet__code"><span class="flaps flaps--big" data-flap="code" data-len="7" role="img"></span></p>
-        <p class="board-sheet__text" data-board-hint>Код уже скопійовано. Встав його в&nbsp;повідомлення до&nbsp;донату: за&nbsp;ним ми&nbsp;знайдемо твій донат.</p>
-        <button class="btn btn--primary btn--block" type="button" data-board-jar><span data-icon="heart"></span>Поповнити банку</button>
-        <button class="btn btn--secondary btn--block" type="button" data-board-copy><span data-icon="ticket"></span>Скопіювати код</button>
-        <p class="sheet__hint" data-board-copied role="status"></p>
       </div>
     </div>
   </dialog>

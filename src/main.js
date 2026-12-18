@@ -221,10 +221,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-card-open]');
   if (!b) return;
   e.preventDefault();
-  import('./card.js').then((m) => m.openCard({
-    from: b.dataset.cardOpen,
-    board: () => (routeMod ? Promise.resolve(routeMod) : import('./route.js').then((r) => { routeMod = r; r.initRoute({ eager: true }); return r; })).then((r) => r.openBoard()),
-  }));
+  import('./card.js').then((m) => m.openCard({ from: b.dataset.cardOpen }));
 });
 
 // ---------- Подвал: «Зроблено в депо» раскрывается по нажатию ----------
