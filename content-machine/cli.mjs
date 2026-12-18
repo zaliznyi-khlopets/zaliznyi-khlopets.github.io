@@ -9,6 +9,7 @@ import { checkMeta, publishFacebookReel, publishInstagramReel, publishInstagramS
 import { checkThreads, publishThreads } from './providers/threads.mjs';
 import { checkYouTube, publishYouTubeShort } from './providers/youtube.mjs';
 import { checkTikTok, uploadTikTokDraft } from './providers/tiktok.mjs';
+import { collectAndSendDueReports } from './analytics-report.mjs';
 
 function supaHeaders(env, extra = {}) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -226,6 +227,7 @@ async function cmdRun(dryRun, env) {
     }
 
     const nextStatus = failed ? 'failed' : 'published';
+    if (!failed) log.published_at = new Date().toISOString();
     await fetch(`${baseUrl}/rest/v1/content_queue?id=eq.${job.id}`, {
       method: 'PATCH',
       headers: supaHeaders(env),
@@ -271,16 +273,27 @@ async function cmdInsights(env) {
   console.log(`- Последние в очереди: ${Array.isArray(recent) && recent.length ? recent.map((r) => `${r.slug}[${r.status}]`).join(', ') : 'очередь пуста'}`);
 }
 
+async function cmdReport(forceLatest, env) {
+  requireSupa(env);
+  const sent = await collectAndSendDueReports(env, { supaHeaders, sendTg, forceLatest });
+  console.log(`Analytics reports sent: ${sent}`);
+}
+
 async function cmdWatch(intervalSec = 30) {
   const sec = Math.max(5, Math.min(3600, Math.round(Number(intervalSec) || 30)));
   console.log(`Content Machine watcher started (every ${sec}s). Reading content-machine/.env fresh on each tick.`);
+  let tick = 0;
   for (;;) {
     try {
       const freshEnv = await loadEnv();
       await cmdRun(false, freshEnv);
+      if (tick % 10 === 0) {
+        await collectAndSendDueReports(freshEnv, { supaHeaders, sendTg });
+      }
     } catch (e) {
       console.error(`[${new Date().toISOString()}] Watch tick error: ${e.message}`);
     }
+    tick++;
     await new Promise((r) => setTimeout(r, sec * 1000));
   }
 }
@@ -293,8 +306,9 @@ if (cmd === 'doctor') await cmdDoctor(env);
 else if (cmd === 'enqueue') await cmdEnqueue(args[1], env);
 else if (cmd === 'run') await cmdRun(args.includes('--dry-run'), env);
 else if (cmd === 'watch') await cmdWatch(args[1]);
+else if (cmd === 'report') await cmdReport(args.includes('--now'), env);
 else if (cmd === 'insights') await cmdInsights(env);
 else {
-  console.error(`Unknown command: ${cmd}. Use doctor | enqueue <file.json> | run [--dry-run] | watch [sec] | insights`);
+  console.error(`Unknown command: ${cmd}. Use doctor | enqueue <file.json> | run [--dry-run] | watch [sec] | report [--now] | insights`);
   process.exitCode = 1;
 }
