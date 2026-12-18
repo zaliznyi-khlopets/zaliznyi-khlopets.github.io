@@ -50,9 +50,14 @@ export async function publishInstagramReel(job, mediaUrl, coverUrl, env) {
   const pub = await graphPost(base, `/${igId}/media_publish`, { creation_id: created.id, access_token: token });
 
   let commentId = null;
+  let commentError = null;
   if (job.first_comment?.trim()) {
-    const c = await graphPost(base, `/${pub.id}/comments`, { message: job.first_comment.trim(), access_token: token });
-    commentId = c.id || null;
+    try {
+      const c = await graphPost(base, `/${pub.id}/comments`, { message: job.first_comment.trim(), access_token: token });
+      commentId = c.id || null;
+    } catch (e) {
+      commentError = e.message;
+    }
   }
   let permalink = null;
   try {
@@ -60,7 +65,14 @@ export async function publishInstagramReel(job, mediaUrl, coverUrl, env) {
     const pData = await pRes.json().catch(() => ({}));
     if (pRes.ok && pData.permalink) permalink = pData.permalink;
   } catch { /* опційне посилання */ }
-  return { containerId: created.id, mediaId: pub.id, commentId, hasCover: Boolean(coverUrl), permalink };
+  return {
+    containerId: created.id,
+    mediaId: pub.id,
+    commentId,
+    ...(commentError ? { commentError } : {}),
+    hasCover: Boolean(coverUrl),
+    permalink,
+  };
 }
 
 export async function publishFacebookReel(job, mediaUrl, env) {

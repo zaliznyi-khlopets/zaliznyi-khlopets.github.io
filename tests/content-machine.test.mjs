@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport, formatFollowupCaption } from '../content-machine/validate.mjs';
 import { dueCheckpoints, summarizeSiteEvents, buildIntelligenceReport } from '../content-machine/analytics-report.mjs';
 import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
-import { igGraphBase } from '../content-machine/providers/meta.mjs';
+import { igGraphBase, publishInstagramReel } from '../content-machine/providers/meta.mjs';
 import { createSetupServer } from '../content-machine/setup.mjs';
 
 const VALID_POST = {
@@ -187,7 +187,7 @@ test('formatPublishReport формує зрозумілий звіт із дет
     },
     { failed: true, now },
   );
-  assert.match(reelsReport, /Є помилка при публікації/);
+  assert.match(reelsReport, /Опубліковано частково/);
   assert.match(reelsReport, /Instagram Reels.*відео · обкладинка · 1-й коментар/);
   assert.match(reelsReport, /Facebook Reels.*Token error/);
   assert.match(reelsReport, /Що зробити в Instagram/);
@@ -252,4 +252,79 @@ test('summarizeSiteEvents та buildIntelligenceReport рахують ліфт �
   assert.match(html, /Instagram Reels веде з відривом/);
   assert.match(html, /Висновки й куди тиснути/);
   assert.equal(/[—–]/.test(html), false);
+});
+
+test('formatPublishReport показує Опубліковано частково, без авто-коментаря та копійований 1-й коментар при частковій помилці', () => {
+  const now = new Date('2026-12-18T17:30:00Z');
+  const partialReport = formatPublishReport(
+    {
+      slug: 'r-partial',
+      platforms: ['instagram', 'facebook'],
+      caption: 'Антибонус в 11 випуску',
+      first_comment: 'Пиши результат у коментарях!',
+      publish_log: { story_followup: [{ file: 'promo/out/stories/ep11-story-2-game.png' }] },
+    },
+    {
+      instagram: {
+        ok: true,
+        data: {
+          hasCover: true,
+          commentId: null,
+          commentError: '(#10) Application does not have permission for this action',
+          permalink: 'https://www.instagram.com/reel/xyz/',
+        },
+      },
+      facebook: { ok: false, error: 'pages_manage_posts missing' },
+    },
+    { failed: true, now },
+  );
+  assert.match(partialReport, /Опубліковано частково/);
+  assert.match(partialReport, /без авто-коментаря/);
+  assert.match(partialReport, /<code>Пиши результат у коментарях!<\/code>/);
+  assert.match(partialReport, /Що зробити в Instagram/);
+
+  const fullFail = formatPublishReport(
+    { slug: 'r-fail', platforms: ['facebook'], caption: 'Тест' },
+    { facebook: { ok: false, error: 'Token error' } },
+    { failed: true, now },
+  );
+  assert.match(fullFail, /Є помилка при публікації/);
+});
+
+test('publishInstagramReel не падає при помилці 400 на першому коментарі і повертає mediaId + commentError', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/ig1/media')) {
+      return new Response(JSON.stringify({ id: 'cont_1' }), { status: 200 });
+    }
+    if (u.includes('/cont_1?')) {
+      return new Response(JSON.stringify({ status_code: 'FINISHED' }), { status: 200 });
+    }
+    if (u.endsWith('/ig1/media_publish')) {
+      return new Response(JSON.stringify({ id: 'med_1' }), { status: 200 });
+    }
+    if (u.endsWith('/med_1/comments')) {
+      return new Response(JSON.stringify({ error: { message: '(#10) Application does not have permission for this action' } }), { status: 400 });
+    }
+    if (u.includes('/med_1?')) {
+      return new Response(JSON.stringify({ permalink: 'https://www.instagram.com/reel/med_1/' }), { status: 200 });
+    }
+    throw new Error(`Unexpected fetch URL in test: ${u}`);
+  };
+  try {
+    const res = await publishInstagramReel(
+      { caption: 'Текст', first_comment: 'Перший комент' },
+      'https://cdn.example/video.mp4',
+      'https://cdn.example/cover.png',
+      { META_ACCESS_TOKEN: 'EAA_TEST', IG_USER_ID: 'ig1' },
+    );
+    assert.equal(res.mediaId, 'med_1');
+    assert.equal(res.commentId, null);
+    assert.match(res.commentError, /permission/);
+    assert.equal(res.hasCover, true);
+    assert.equal(res.permalink, 'https://www.instagram.com/reel/med_1/');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
