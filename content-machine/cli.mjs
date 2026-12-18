@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { loadEnv } from './env.mjs';
-import { validatePost, formatKyivSchedule, formatPlatforms } from './validate.mjs';
+import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport } from './validate.mjs';
 import { getSignedMediaUrl } from './providers/storage.mjs';
 import { checkMeta, publishFacebookReel, publishInstagramReel, publishInstagramStory } from './providers/meta.mjs';
 import { checkThreads, publishThreads } from './providers/threads.mjs';
@@ -209,8 +209,7 @@ async function cmdRun(dryRun, env) {
       body: JSON.stringify({ status: nextStatus, publish_log: log, updated_at: new Date().toISOString() }),
     });
 
-    const summary = job.platforms.map((p) => `${p}: ${log.results[p].ok ? 'ok' : log.results[p].error}`).join('\n');
-    await sendTg(env, `${failed ? '⚠️' : '✅'} <b>${esc(job.slug)}</b> -> ${nextStatus}\n${esc(summary)}`);
+    await sendTg(env, formatPublishReport(job, log.results, { failed }), { disable_web_page_preview: true });
     console.log(`${job.slug} -> ${nextStatus}`);
   }
 }

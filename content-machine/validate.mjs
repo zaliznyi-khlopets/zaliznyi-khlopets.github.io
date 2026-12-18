@@ -45,7 +45,61 @@ export function formatKyivSchedule(iso, now = new Date()) {
   return `${prefix}${ddmm} о ${hhmm} (Київ)`;
 }
 
-/** Проверяет пост перед постановкой в очередь или публикацией. Возвращает { ok, errors }. */
+const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Людяний звіт про публікацію в Telegram із деталями, посиланнями й чеклістом після Reels. */
+export function formatPublishReport(job, results = {}, { failed = false, now = new Date() } = {}) {
+  const head = failed ? '⚠️ <b>Є помилка при публікації</b>' : '✅ <b>Опубліковано!</b>';
+  const snippet = String(job?.title || job?.caption || '').split(/\r?\n/).find((l) => l.trim()) || job?.slug || '';
+  const clip = snippet.length > 90 ? `${snippet.slice(0, 89)}…` : snippet;
+  const meta = `🕒 ${escHtml(formatKyivSchedule(now.toISOString(), now))}${clip ? `\n📝 «${escHtml(clip)}»` : ''}`;
+
+  const lines = (Array.isArray(job?.platforms) ? job.platforms : []).map((p) => {
+    const label = PLATFORM_LABELS[p] || p;
+    const res = results?.[p];
+    if (!res?.ok) {
+      return `❌ <b>${escHtml(label)}</b> · ${escHtml(res?.error || 'невідома помилка')}`;
+    }
+    const d = res.data || {};
+    let details = '';
+    if (p === 'threads') {
+      details = [
+        d.hasVideo ? 'відео' : 'текст',
+        Array.isArray(d.replyIds) && d.replyIds.length ? `+${d.replyIds.length} реплаї` : '',
+        d.topicTag ? `тема «${d.topicTag}»` : '',
+      ].filter(Boolean).join(' · ');
+    } else if (p === 'instagram') {
+      details = [
+        'відео',
+        d.hasCover ? 'обкладинка' : '',
+        d.commentId ? '1-й коментар' : '',
+      ].filter(Boolean).join(' · ');
+    } else if (p === 'facebook') {
+      details = 'відео опубліковано';
+    } else if (p === 'instagram_story') {
+      details = d.isVideo ? 'відео-сторіс' : 'фото-сторіс';
+    } else {
+      details = 'опубліковано';
+    }
+    const baseLine = `✅ <b>${escHtml(label)}</b>${details ? ` (${escHtml(details)})` : ''}`;
+    return d.permalink ? `${baseLine}\n🔗 ${escHtml(d.permalink)}` : baseLine;
+  });
+
+  const blocks = [head, meta, lines.join('\n\n')].filter(Boolean);
+  if (results?.instagram?.ok) {
+    blocks.push(
+      [
+        '👉 <b>Що зробити в Instagram (20 сек):</b>',
+        '1. Закріпи наш перший коментар під відео',
+        '2. Репостни Reels у сторіс',
+        '3. Закинь слідом слайд зі стікером на гру',
+      ].join('\n'),
+    );
+  }
+  return blocks.join('\n\n');
+}
+
+/** Предполётная перевірка поста перед постановкою в чергу або публікацією. Повертає { ok, errors }. */
 export function validatePost(post, opts = {}) {
   const errors = [];
   if (!post || typeof post !== 'object') {

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { validatePost, formatKyivSchedule, formatPlatforms } from '../content-machine/validate.mjs';
+import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport } from '../content-machine/validate.mjs';
 import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
 import { igGraphBase } from '../content-machine/providers/meta.mjs';
 import { createSetupServer } from '../content-machine/setup.mjs';
@@ -160,4 +160,29 @@ test('validatePost та formatPlatforms підтримують instagram_story',
   };
   assert.equal(validatePost(story).ok, true);
   assert.equal(formatPlatforms(['instagram_story']), 'Instagram Stories');
+});
+
+test('formatPublishReport формує зрозумілий звіт із деталями, посиланнями і чеклістом', () => {
+  const now = new Date('2026-12-18T17:30:00Z');
+  const threadsReport = formatPublishReport(
+    { slug: 't1', platforms: ['threads'], caption: 'Скинути 5 кг за тиждень\nЩе текст' },
+    { threads: { ok: true, data: { hasVideo: true, replyIds: ['r1', 'r2'], topicTag: 'Зважені та щасливі', permalink: 'https://www.threads.net/@u/post/1' } } },
+    { failed: false, now },
+  );
+  assert.match(threadsReport, /Опубліковано!/);
+  assert.match(threadsReport, /відео · \+2 реплаї · тема «Зважені та щасливі»/);
+  assert.match(threadsReport, /https:\/\/www\.threads\.net\/@u\/post\/1/);
+
+  const reelsReport = formatPublishReport(
+    { slug: 'r1', platforms: ['instagram', 'facebook'], caption: 'Відео відповідь' },
+    {
+      instagram: { ok: true, data: { hasCover: true, commentId: 'c1', permalink: 'https://www.instagram.com/reel/abc/' } },
+      facebook: { ok: false, error: 'Token error' },
+    },
+    { failed: true, now },
+  );
+  assert.match(reelsReport, /Є помилка при публікації/);
+  assert.match(reelsReport, /Instagram Reels.*відео · обкладинка · 1-й коментар/);
+  assert.match(reelsReport, /Facebook Reels.*Token error/);
+  assert.match(reelsReport, /Що зробити в Instagram/);
 });
