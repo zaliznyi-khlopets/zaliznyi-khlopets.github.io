@@ -12,6 +12,7 @@
     "cm:setup": "node content-machine/setup.mjs",
     "cm:enqueue": "node content-machine/cli.mjs enqueue",
     "cm:run": "node content-machine/cli.mjs run",
+    "cm:watch": "node content-machine/cli.mjs watch",
     "cm:insights": "node content-machine/cli.mjs insights"
   },
   "keywords": [],

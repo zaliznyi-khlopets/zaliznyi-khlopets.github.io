@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validatePost } from '../content-machine/validate.mjs';
@@ -120,4 +121,16 @@ test('setup server віддає покроковий майстер з робо�
 test('igGraphBase маршрутизує IG токени на graph.instagram.com, а EAA на graph.facebook.com', () => {
   assert.equal(igGraphBase('IGAA123'), 'https://graph.instagram.com/v22.0');
   assert.equal(igGraphBase('EAA123'), 'https://graph.facebook.com/v21.0');
+});
+
+test('всі локальні чернетки в content-machine/drafts проходять validatePost без помилок', async (t) => {
+  const dir = 'content-machine/drafts';
+  if (!existsSync(dir)) return t.skip('local drafts folder absent in clean checkout');
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 3);
+  for (const f of files) {
+    const post = JSON.parse(await readFile(join(dir, f), 'utf8'));
+    const res = validatePost(post);
+    assert.equal(res.ok, true, `${f}: ${res.errors.join('; ')}`);
+  }
 });
