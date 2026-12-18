@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // CLI контент-машины: doctor, enqueue <file.json>, run [--dry-run], insights.
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import { loadEnv } from './env.mjs';
-import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport } from './validate.mjs';
+import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport, formatFollowupCaption } from './validate.mjs';
 import { getSignedMediaUrl } from './providers/storage.mjs';
 import { checkMeta, publishFacebookReel, publishInstagramReel, publishInstagramStory } from './providers/meta.mjs';
 import { checkThreads, publishThreads } from './providers/threads.mjs';
@@ -33,6 +33,24 @@ async function sendTg(env, text, extra = {}) {
 }
 
 const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const TG_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.mp4': 'video/mp4', '.mov': 'video/quicktime' };
+
+async function sendTgDocument(env, localPath, caption = '') {
+  if (!env.TG_BOT_TOKEN || !env.TG_OWNER_CHAT_ID) return null;
+  const bytes = await readFile(localPath);
+  const name = basename(localPath);
+  const mime = TG_MIME[extname(localPath).toLowerCase()] || 'application/octet-stream';
+  const fd = new FormData();
+  fd.append('chat_id', env.TG_OWNER_CHAT_ID);
+  if (caption) {
+    fd.append('caption', caption);
+    fd.append('parse_mode', 'HTML');
+  }
+  fd.append('document', new Blob([bytes], { type: mime }), name);
+  const r = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/sendDocument`, { method: 'POST', body: fd });
+  const d = await r.json().catch(() => null);
+  return d?.ok ? d.result : null;
+}
 
 async function cmdDoctor(env) {
   const [meta, threads, yt, tt] = await Promise.all([
@@ -73,6 +91,9 @@ async function cmdEnqueue(fileArg, env) {
   const baseUrl = env.SUPABASE_URL.replace(/\/+$/, '');
   const publishLog = Array.isArray(post.thread_replies) ? { thread_replies: post.thread_replies } : {};
   if (post.topic_tag?.trim()) publishLog.topic_tag = post.topic_tag.trim();
+  if (Array.isArray(post.story_followup) && post.story_followup.length) {
+    publishLog.story_followup = post.story_followup;
+  }
   const payload = {
     slug: post.slug,
     platforms: post.platforms,
@@ -96,6 +117,7 @@ async function cmdEnqueue(fileArg, env) {
   const [row] = await res.json();
 
   const replies = Array.isArray(post.thread_replies) ? post.thread_replies.filter((x) => x?.trim()) : [];
+  const followups = Array.isArray(post.story_followup) ? post.story_followup : [];
   const preview = [
     `🆕 <b>Пост на підтвердження</b>`,
     `📍 ${esc(formatPlatforms(row.platforms))}\n🕒 Час: <b>${esc(formatKyivSchedule(row.scheduled_at))}</b>`,
@@ -104,6 +126,7 @@ async function cmdEnqueue(fileArg, env) {
     esc(row.caption.slice(0, 1200)),
     row.first_comment ? `💬 Перший коментар:\n${esc(row.first_comment)}` : '',
     ...replies.map((r, i) => `↪️ Реплай ${i + 1}:\n${esc(r.slice(0, 400))}`),
+    followups.length ? `📎 Після публікації бот сам надішле матеріали для сторіс (${followups.length} шт.)` : '',
   ].filter(Boolean).join('\n\n');
 
   const tgRes = await sendTg(env, preview, {
@@ -210,6 +233,18 @@ async function cmdRun(dryRun, env) {
     });
 
     await sendTg(env, formatPublishReport(job, log.results, { failed }), { disable_web_page_preview: true });
+    const followups = Array.isArray(job.publish_log?.story_followup) ? job.publish_log.story_followup : [];
+    if (log.results?.instagram?.ok && followups.length) {
+      for (let i = 0; i < followups.length; i++) {
+        const item = followups[i];
+        if (!item?.file) continue;
+        try {
+          await sendTgDocument(env, resolve(process.cwd(), item.file), formatFollowupCaption(item, i, followups.length));
+        } catch (e) {
+          console.error(`Followup send failed (${item.file}): ${e.message}`);
+        }
+      }
+    }
     console.log(`${job.slug} -> ${nextStatus}`);
   }
 }

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport } from '../content-machine/validate.mjs';
+import { validatePost, formatKyivSchedule, formatPlatforms, formatPublishReport, formatFollowupCaption } from '../content-machine/validate.mjs';
 import { loadEnv, parseEnvFile, saveEnv } from '../content-machine/env.mjs';
 import { igGraphBase } from '../content-machine/providers/meta.mjs';
 import { createSetupServer } from '../content-machine/setup.mjs';
@@ -174,7 +174,12 @@ test('formatPublishReport формує зрозумілий звіт із дет
   assert.match(threadsReport, /https:\/\/www\.threads\.net\/@u\/post\/1/);
 
   const reelsReport = formatPublishReport(
-    { slug: 'r1', platforms: ['instagram', 'facebook'], caption: 'Відео відповідь' },
+    {
+      slug: 'r1',
+      platforms: ['instagram', 'facebook'],
+      caption: 'Відео відповідь',
+      publish_log: { story_followup: [{ file: 'promo/out/stories/ep11-story-2-game.png' }] },
+    },
     {
       instagram: { ok: true, data: { hasCover: true, commentId: 'c1', permalink: 'https://www.instagram.com/reel/abc/' } },
       facebook: { ok: false, error: 'Token error' },
@@ -185,4 +190,14 @@ test('formatPublishReport формує зрозумілий звіт із дет
   assert.match(reelsReport, /Instagram Reels.*відео · обкладинка · 1-й коментар/);
   assert.match(reelsReport, /Facebook Reels.*Token error/);
   assert.match(reelsReport, /Що зробити в Instagram/);
+  assert.match(reelsReport, /готові матеріали \(1 слайд\)/);
+
+  const cap = formatFollowupCaption(
+    { sticker_url: 'https://kyrylo.site/game/?utm_source=ig', sticker_text: 'Грати за Кирила', note: 'Одразу після репосту' },
+    0,
+    1,
+  );
+  assert.match(cap, /Матеріал для сторіс \(1\/1\)<\/b> · Одразу після репосту/);
+  assert.match(cap, /<code>https:\/\/kyrylo\.site\/game\/\?utm_source=ig<\/code>/);
+  assert.match(cap, /<code>Грати за Кирила<\/code>/);
 });
