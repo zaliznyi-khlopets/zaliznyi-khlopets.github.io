@@ -226,8 +226,9 @@ async function cmdRun(dryRun, env) {
       }
     }
 
-    const nextStatus = failed ? 'failed' : 'published';
-    if (!failed) log.published_at = new Date().toISOString();
+    const anyOk = Object.values(log.results).some((r) => r?.ok);
+    const nextStatus = anyOk ? 'published' : 'failed';
+    if (anyOk) log.published_at = new Date().toISOString();
     await fetch(`${baseUrl}/rest/v1/content_queue?id=eq.${job.id}`, {
       method: 'PATCH',
       headers: supaHeaders(env),

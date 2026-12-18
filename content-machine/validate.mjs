@@ -49,7 +49,12 @@ const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt
 
 /** Людяний звіт про публікацію в Telegram із деталями, посиланнями й чеклістом після Reels. */
 export function formatPublishReport(job, results = {}, { failed = false, now = new Date() } = {}) {
-  const head = failed ? '⚠️ <b>Є помилка при публікації</b>' : '✅ <b>Опубліковано!</b>';
+  const anyOk = Object.values(results || {}).some((r) => r?.ok);
+  const head = failed && anyOk
+    ? '⚠️ <b>Опубліковано частково</b>'
+    : failed
+    ? '⚠️ <b>Є помилка при публікації</b>'
+    : '✅ <b>Опубліковано!</b>';
   const snippet = String(job?.title || job?.caption || '').split(/\r?\n/).find((l) => l.trim()) || job?.slug || '';
   const clip = snippet.length > 90 ? `${snippet.slice(0, 89)}…` : snippet;
   const meta = `🕒 ${escHtml(formatKyivSchedule(now.toISOString(), now))}${clip ? `\n📝 «${escHtml(clip)}»` : ''}`;
@@ -72,7 +77,7 @@ export function formatPublishReport(job, results = {}, { failed = false, now = n
       details = [
         'відео',
         d.hasCover ? 'обкладинка' : '',
-        d.commentId ? '1-й коментар' : '',
+        d.commentId ? '1-й коментар' : d.commentError ? 'без авто-коментаря' : '',
       ].filter(Boolean).join(' · ');
     } else if (p === 'facebook') {
       details = 'відео опубліковано';
@@ -92,10 +97,13 @@ export function formatPublishReport(job, results = {}, { failed = false, now = n
     ? job.publish_log.story_followup
     : [];
   if (results?.instagram?.ok) {
+    const igCommentStep = results.instagram.data?.commentError && job?.first_comment?.trim()
+      ? `1. Відкрий Reels за посиланням вище, встав і закріпи перший коментар (тапни, щоб скопіювати):\n<code>${escHtml(job.first_comment.trim())}</code>`
+      : '1. Відкрий Reels за посиланням вище, свайпни наш перший коментар вліво -> «Закріпити»';
     blocks.push(
       [
         '👉 <b>Що зробити в Instagram (20 сек):</b>',
-        '1. Відкрий Reels за посиланням вище, свайпни наш перший коментар вліво -> «Закріпити»',
+        igCommentStep,
         '2. Натисни ✈️ під відео -> «Додати у сторіс» (щоб Reels став клікабельним)',
         followups.length > 0
           ? `3. Одразу нижче я прикріпив готові матеріали (${followups.length} слайд) та посилання в 1 тап -> закинь у сторіс слідом`
