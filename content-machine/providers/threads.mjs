@@ -64,7 +64,13 @@ export async function publishThreads(job, mediaUrl, env) {
     parentId = rp.id;
     replies.push(rp.id);
   }
-  return { rootId: pub.id, replyIds: replies };
+  let permalink = null;
+  try {
+    const pRes = await fetch(`${THREADS}/${pub.id}?${new URLSearchParams({ fields: 'permalink', access_token: token })}`);
+    const pData = await pRes.json().catch(() => ({}));
+    if (pRes.ok && pData.permalink) permalink = pData.permalink;
+  } catch { /* опційне посилання */ }
+  return { rootId: pub.id, replyIds: replies, topicTag: topicTag || null, hasVideo: Boolean(mediaUrl), permalink };
 }
 
 export async function checkThreads(env) {

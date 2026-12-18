@@ -54,7 +54,13 @@ export async function publishInstagramReel(job, mediaUrl, coverUrl, env) {
     const c = await graphPost(base, `/${pub.id}/comments`, { message: job.first_comment.trim(), access_token: token });
     commentId = c.id || null;
   }
-  return { containerId: created.id, mediaId: pub.id, commentId };
+  let permalink = null;
+  try {
+    const pRes = await fetch(`${base}/${pub.id}?${new URLSearchParams({ fields: 'permalink', access_token: token })}`);
+    const pData = await pRes.json().catch(() => ({}));
+    if (pRes.ok && pData.permalink) permalink = pData.permalink;
+  } catch { /* опційне посилання */ }
+  return { containerId: created.id, mediaId: pub.id, commentId, hasCover: Boolean(coverUrl), permalink };
 }
 
 export async function publishFacebookReel(job, mediaUrl, env) {
@@ -78,7 +84,11 @@ export async function publishFacebookReel(job, mediaUrl, env) {
     description: job.caption,
     access_token: token,
   });
-  return { videoId: start.video_id, success: Boolean(finish.success) };
+  return {
+    videoId: start.video_id,
+    success: Boolean(finish.success),
+    permalink: start.video_id ? `https://www.facebook.com/reel/${start.video_id}` : null,
+  };
 }
 
 export async function publishInstagramStory(job, mediaUrl, env) {
@@ -100,7 +110,7 @@ export async function publishInstagramStory(job, mediaUrl, env) {
   if (isVideo) await pollContainer(base, created.id, token);
   else await wait(3000);
   const pub = await graphPost(base, `/${igId}/media_publish`, { creation_id: created.id, access_token: token });
-  return { containerId: created.id, mediaId: pub.id };
+  return { containerId: created.id, mediaId: pub.id, isVideo };
 }
 
 export async function checkMeta(env) {
