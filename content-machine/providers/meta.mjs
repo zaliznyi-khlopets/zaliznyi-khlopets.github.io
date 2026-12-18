@@ -81,6 +81,28 @@ export async function publishFacebookReel(job, mediaUrl, env) {
   return { videoId: start.video_id, success: Boolean(finish.success) };
 }
 
+export async function publishInstagramStory(job, mediaUrl, env) {
+  const token = env.META_ACCESS_TOKEN;
+  const igId = env.IG_USER_ID;
+  if (!token || !igId) throw new Error('META_ACCESS_TOKEN and IG_USER_ID are required');
+  if (!mediaUrl) throw new Error('Instagram Stories requires a media URL');
+
+  const base = igGraphBase(token);
+  const isVideo = /\.(mp4|mov)$/i.test(String(job.media_path || mediaUrl));
+  const createParams = {
+    media_type: 'STORIES',
+    access_token: token,
+  };
+  if (isVideo) createParams.video_url = mediaUrl;
+  else createParams.image_url = mediaUrl;
+
+  const created = await graphPost(base, `/${igId}/media`, createParams);
+  if (isVideo) await pollContainer(base, created.id, token);
+  else await wait(3000);
+  const pub = await graphPost(base, `/${igId}/media_publish`, { creation_id: created.id, access_token: token });
+  return { containerId: created.id, mediaId: pub.id };
+}
+
 export async function checkMeta(env) {
   const token = env.META_ACCESS_TOKEN;
   const igId = env.IG_USER_ID;

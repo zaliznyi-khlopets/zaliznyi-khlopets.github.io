@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { loadEnv } from './env.mjs';
 import { validatePost, formatKyivSchedule, formatPlatforms } from './validate.mjs';
 import { getSignedMediaUrl } from './providers/storage.mjs';
-import { checkMeta, publishFacebookReel, publishInstagramReel } from './providers/meta.mjs';
+import { checkMeta, publishFacebookReel, publishInstagramReel, publishInstagramStory } from './providers/meta.mjs';
 import { checkThreads, publishThreads } from './providers/threads.mjs';
 import { checkYouTube, publishYouTubeShort } from './providers/youtube.mjs';
 import { checkTikTok, uploadTikTokDraft } from './providers/tiktok.mjs';
@@ -176,7 +176,7 @@ async function cmdRun(dryRun, env) {
 
     let mediaUrl = null;
     let coverUrl = null;
-    const needsRemoteMedia = job.platforms.some((p) => p === 'instagram' || p === 'facebook' || p === 'threads');
+    const needsRemoteMedia = job.platforms.some((p) => p === 'instagram' || p === 'instagram_story' || p === 'facebook' || p === 'threads');
     if (needsRemoteMedia && job.media_path) {
       mediaUrl = await getSignedMediaUrl(job.media_path, env, job.slug);
     }
@@ -186,6 +186,7 @@ async function cmdRun(dryRun, env) {
 
     const tasks = {
       instagram: () => publishInstagramReel(job, mediaUrl, coverUrl, env),
+      instagram_story: () => publishInstagramStory(job, mediaUrl, env),
       facebook: () => publishFacebookReel(job, mediaUrl, env),
       threads: () => publishThreads(job, mediaUrl, env),
       youtube: () => publishYouTubeShort(job, env),
