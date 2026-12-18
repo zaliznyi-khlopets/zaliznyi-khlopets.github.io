@@ -1,7 +1,6 @@
 // «Маршрут до фіналу» на головній: сума банки (флапи), карта станцій з «Тарпаном», пасажири, посадка й мій квиток.
 // Дані — src/donate.js, конфіг станцій — supabase/functions/_shared/donate-route.js.
-import { getRoute, isUnlocked, STATIONS, GOAL_UAH, trainPos, nowMs, createTicket, getTicket, myTicket, wagonOf, stationName, tierAtLeast } from './donate.js';
-import { DataError } from './data.js';
+import { getRoute, isUnlocked, STATIONS, GOAL_UAH, trainPos, nowMs, getTicket, myTicket, wagonOf, stationName, tierAtLeast } from './donate.js';
 import { track } from './analytics.js';
 import { setFlaps, flapsLoading } from './flap.js';
 import { icons } from './icons.js';
@@ -16,14 +15,6 @@ const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1); // «Сніг і г
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ddmm = (iso) => { const d = new Date(new Date(iso).getTime() + 2 * 3600e3); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; }; // shortcut: зима UTC+2, як у board.js
 const FALLBACK = '2027-01-03T23:59:00+02:00';
-
-const ERR = {
-  nick_rejected: 'Цей нік не підійде, спробуй інший.', nick_chars: 'Цей нік не підійде, спробуй інший.',
-  nick_too_long: 'Нік до 20 символів.', nick_empty: 'Напиши нік, хоч одну літеру.',
-  rate_limited: 'Сьогодні кодів уже досить. Повертайся завтра.', busy: 'На касі черга. Спробуй за хвилину.',
-  bad_device: 'Не вдалося впізнати телефон. Онови сторінку.', network: 'Немає зв’язку. Перевір інтернет.',
-  server: 'Щось пішло не так. Спробуй за кілька хвилин.',
-};
 
 let route = null;
 let paxAll = false;
@@ -85,8 +76,9 @@ function renderJar(r) {
   const st = $('[data-route-state]');
   st.innerHTML = r.fromCache ? '<i class="lamp-dot lamp-dot--amber"></i><span>Офлайн</span>' : '<i class="lamp-dot"></i><span>Наживо</span>';
   const next = STATIONS.find((s) => !isUnlocked(s.id, r));
+  const pctLabel = pct > 0 && pct < 0.01 ? (pct * 100).toFixed(1).replace('.', ',') : String(Math.floor(pct * 100));
   $('[data-route-meta]').innerHTML = next
-    ? `${Math.floor(pct * 100)}% від${NB}${uah(GOAL_UAH)}${NB}₴, до${NB}фіналу ще ${uah(Math.max(0, GOAL_UAH - r.totalUah))}${NB}₴.<br>Наступна станція ${esc(next.name)}, ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴: ${esc(lower(next.text))}`
+    ? `${pctLabel}% від${NB}${uah(GOAL_UAH)}${NB}₴, до${NB}фіналу ще ${uah(Math.max(0, GOAL_UAH - r.totalUah))}${NB}₴.<br>Наступна станція ${esc(next.name)}, ще ${uah(Math.max(0, next.uah - r.totalUah))}${NB}₴: ${esc(lower(next.text))}`
     : `Доїхали до${NB}Києва! ${uah(r.totalUah)}${NB}₴. Дякую кожному пасажиру`;
 }
 
@@ -155,83 +147,18 @@ function renderPax(r) {
 
 // ---------- Посадка ----------
 function bindBoarding() {
-  const dlg = $('[data-board]'), form = $('[data-board-form]'), nick = $('[data-board-nick]'), err = $('[data-board-error]');
   $('[data-pax-more]').addEventListener('click', () => { paxAll = true; renderPax(route); });
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-board-open]')) openBoard();
     if (e.target.closest('[data-card-open]')) setTimeout(pollTicket, 60e3); // переказ іде хвилину-дві — перевіримо квиток
   });
-  $('[data-board-close]').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-  nick.addEventListener('input', () => { nick.removeAttribute('aria-invalid'); err.hidden = true; });
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const v = nick.value.trim().replace(/\s+/g, ' ');
-    const fail = (code) => { err.textContent = ERR[code] || ERR.server; err.hidden = false; vibrate(30); if (code.startsWith('nick_')) { nick.setAttribute('aria-invalid', 'true'); nick.focus(); } };
-    if (!v) return fail('nick_empty');
-    if (v.length > 20) return fail('nick_too_long');
-    const btn = $('[data-board-submit]');
-    btn.dataset.loading = ''; btn.setAttribute('aria-disabled', 'true'); $('[data-btn-text]', btn).textContent = 'Друкуємо код…';
-    try {
-      const t = await createTicket(v);
-      const prev = myTicket.get();
-      myTicket.set({ code: t.code, nick: t.nick, status: prev?.code === t.code ? prev.status : 'waiting', at: new Date().toISOString() });
-      try { localStorage.setItem('zk:nick', JSON.stringify(t.nick)); } catch { /* приватний режим */ }
-      track('ticket_code');
-      sound.chime(); vibrate([10, 40, 10]);
-      showStep('code', myTicket.get());
-      renderMyTicket();
-      copy(t.code, true);
-    } catch (e2) {
-      fail(e2 instanceof DataError ? e2.code : 'server');
-    } finally {
-      delete btn.dataset.loading; btn.removeAttribute('aria-disabled'); $('[data-btn-text]', btn).textContent = 'Отримати код';
-    }
-  });
-  $('[data-board-copy]').addEventListener('click', () => copy(myTicket.get()?.code));
-  $('[data-board-jar]').addEventListener('click', () => { dlg.close(); import('./card.js').then((m) => m.openCard({ from: 'code', board: openBoard })); setTimeout(pollTicket, 60e3); });
+  addEventListener('zk:ticket-updated', () => { renderMyTicket(); setTimeout(pollTicket, 60e3); });
 }
 
-/** Посадка: нік → код. Також із блоку «Поповнити банку», коли коду ще нема. */
+/** Посадка тепер об’єднана з карткою донату в 1 крок. */
 export function openBoard() {
-  const t = myTicket.get();
-  $('[data-board-nick]').value = t?.nick || readNick();
-  showStep(t && t.status !== 'boarded' ? 'code' : 'form', t);
-  $('[data-board]').showModal();
+  import('./card.js').then((m) => m.openCard({ from: 'board' }));
   track('train_click', { from: 'site' });
-}
-
-function showStep(step, t) {
-  $('[data-board-form]').hidden = step !== 'form';
-  $('[data-board-code]').hidden = step !== 'code';
-  $('[data-board-error]').hidden = true; $('[data-board-copied]').textContent = '';
-  if (step === 'code' && t) {
-    const f = $('[data-flap="code"]');
-    f.dataset.len = t.code.length;
-    setFlaps(f, t.code, { label: `Код ${t.code}` });
-  }
-}
-
-async function copy(code, quiet) {
-  if (!code) return;
-  let ok = false;
-  try { await navigator.clipboard.writeText(code); ok = true; } catch { /* вбудований браузер без доступу до буфера */ }
-  if (!ok) {
-    const ta = document.createElement('textarea');
-    ta.value = code; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-    ($('[data-board]') || document.body).append(ta);
-    ta.select(); ta.setSelectionRange(0, code.length);
-    try { ok = document.execCommand('copy'); } catch { /* старий вебвью */ }
-    ta.remove();
-  }
-  $('[data-board-copied]').textContent = ok
-    ? (quiet ? `Код ${code} ще й у${NB}буфері: якщо коментар порожній, встав його туди.` : `Скопійовано. Встав ${code} у${NB}коментар до${NB}переказу.`)
-    : `Запиши код ${code} і${NB}встав у${NB}коментар до${NB}переказу.`;
-}
-
-function readNick() {
-  try { return JSON.parse(localStorage.getItem('zk:nick')) || JSON.parse(localStorage.getItem('zk:forecast'))?.nick || ''; } catch { return ''; }
 }
 
 // ---------- Мій квиток ----------

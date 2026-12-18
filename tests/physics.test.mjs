@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canLandOnTrain, isSideBlockedByTop } from '../src/game/patterns.js';
+import { canLandOnTrain, isSideBlockedByTop, resolveJunkCollision } from '../src/game/patterns.js';
 
 test('звичайний стрибок із землі (~2.45 м) не застрибує на глухий вагон (3.57 м)', () => {
   assert.equal(canLandOnTrain(3.57, 0, 0), false);
@@ -26,4 +26,11 @@ test('перехід вбік між дахами дозволений, а на 
   assert.equal(isSideBlockedByTop(3.57, 2.1), true);
   assert.equal(isSideBlockedByTop(3.57, 3.57), false);
   assert.equal(isSideBlockedByTop(4.2, 3.57), false);
+});
+
+test('на «Тарпані» фастфуд і антибонуси не завдають шкоди', () => {
+  assert.equal(resolveJunkCollision({ boostT: 4.5, ironT: 0 }), 'sweep_boost');
+  assert.equal(resolveJunkCollision({ boostT: 4.5, ironT: 2.0 }), 'smash_iron');
+  assert.equal(resolveJunkCollision({ boostT: 0, ironT: 2.0 }), 'smash_iron');
+  assert.equal(resolveJunkCollision({ boostT: 0, ironT: 0 }), 'harm');
 });

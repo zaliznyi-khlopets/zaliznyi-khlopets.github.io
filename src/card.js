@@ -120,6 +120,7 @@ async function ensureTicketForNick(rawNick) {
       at: new Date().toISOString(),
     };
     myTicket.set(saved);
+    window.dispatchEvent(new CustomEvent('zk:ticket-updated'));
     try { localStorage.setItem('zk:nick', JSON.stringify(t.nick)); } catch { /* приватний режим */ }
     setIdStatus(`✓ Код ${t.code} підставиться в Donatello сам`, 'ok');
     renderTicketBar();

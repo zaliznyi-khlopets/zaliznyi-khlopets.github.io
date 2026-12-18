@@ -494,7 +494,7 @@ export class BossController {
             r.burst(p.x, p.y + 1.2, -r.d, 0x35e08b, 24, 4.4, 5);
             this.hitBoss(r.perks.has('turboDumbbell') ? 2 : 1, 'ЗЕЛЕНІ ВОРОТА!');
             if (!this.active) return;
-          } else if (p.ironT > 0) {
+          } else if (p.ironT > 0 || p.boostT > 0) {
             sfx.bossHit();
             r.addKg(-2.0, true);
             r.burst(p.x, p.y + 1.2, -r.d, 0xffd23f, 22, 4.6, 5);
@@ -568,7 +568,7 @@ export class BossController {
             parryTarget = pr;
           }
           if (dz >= -0.8 && dz <= 1.15 && dx < 1.15 && p.y < 2.2) {
-            if (p.ironT > 0) {
+            if (p.ironT > 0 || p.boostT > 0) {
               pr.reflected = true; pr.speed = 62;
               r.hitStop = 0.045; sfx.parry();
               r.addKg(-2.0, true);
