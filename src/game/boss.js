@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { LANES, GLOW } from './world.js';
 import { sfx, vibrate } from './audio.js';
+import { expressDifficulty } from './patterns.js';
 import { WINTER } from '../season.js';
 
 export const BOSS_DEFS = [
@@ -230,11 +231,12 @@ export class BossController {
     const def = DEF_BY_ID[id];
     if (!def || this.active) return;
     const rk = this.r.rookieCfg || { bossHpDelta: 0, bossCdK: 1, bossAmmoCd: 2.45, bossProjSpeedK: 1 };
+    const ed = expressDifficulty(lap);
     this.reset();
     this.active = true;
     this.id = id;
     this.lap = lap;
-    this.maxHp = Math.max(3, def.baseHp + Math.min(3, lap) + (lap === 0 ? rk.bossHpDelta : 0));
+    this.maxHp = Math.max(3, def.baseHp + ed.bossHpBonus + (lap === 0 ? rk.bossHpDelta : 0));
     this.hp = this.maxHp;
     this.t = 0;
     this.bossLane = 1;
@@ -460,13 +462,14 @@ export class BossController {
 
     // 3. Паттерни атак босів
     const rk = r.rookieCfg || { bossCdK: 1, bossAmmoCd: 2.45, bossProjSpeedK: 1, coachPenK: 1 };
+    const ed = expressDifficulty(this.lap);
     this.attackCd -= dt;
     this.ammoCd -= dt;
-    const projSpeed = (16 + this.lap * 3.5) * rk.bossProjSpeedK;
+    const projSpeed = ed.bossProjSpeed * rk.bossProjSpeedK;
 
     if (this.id === 1 || this.id === 2) {
       if (this.attackCd <= 0) {
-        this.attackCd = Math.max(1.05, (this.id === 2 ? 1.7 : 1.9) - this.lap * 0.15) * rk.bossCdK;
+        this.attackCd = Math.max(ed.bossAttackMinCd, (this.id === 2 ? 1.7 : 1.9) - this.lap * 0.15) * rk.bossCdK;
         const safe = Math.floor(Math.random() * 3);
         const lanes = [0, 1, 2].filter((l) => l !== safe);
         this.targetLane = lanes[0];
@@ -512,14 +515,14 @@ export class BossController {
             r.emit('popup', { text: fmtDelta(pen), kind: 'bad', label: 'АНТИБОНУС!' });
           }
           this.gateWave = null;
-          this.gateCd = Math.max(0.85, 1.3 - this.lap * 0.15) * rk.bossCdK;
+          this.gateCd = Math.max(ed.bossGateMinCd, 1.3 - this.lap * 0.14) * rk.bossCdK;
         }
       } else {
         this.gateCd -= dt;
         if (this.gateCd <= 0) this.spawnGateWave();
       }
       if (this.attackCd <= 0) {
-        this.attackCd = 2.6 * rk.bossCdK;
+        this.attackCd = Math.max(1.5, 2.6 - Math.max(0, this.lap - 2) * 0.2) * rk.bossCdK;
         const l = Math.floor(Math.random() * 3);
         this.spawnProjectile('burger', l, 24, projSpeed, false);
       }

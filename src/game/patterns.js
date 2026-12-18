@@ -34,6 +34,27 @@ export function resolveJunkCollision({ boostT = 0, ironT = 0 } = {}) {
   if (boostT > 0) return 'sweep_boost';
   return 'harm';
 }
+
+export const MAX_RUN_KG = 5000;
+
+/** Плавне ускладнення Експресу після 2-го кола (швидкість, частота й сила босів, помірний ріст множника кг). */
+export function expressDifficulty(lap = 0, d = 0) {
+  const l = Math.max(0, Math.floor(Number(lap) || 0));
+  const baseRamp = Math.min(0.14, Math.max(0, ((Number(d) || 0) - 600) / 1800));
+  const extra = Math.max(0, l - 2);
+  return {
+    lap: l,
+    speedDiffK: l <= 2
+      ? Math.min(1.45, 1 + baseRamp + l * 0.08)
+      : Math.min(1.80, 1 + baseRamp + 0.16 + extra * 0.09),
+    bossInterval: Math.max(520, 900 - extra * 75),
+    bossHpBonus: Math.min(6, l),
+    bossAttackMinCd: Math.max(0.72, 1.05 - extra * 0.07),
+    bossGateMinCd: Math.max(0.62, 0.85 - extra * 0.05),
+    bossProjSpeed: Math.min(38, 16 + l * 3.2),
+    kgMult: l <= 0 ? 1 : 1 + Math.min(l, 4) * 0.25 + Math.max(0, l - 4) * 0.12,
+  };
+}
 const K_MIN = heavyK(250);
 
 /** Висота над стартом через t с після відриву; short — коротке натискання. */

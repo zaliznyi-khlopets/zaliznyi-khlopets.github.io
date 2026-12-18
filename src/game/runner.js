@@ -10,7 +10,7 @@ import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
 import { sfx, vibrate } from './audio.js';
 import { Fxaa, GRADE } from './post.js';
-import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain, isSideBlockedByTop, resolveJunkCollision } from './patterns.js';
+import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain, isSideBlockedByTop, resolveJunkCollision, MAX_RUN_KG, expressDifficulty } from './patterns.js';
 import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
 import { pickPerkPair } from './perks.js';
@@ -607,9 +607,9 @@ export class Runner {
   updateRun(dt) {
     const p = this.p;
     const boost = p.boostT > 0;
-    const diffK = Math.min(1.45, 1 + MathUtils.clamp((this.d - 600) / 1800, 0, 0.14) + this.expressLap * 0.08);
+    const expDiff = expressDifficulty(this.expressLap, this.d);
     const rookieSpd = this.express ? this.rookieCfg.expressSpeedK : this.rookieCfg.speedK;
-    const vNom = speedAt(this.d) * diffK * rookieSpd;
+    const vNom = speedAt(this.d) * expDiff.speedDiffK * rookieSpd;
     if (p.stumbleT > 0) p.stumbleT -= dt; else p.speedK += (1 - p.speedK) * Math.min(1, dt * 2.4);
     const v = vNom * p.speedK * (boost ? BOOST_K : p.ironT > 0 ? 1.18 : 1);
     this.speed = v;
@@ -725,7 +725,7 @@ export class Runner {
     }
     if (this.express && !this.boss.active && d >= this.nextExpressBossD && p.boostT <= 0) {
       const bId = (this.expressLap % 3) + 1;
-      this.nextExpressBossD = d + 900;
+      this.nextExpressBossD = d + expressDifficulty(this.expressLap, d).bossInterval;
       this.boss.start(bId, Math.max(1, this.expressLap));
     }
 
@@ -831,11 +831,15 @@ export class Runner {
   appendExpressChunk() {
     this.expressLap++;
     if (this.expressLap >= 2) {
-      const m = (1 + this.expressLap * 0.25).toFixed(2).replace('.', ',');
+      const ed = expressDifficulty(this.expressLap, this.d);
+      const spdPct = Math.round((ed.speedDiffK - 1) * 100);
+      const m = ed.kgMult.toFixed(2).replace('.', ',');
       this.emit('event', {
         id: 'green',
         title: `ЕКСПРЕС · РІВЕНЬ ${this.expressLap}`,
-        text: `Швидкість +${this.expressLap * 8}% · Кілограми ×${m}`,
+        text: this.expressLap >= 3
+          ? `Швидкість +${spdPct}% · боси частіші · кг ×${m}`
+          : `Швидкість +${spdPct}% · Кілограми ×${m}`,
       });
     }
     const next = buildTrack(this.seed + this.expressLap * 997, { lens: this.lens, rakes: this.rakes });
@@ -1005,9 +1009,9 @@ export class Runner {
   addKg(delta, visible) {
     const before = this.kg;
     const beforeLost = this.lostKg;
-    const mult = delta < 0 && this.expressLap > 0 ? 1 + this.expressLap * 0.25 : 1;
+    const mult = delta < 0 && this.expressLap > 0 ? expressDifficulty(this.expressLap, this.d).kgMult : 1;
     const applied = delta * mult;
-    this.lostKg = MathUtils.clamp(this.lostKg - applied, -60, 500);
+    this.lostKg = MathUtils.clamp(this.lostKg - applied, -60, MAX_RUN_KG);
     this.kg = MathUtils.clamp(START_KG - this.lostKg, MIN_KG, 250);
     if (visible || Math.floor(before * 10) !== Math.floor(this.kg * 10) || Math.floor(beforeLost * 10) !== Math.floor(this.lostKg * 10)) {
       this.emitWeight(visible ? applied : 0);
