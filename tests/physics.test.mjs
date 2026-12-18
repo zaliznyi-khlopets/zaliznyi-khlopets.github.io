@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canLandOnTrain, isSideBlockedByTop, resolveJunkCollision } from '../src/game/patterns.js';
+import { canLandOnTrain, isSideBlockedByTop, resolveJunkCollision, MAX_RUN_KG, expressDifficulty } from '../src/game/patterns.js';
 
 test('звичайний стрибок із землі (~2.45 м) не застрибує на глухий вагон (3.57 м)', () => {
   assert.equal(canLandOnTrain(3.57, 0, 0), false);
@@ -33,4 +33,28 @@ test('на «Тарпані» фастфуд і антибонуси не зав
   assert.equal(resolveJunkCollision({ boostT: 4.5, ironT: 2.0 }), 'smash_iron');
   assert.equal(resolveJunkCollision({ boostT: 0, ironT: 2.0 }), 'smash_iron');
   assert.equal(resolveJunkCollision({ boostT: 0, ironT: 0 }), 'harm');
+});
+
+test('потолок забігу 5000 кг і плавне ускладнення Експресу після 2-го кола', () => {
+  assert.equal(MAX_RUN_KG, 5000);
+  const lap1 = expressDifficulty(1, 3000);
+  const lap2 = expressDifficulty(2, 4500);
+  const lap4 = expressDifficulty(4, 7000);
+  const lap8 = expressDifficulty(8, 12000);
+
+  assert.equal(lap1.bossInterval, 900);
+  assert.equal(lap2.bossInterval, 900);
+  assert.equal(lap2.bossAttackMinCd, 1.05);
+
+  assert.ok(lap4.speedDiffK > lap2.speedDiffK);
+  assert.ok(lap4.bossInterval < lap2.bossInterval);
+  assert.ok(lap4.bossHpBonus > lap2.bossHpBonus);
+  assert.ok(lap4.bossAttackMinCd < lap2.bossAttackMinCd);
+  assert.ok(lap4.kgMult > lap2.kgMult);
+
+  assert.ok(lap8.speedDiffK <= 1.80);
+  assert.ok(lap8.bossInterval >= 520);
+  assert.equal(lap8.bossHpBonus, 6);
+  assert.ok(lap8.bossAttackMinCd >= 0.72);
+  assert.ok(lap8.bossProjSpeed <= 38);
 });

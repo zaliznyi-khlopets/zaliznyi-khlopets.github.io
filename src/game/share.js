@@ -2,6 +2,7 @@
 // Малюється на 2D-canvas «афішею»: велика цифра, штамп фіналу, колія-прогрес, досягнення, адреса гри.
 // Розвідка трьох напрямів (кадр гри, табло, афіша) — docs/review/s5g/explore/README.md.
 import { ROUTE } from './route.js';
+import { MAX_RUN_KG } from './patterns.js';
 import { WINTER } from '../season.js';
 
 const W = 1080, H = 1920;
@@ -24,7 +25,7 @@ export function challengeUrl({ kg, nick, seed }) {
 /** Виклик друга з поточного URL → { kg, nick, seed } | null. Значення перевіряються: це чужий ввід. */
 export function readChallenge(q = new URLSearchParams(location.search)) {
   const kg = Number(q.get('vs'));
-  if (!Number.isFinite(kg) || kg <= 0 || kg > 500) return null;
+  if (!Number.isFinite(kg) || kg <= 0 || kg > MAX_RUN_KG) return null;
   const nick = (q.get('n') || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
   const seed = Number(q.get('s')) || null;
   return { kg: Math.round(kg * 10) / 10, nick, seed: seed && seed > 20260000 && seed < 20991231 ? seed : null };

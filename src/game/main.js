@@ -8,6 +8,7 @@ import { daySeed, dayLeader, submitRecord, flushQueue, nick, bestToday, saveBest
 import { localSeed } from './rng.js';
 import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
+import { MAX_RUN_KG } from './patterns.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
 import { SKINS, PERK_MAP, loadDepot, isSkinUnlocked, setEquippedSkin, setDonorTier, saveDepotRun } from './perks.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
@@ -794,7 +795,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const endEv = $('endEvent');
     if (endEv) {
       if (eventState?.active && !gained && result.kg > 0) {
-        eventState.total_kg = Number(eventState.total_kg || 0) + Math.min(500, result.kg);
+        eventState.total_kg = Number(eventState.total_kg || 0) + Math.min(MAX_RUN_KG, result.kg);
         eventState.runs = Number(eventState.runs || 0) + 1;
         renderEvBox();
         const goal = Math.max(1, Number(eventState.goal_kg) || EVENT_GOAL_KG);
