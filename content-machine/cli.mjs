@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { loadEnv } from './env.mjs';
-import { validatePost } from './validate.mjs';
+import { validatePost, formatKyivSchedule, formatPlatforms } from './validate.mjs';
 import { getSignedMediaUrl } from './providers/storage.mjs';
 import { checkMeta, publishFacebookReel, publishInstagramReel } from './providers/meta.mjs';
 import { checkThreads, publishThreads } from './providers/threads.mjs';
@@ -94,12 +94,14 @@ async function cmdEnqueue(fileArg, env) {
   if (!res.ok) throw new Error(`Enqueue failed (${res.status}): ${await res.text()}`);
   const [row] = await res.json();
 
+  const replies = Array.isArray(post.thread_replies) ? post.thread_replies.filter((x) => x?.trim()) : [];
   const preview = [
-    `🆕 <b>Пост на підтвердження: ${esc(row.slug)}</b>`,
-    `Майданчики: ${esc(row.platforms.join(', '))}`,
-    `Час: ${esc(row.scheduled_at)}`,
+    `🆕 <b>Пост на підтвердження</b>`,
+    `📍 ${esc(formatPlatforms(row.platforms))}\n🕒 Час: <b>${esc(formatKyivSchedule(row.scheduled_at))}</b>`,
     row.title ? `Заголовок: ${esc(row.title)}` : '',
-    `Текст:\n${esc(row.caption.slice(0, 500))}`,
+    esc(row.caption.slice(0, 1200)),
+    row.first_comment ? `💬 Перший коментар:\n${esc(row.first_comment)}` : '',
+    ...replies.map((r, i) => `↪️ Реплай ${i + 1}:\n${esc(r.slice(0, 400))}`),
   ].filter(Boolean).join('\n\n');
 
   const tgRes = await sendTg(env, preview, {
@@ -215,7 +217,7 @@ async function cmdInsights(env) {
   const baseUrl = env.SUPABASE_URL.replace(/\/+$/, '');
   const [aRes, eRes, qRes] = await Promise.all([
     fetch(`${baseUrl}/rest/v1/rpc/bot_analytics`, { method: 'POST', headers: supaHeaders(env), body: '{}' }),
-    fetch(`${baseUrl}/rest/v1/rpc/get_event`, { method: 'POST', headers: supaHeaders(env), body: '{}' }),
+    fetch(`${baseUrl}/rest/v1/rpc/get_event`, { method: 'POST', headers: supaHeaders(env, { 'Accept-Profile': 'private' }), body: '{}' }),
     fetch(`${baseUrl}/rest/v1/content_queue?select=slug,status,platforms,scheduled_at&order=scheduled_at.desc&limit=5`, { headers: supaHeaders(env) }),
   ]);
   const analytics = await aRes.json();
