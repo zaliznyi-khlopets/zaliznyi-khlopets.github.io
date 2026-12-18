@@ -86,17 +86,36 @@ export function formatPublishReport(job, results = {}, { failed = false, now = n
   });
 
   const blocks = [head, meta, lines.join('\n\n')].filter(Boolean);
+  const followups = Array.isArray(job?.story_followup)
+    ? job.story_followup
+    : Array.isArray(job?.publish_log?.story_followup)
+    ? job.publish_log.story_followup
+    : [];
   if (results?.instagram?.ok) {
     blocks.push(
       [
         '👉 <b>Що зробити в Instagram (20 сек):</b>',
-        '1. Закріпи наш перший коментар під відео',
-        '2. Репостни Reels у сторіс',
-        '3. Закинь слідом слайд зі стікером на гру',
+        '1. Відкрий Reels за посиланням вище, свайпни наш перший коментар вліво -> «Закріпити»',
+        '2. Натисни ✈️ під відео -> «Додати у сторіс» (щоб Reels став клікабельним)',
+        followups.length > 0
+          ? `3. Одразу нижче я прикріпив готові матеріали (${followups.length} слайд) та посилання в 1 тап -> закинь у сторіс слідом`
+          : '3. Закинь слідом сторіс зі стікером-посиланням на гру',
       ].join('\n'),
     );
   }
   return blocks.join('\n\n');
+}
+
+export function formatFollowupCaption(item, idx = 0, total = 1) {
+  const note = item?.note ? ` · ${escHtml(item.note)}` : '';
+  const parts = [`📲 <b>Матеріал для сторіс (${idx + 1}/${total})</b>${note}`];
+  if (item?.sticker_url) {
+    parts.push(`🔗 Посилання для стікера (тапни, щоб скопіювати):\n<code>${escHtml(item.sticker_url)}</code>`);
+  }
+  if (item?.sticker_text) {
+    parts.push(`🏷 Текст стікера (тапни, щоб скопіювати):\n<code>${escHtml(item.sticker_text)}</code>`);
+  }
+  return parts.join('\n\n');
 }
 
 /** Предполётная перевірка поста перед постановкою в чергу або публікацією. Повертає { ok, errors }. */
