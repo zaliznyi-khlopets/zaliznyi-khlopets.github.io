@@ -32,7 +32,7 @@ export function readChallenge(q = new URLSearchParams(location.search)) {
 }
 
 /** → Promise<Blob> карточки 1080×1920. */
-export async function renderCard(res, { achievements = [], daily = true, best = null, antiBonus = false } = {}) {
+export async function renderCard(res, { achievements = [], daily = true, best = null, antiBonus = false, rankLabel = '' } = {}) {
   await Promise.all([document.fonts.load(D(100)), document.fonts.load(T(40)), document.fonts.load(T(40, 400))]).catch(() => {});
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -47,7 +47,7 @@ export async function renderCard(res, { achievements = [], daily = true, best = 
   const st = ROUTE[res.station];
   const where = res.reason === 'finish' ? 'добіг до кінцевої' : res.station === 0 ? 'ще в Лозовій' : `добіг до ${st.gen}`;
 
-  drawPoster(g, res, kgText, gained, where);
+  drawPoster(g, res, kgText, gained, where, rankLabel);
 
   if (antiBonus && !gained) eventBadge(g, 1345);
 
@@ -69,7 +69,7 @@ export async function renderCard(res, { achievements = [], daily = true, best = 
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
 
-function drawPoster(g, res, kgText, gained, where) {
+function drawPoster(g, res, kgText, gained, where, rankLabel = '') {
   // ліхтарі перону й туман
   for (const x of [170, 910]) { const r = g.createRadialGradient(x, 380, 0, x, 380, 420); r.addColorStop(0, '#FF9F4366'); r.addColorStop(1, '#FF9F4300'); g.fillStyle = r; g.fillRect(0, 0, W, 900); }
   brand(g, 96, 140);
@@ -77,9 +77,10 @@ function drawPoster(g, res, kgText, gained, where) {
   stamp(g, W - 310, 330, res.reason === 'finish' ? 'НОВЕ ЖИТТЯ!' : res.reason === 'coach' ? 'СПІЙМАВ!' : 'БАХ!', res.reason === 'finish' ? C.shirt : C.red);
   g.textAlign = 'center'; g.fillStyle = C.ink3; g.font = T(52, 400); g.fillText(gained ? 'Через мене Кирило набрав' : 'Я скинув за Кирила', W / 2, 560);
   g.fillStyle = gained ? C.red : C.green; g.font = D(260); fit(g, kgText, W / 2, 820, W - 120, 'center');
-  g.fillStyle = C.ink; g.font = D(56); g.fillText(where[0].toUpperCase() + where.slice(1), W / 2, 960);
+  g.fillStyle = C.ink; g.font = D(56); g.fillText(where[0].toUpperCase() + where.slice(1), W / 2, rankLabel && !gained ? 935 : 960);
+  if (rankLabel && !gained) rankBadge(g, rankLabel, 982);
   // колія-прогрес 4 станції
-  const y = 1120, x0 = 140, x1 = W - 140, f = Math.min(1, res.distance / ROUTE[ROUTE.length - 1].at);
+  const y = 1140, x0 = 140, x1 = W - 140, f = Math.min(1, res.distance / ROUTE[ROUTE.length - 1].at);
   g.fillStyle = C.night7; g.fillRect(x0, y - 5, x1 - x0, 10);
   g.fillStyle = C.shirt; g.fillRect(x0, y - 5, (x1 - x0) * f, 10);
   ROUTE.forEach((s, i) => {
@@ -117,6 +118,18 @@ function chip(g, x, y, text) {
   g.strokeStyle = '#FFD23F88'; g.lineWidth = 2; round(g, x, y, w, 66, 33); g.stroke();
   g.fillStyle = C.shirt; g.beginPath(); g.arc(x + 38, y + 33, 12, 0, 7); g.fill();
   g.textAlign = 'left'; g.fillText(text, x + 64, y + 45);
+}
+function rankBadge(g, txt, y) {
+  g.font = D(34);
+  const w = Math.min(W - 120, g.measureText(txt).width + 92);
+  const x = (W - w) / 2;
+  g.save();
+  g.shadowColor = '#00F5D466'; g.shadowBlur = 26;
+  g.fillStyle = 'rgba(7, 22, 34, 0.92)'; round(g, x, y, w, 74, 37); g.fill();
+  g.restore();
+  g.strokeStyle = '#00F5D4'; g.lineWidth = 3; round(g, x, y, w, 74, 37); g.stroke();
+  g.fillStyle = C.shirt;
+  fit(g, txt, W / 2, y + 48, w - 42, 'center');
 }
 function eventBadge(g, y) {
   const txt = WINTER ? '❄ РІЗДВЯНИЙ РЕЙС · ПРОТИ АНТИБОНУСУ · −45+ КГ ❄' : '★ ПРОТИ АНТИБОНУСУ · −45+ КГ · 11 ЕФІР ★';

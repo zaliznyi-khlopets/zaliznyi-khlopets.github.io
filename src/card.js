@@ -16,7 +16,7 @@ const PRESETS = [
   { sum: TIERS.legend, note: 'супер-скін «Прайм» + іменний «Тарпан»', vip: true },
 ];
 let dlg = null;
-let selectedSum = TIERS.wagon;
+let selectedSum = TIERS.honor;
 let nickDebounce = 0;
 let issuingFor = '';
 
@@ -179,15 +179,15 @@ function build() {
     </div>
     <p class="card-sheet__lead">Дякую за${NB}підтримку! Кожна гривня штовхає «Тарпан» і${NB}відкриває плюшки в${NB}грі.</p>
     ${renderPresets()}
+    ${directBox}
+    ${hasDirect ? '' : cardBox}
     <div class="card-nick">
       <label class="card-custom" data-card-nick-wrap>
         <span class="card-custom__label">Твій нік</span>
-        <input class="card-nick__input" type="text" maxlength="20" placeholder="для 3D-гри і списку (необов’язково)" autocomplete="nickname" data-card-nick>
+        <input class="card-nick__input" type="text" maxlength="20" placeholder="у 3D-гру (необов’язково)" autocomplete="nickname" data-card-nick>
       </label>
       <p class="card-id-status" data-card-id-status role="status" aria-live="polite"></p>
     </div>
-    ${directBox}
-    ${hasDirect ? '' : cardBox}
     <div class="card-ticket-bar" data-card-step3 hidden></div>
     <p class="card-toast" data-card-toast role="status" aria-live="polite"></p>
   </div>`;

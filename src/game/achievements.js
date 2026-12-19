@@ -52,6 +52,8 @@ const POOL = [
   { id: 'station', text: (n) => `Добіжи до ${ROUTE[n].gen}`, n: [KH, KY, KY], stat: (r) => r.station, sum: false },
   { id: 'roof', text: (n) => `${n} м по дахах`, n: [150, 250, 400], stat: (r) => Math.round(r.stats.roofM), sum: true },
   { id: 'hops', text: (n) => `Перестрибни ${n} перешкод`, n: [15, 25, 40], stat: (r) => r.stats.hops, sum: true },
+  { id: 'boss', text: (n) => `Здолай ${n} ${n === 1 ? 'боса' : 'босів'}`, n: [1, 2, 3], stat: (r) => r.stats?.bosses || 0, sum: true },
+  { id: 'parry', text: (n) => `Відбий ${n} ${n === 1 ? 'удар' : 'удари'} боса`, n: [1, 2, 3], stat: (r) => r.stats?.parries || 0, sum: true },
 ];
 const fmtM = (m) => `${new Intl.NumberFormat('uk-UA').format(m)} м`;
 

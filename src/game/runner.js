@@ -15,6 +15,7 @@ import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
 import { pickPerkPair } from './perks.js';
 import { rookieConfig } from './rookie.js';
+import { capHearts } from './retention.js';
 import { WINTER } from '../season.js';
 
 export { speedAt, canLandOnTrain, isSideBlockedByTop };
@@ -34,10 +35,10 @@ export const ITEMS = {
   water: { model: 'item_water', kg: -0.25, good: true, label: 'Вода' },
   broccoli: { model: 'item_broccoli', kg: -0.35, good: true, label: 'Броколі' },
   dumbbell: { model: 'item_dumbbell', kg: -0.8, good: true, label: 'Гантель' },
-  soda: { model: 'item_soda', kg: 0.8, good: false, label: 'Газування', coach: 3.8 },
-  hotdog: { model: 'item_hotdog', kg: 1.2, good: false, label: 'Хот-дог', coach: 5.0 },
-  burger: { model: 'item_burger', kg: 1.6, good: false, label: 'Бургер', coach: 6.0 },
-  shawarma: { model: 'item_shawarma', kg: 2.0, good: false, label: 'Шаурма', coach: 7.0 },
+  soda: { model: 'item_soda', kg: 0.8, good: false, label: 'Газування', coach: 2.6 },
+  hotdog: { model: 'item_hotdog', kg: 1.2, good: false, label: 'Хот-дог', coach: 3.4 },
+  burger: { model: 'item_burger', kg: 1.6, good: false, label: 'Бургер', coach: 4.2 },
+  shawarma: { model: 'item_shawarma', kg: 2.0, good: false, label: 'Шаурма', coach: 5.0 },
   sneakers: { model: 'item_sneakers', power: 'shield', label: 'Кросівки' },
   tarpan: { power: 'boost', label: '«Тарпан»' },
   whistle: { model: 'item_whistle', power: 'whistle', label: 'Свисток машиніста', prop: true },
@@ -205,6 +206,7 @@ export class Runner {
     this.perks = new Set();
     this.rookie = false;
     this.rookieCfg = rookieConfig(false);
+    this.dailyBonusMult = 1;
     this.will = 0; this.hitStop = 0; this.perkPause = false; this.perkOptions = null; this.guidePause = false;
     this.tmpV = new Vector3();
     this.shake = 0;
@@ -320,6 +322,12 @@ export class Runner {
 
   pause(v) { if (this.paused === v) return; this.paused = v; this.emit('pause', v); }
   setRookie(on) { this.rookie = !!on; this.rookieCfg = rookieConfig(this.rookie); }
+  setDailyBonus(on) { this.dailyBonusMult = on ? 1.15 : 1; }
+  startRunShield(secs = 5) {
+    this.p.shieldT = Math.max(this.p.shieldT, secs);
+    this.ev.power.kind = 'shield'; this.ev.power.left = 1;
+    this.emit('power', this.ev.power);
+  }
   setGuidePause(on) {
     this.guidePause = !!on;
     if (this.guidePause) sfx.rumble(0);
@@ -954,7 +962,7 @@ export class Runner {
       else if (def.power === 'boost') this.startBoost();
       else if (def.power === 'whistle') this.whistle();
       else if (def.power === 'magnet') { p.magnetT = MAGNET_T; this.stats.magnets++; sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Магніт!', kind: 'power', label: 'корисне летить саме' }); }
-      else if (def.power === 'heart') { p.hearts++; sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Друге дихання', kind: 'power', label: 'тренер спіймає — вирвешся' }); this.emit('heart', { n: p.hearts }); }
+      else if (def.power === 'heart') { p.hearts = capHearts(p.hearts + 1); sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Друге дихання', kind: 'power', label: 'тренер спіймає — вирвешся' }); this.emit('heart', { n: p.hearts }); }
       else if (def.power === 'gift') {
         this.addKg(-5.0, true);
         this.addWill(45);
@@ -973,6 +981,7 @@ export class Runner {
       const kg = def.kg * this.mult;
       this.addKg(kg, true);
       this.addWill(4 * this.mult);
+      this.coachGap = Math.min(28, this.coachGap + 0.35);
       sfx.good(this.mult); vibrate(10);
       this.emit('popup', { text: fmtDelta(kg), kg, kind: 'good', label: def.label });
     } else {
@@ -1009,7 +1018,7 @@ export class Runner {
   addKg(delta, visible) {
     const before = this.kg;
     const beforeLost = this.lostKg;
-    const mult = delta < 0 && this.expressLap > 0 ? expressDifficulty(this.expressLap, this.d).kgMult : 1;
+    const mult = delta < 0 ? (this.expressLap > 0 ? expressDifficulty(this.expressLap, this.d).kgMult : 1) * (this.dailyBonusMult || 1) : 1;
     const applied = delta * mult;
     this.lostKg = MathUtils.clamp(this.lostKg - applied, -60, MAX_RUN_KG);
     this.kg = MathUtils.clamp(START_KG - this.lostKg, MIN_KG, 250);
@@ -1101,7 +1110,7 @@ export class Runner {
     this.perks.add(opt.id);
     this.stats.perks.push(opt.id);
     if (opt.id === 'secondWind') {
-      this.p.hearts++;
+      this.p.hearts = capHearts(this.p.hearts + 1);
       this.addKg(-4.0, true);
       this.emit('heart', { n: this.p.hearts });
     } else if (opt.id === 'expressFuel') {
@@ -1487,21 +1496,26 @@ export class Runner {
   adaptQuality(dt) {
     if (this.paused || this.state === 'idle' || dt > 0.1) return;
     this.frameTimes.push(dt);
-    if (this.frameTimes.length < 90) return;
+    if (this.frameTimes.length < 60) return;
     let sum = 0; for (const t of this.frameTimes) sum += t;
     const avg = sum / this.frameTimes.length;
     this.frameTimes.length = 0;
-    this.lowFor = avg > 1 / 50 ? this.lowFor + 1 : 0;
-    if (this.lowFor >= 2) {
-      this.lowFor = 0;
-      if (this.dpr > 0.8) {
-        this.dpr = this.dpr > 1 ? 1 : 0.8;
-        this.renderer.setPixelRatio(this.dpr); this.resize();
-      } else if (this.renderer.shadowMap.enabled || !this.bloomOff) {
+    this.lowFor = avg > 1 / 45 ? this.lowFor + 1 : 0;
+    if (this.lowFor === 1) {
+      if (this.renderer.shadowMap.enabled || !this.bloomOff) {
         this.renderer.shadowMap.enabled = false;
         this.bloomOff = true;
         GRADE.bloom.value = 0;
         this.world.setSnow?.(false);
+      }
+    } else if (this.lowFor >= 2) {
+      this.lowFor = 0;
+      if (this.dpr > 0.85) {
+        this.dpr = this.dpr > 1 ? 1 : 0.85;
+        this.renderer.setPixelRatio(this.dpr); this.resize();
+      }
+      if (this.fxaa) {
+        this.fxaa = null;
       }
     }
   }
