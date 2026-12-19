@@ -707,6 +707,7 @@ export class Runner {
       if (p.ground && p.slideT <= 0 && p.boostT <= 0) this.kirill.playSkateStance?.({ fade: 0.08 });
       this.emit('power', { kind: 'board', left: 1 });
     } else {
+      this.boardSparkT = 0;
       this.kirill.setHoverboard?.(false);
       if (p.ground && p.slideT <= 0 && p.boostT <= 0) {
         this.kirill.play(this.speed > 17.5 ? 'Sprint' : 'Run', { fade: 0.14 });
@@ -771,7 +772,8 @@ export class Runner {
 
   startSlide() {
     this.p.slideT = SLIDE_T; this.p.airSlide = false;
-    this.kirill.play('Slide', { fade: 0.06, timeScale: 1.3 / (SLIDE_T + 0.12) });
+    if (this.p.boardT > 0) this.kirill.playSkateTuck?.({ fade: 0.08 });
+    else this.kirill.play('Slide', { fade: 0.06, timeScale: 1.3 / (SLIDE_T + 0.12) });
     sfx.slide();
     this.burst(this.p.x, this.p.y + 0.15, -this.d, 0xc8b89a, 8, 2.5, 2.2);
   }
@@ -1101,8 +1103,11 @@ export class Runner {
         if (k.current) k.current.timeScale = MathUtils.clamp(v / (v > 17.5 ? 19 : 12.5), 0.6, 1.25);
       }
       if (p.ground && (k.current === k.actions.StrafeL || k.current === k.actions.StrafeR) && !k.current.isRunning()) k.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.12 });
-    } else if (p.ground && p.slideT <= 0 && !boost && (k.current === k.actions.Run || k.current === k.actions.Sprint || k.current === k.actions.StrafeL || k.current === k.actions.StrafeR)) {
-      k.playSkateStance?.({ fade: 0.1 });
+    } else if (p.ground && !boost) {
+      if (p.slideT > 0 && k.current === k.actions.Slide) k.playSkateTuck?.({ fade: 0.08 });
+      else if (p.slideT <= 0 && (k.current === k.actions.Run || k.current === k.actions.Sprint || k.current === k.actions.StrafeL || k.current === k.actions.StrafeR || k.current === k.actions.Slide)) {
+        k.playSkateStance?.({ fade: 0.1 });
+      }
     }
     if (p.invulnT > 0) p.invulnT -= dt;
     const pw = this.ev.power;
@@ -2344,7 +2349,7 @@ export class Runner {
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'crash'; this.crashO = o;
     this.coachCommanded = false; this.squatStarted = false;
-    this.p.slideT = 0; this.p.stumbleT = 0; this.p.boardT = 0; this.kirill.setHoverboard?.(false);
+    this.p.slideT = 0; this.p.stumbleT = 0; this.p.boardT = 0; this.boardSparkT = 0; this.kirill.setHoverboard?.(false);
     this.kirill.play('Fall', { fade: 0.08 });
     this.shake = 0.6; sfx.crash(); sfx.busted('crash'); vibrate([80, 40, 120]);
     sfx.rumble(0);
@@ -2371,7 +2376,7 @@ export class Runner {
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'coach';
     this.coachCommanded = false; this.squatStarted = false;
-    p.stumbleT = 0; p.slideT = 0; p.boardT = 0; this.kirill.setHoverboard?.(false);
+    p.stumbleT = 0; p.slideT = 0; p.boardT = 0; this.boardSparkT = 0; this.kirill.setHoverboard?.(false);
     this.kirill.play('Caught', { fade: 0.12 });
     this.shake = 0.32;
     sfx.busted('coach'); sfx.whistle(); vibrate([70, 40, 90]); sfx.rumble(0);
@@ -2386,7 +2391,7 @@ export class Runner {
 
   finish() {
     this.state = 'finish'; this.endT = 0;
-    this.p.boardT = 0; this.kirill.setHoverboard?.(false);
+    this.p.boardT = 0; this.boardSparkT = 0; this.kirill.setHoverboard?.(false);
     this.kirill.play('Celebrate', { fade: 0.3 });
     sfx.finish(); sfx.rumble(0); vibrate([30, 60, 30, 60, 90]);
     this.emit('arrive', this.result);

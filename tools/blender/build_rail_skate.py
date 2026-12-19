@@ -34,15 +34,15 @@ scene = bpy.context.scene
 # ---------------------------------------------------------------- dimensions (Single Source of Truth)
 DECK_TOP_Z = 0.170       # Exact height of central grip tape surface (glTF DECK_TOP_Y)
 DECK_THICK = 0.024       # Layered plywood/carbon core thickness
-HALF_LEN = 0.780         # Total length = 1.56 m
-HALF_WID = 0.270         # Total width  = 0.54 m
-FLAT_Y = 0.415           # Flat wheelbase from -0.415 to +0.415
+HALF_LEN = 0.790         # Total length = 1.58 m
+HALF_WID = 0.340         # Total width  = 0.68 m (wide cruiser so 190 kg & 90 kg shoes sit inside edges)
+FLAT_Y = 0.420           # Flat wheelbase from -0.420 to +0.420
 KICK_RISE = 0.098        # Upturned nose & tail kicktail height at tips
-CONCAVE_RISE = 0.020     # Subtle side-edge concave rise
-WHEEL_Y = 0.390          # Truck/axle longitudinal offset from center
-WHEEL_X = 0.224          # Wheel center lateral offset
+CONCAVE_RISE = 0.018     # Subtle side-edge concave rise
+WHEEL_Y = 0.395          # Truck/axle longitudinal offset from center
+WHEEL_X = 0.288          # Wheel center lateral offset
 WHEEL_R = 0.056          # Wheel outer radius -> rests flush at z = 0.000
-WHEEL_W = 0.068          # Wide cruiser/rail urethane wheel width
+WHEEL_W = 0.070          # Wide cruiser/rail urethane wheel width
 DECK_BOT_Z = DECK_TOP_Z - DECK_THICK  # 0.146 m
 
 
@@ -284,14 +284,14 @@ stripe = Builder(M_STRIPE)
 neon = Builder(M_NEON)
 
 # ---------------------------------------------------------------- 1. layered curved deck (grip + ply core + metallic underside)
-# Smooth cosine spacing near tips for silky semicircular silhouette
+# Smooth cosine spacing near tips for silky semicircular silhouette with zero apex faceting
 ys = []
-N_Y = 34
+N_Y = 44
 for i in range(N_Y + 1):
     u = -1.0 + 2.0 * i / N_Y
-    y = math.sin(u * math.pi * 0.5) * (HALF_LEN - 0.004)
+    y = math.sin(u * math.pi * 0.5) * (HALF_LEN - 0.002)
     ys.append(y)
-xs_fracs = [-1.0, -0.88, -0.70, -0.48, -0.24, 0.0, 0.24, 0.48, 0.70, 0.88, 1.0]
+xs_fracs = [-1.0, -0.90, -0.76, -0.58, -0.38, -0.18, 0.0, 0.18, 0.38, 0.58, 0.76, 0.90, 1.0]
 
 # Top matte dark grip tape layer (0.000 .. -0.0045)
 grip.deck_strip(ys, xs_fracs, -0.0045, 0.0)
@@ -396,12 +396,12 @@ for sy in (-1, 1):
     metal.cyl((0.0, ty - sy * 0.002, WHEEL_R - 0.006), 0.018, 0.018, 0.014, segs=6, smooth=False)
 
     # Sculpted wide T-hanger casting wrapping axle
-    metal.box((0.0, ty, WHEEL_R + 0.006), (0.28, 0.052, 0.034), bevel=0.008, seg=2, smooth=True)
+    metal.box((0.0, ty, WHEEL_R + 0.006), (0.37, 0.052, 0.034), bevel=0.008, seg=2, smooth=True)
     # Tapered hanger arms out toward wheel bearings
     for sx in (-1, 1):
-        metal.strut((sx * 0.11, ty, WHEEL_R + 0.003), (sx * 0.195, ty, WHEEL_R), 0.026, 0.018, segs=12)
+        metal.strut((sx * 0.14, ty, WHEEL_R + 0.003), (sx * 0.258, ty, WHEEL_R), 0.026, 0.018, segs=12)
     # Continuous steel axle rod
-    metal.cyl((0.0, ty, WHEEL_R), 0.011, 0.011, 0.535, segs=10, rot_euler=(0.0, math.pi * 0.5, 0.0))
+    metal.cyl((0.0, ty, WHEEL_R), 0.011, 0.011, 0.665, segs=10, rot_euler=(0.0, math.pi * 0.5, 0.0))
 
     # 2 wide urethane wheels per truck (flush at z = 0.000!)
     for sx in (-1, 1):
@@ -425,7 +425,7 @@ for sy in (-1, 1):
 
 # ---------------------------------------------------------------- 5. compact twin rear rail-boost thruster nozzles (strictly under tail -Y)
 for sx in (-1, 1):
-    tx = sx * 0.105
+    tx = sx * 0.125
     y_front = -0.495
     y_back = -0.675
     z_front = deck_top_at(tx, y_front) - DECK_THICK - 0.042
@@ -446,7 +446,7 @@ for sx in (-1, 1):
     gun.strut((tx, -0.605, z_back + 0.018), (tx, -0.605, deck_top_at(tx, -0.605) - DECK_THICK - 0.005), 0.016, 0.020, segs=8)
 
 # Twin slim bridge brace tying both thruster pods together (well below deck bottom)
-gun.box((0.0, -0.545, deck_top_at(0.0, -0.545) - DECK_THICK - 0.034), (0.21, 0.040, 0.020), bevel=0.004)
+gun.box((0.0, -0.545, deck_top_at(0.0, -0.545) - DECK_THICK - 0.034), (0.25, 0.040, 0.020), bevel=0.004)
 
 # Finalize meshes
 objs = [

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {
   DECK_TOP_Y,
   BASE_MODEL_YAW,
+  SKATE_STANCE_OFFSET,
   SKATE_STANCE_YAW,
+  SKATE_RIDE_SQUAT_T,
+  SKATE_TUCK_SQUAT_T,
   SKATE_PICKUP_PITCH,
   SKATE_SPARK_INTERVAL,
   computeSkatePose,
@@ -12,7 +15,9 @@ import {
 test('skate constants match Blender rail_skate.glb single source of truth', () => {
   assert.equal(DECK_TOP_Y, 0.17);
   assert.equal(BASE_MODEL_YAW, Math.PI);
-  assert.ok(Math.abs(SKATE_STANCE_YAW - (Math.PI + 0.72)) < 1e-6);
+  assert.equal(SKATE_STANCE_OFFSET, 1.35);
+  assert.ok(Math.abs(SKATE_STANCE_YAW - (Math.PI + 1.35)) < 1e-6);
+  assert.ok(SKATE_TUCK_SQUAT_T > SKATE_RIDE_SQUAT_T);
   assert.ok(SKATE_PICKUP_PITCH > 0.35 && SKATE_PICKUP_PITCH < 0.42);
   assert.ok(SKATE_SPARK_INTERVAL >= 1 / 12 && SKATE_SPARK_INTERVAL <= 1 / 9);
 });
@@ -24,6 +29,7 @@ test('riding stance lifts model onto deck top and rotates sideways', () => {
   assert.equal(pose.boardY, 0);
   assert.equal(pose.boardPitch, 0);
   assert.equal(pose.boardRoll, 0);
+  assert.equal(pose.squatTime, SKATE_RIDE_SQUAT_T);
   assert.equal(pose.stance, 'ride');
 });
 
@@ -47,11 +53,12 @@ test('ollie pitch raises nose on jump ascent and dips gently on descent', () => 
   assert.equal(up.modelY, DECK_TOP_Y);
 });
 
-test('slide stance keeps feet on deck with forward crouch', () => {
+test('slide stance uses deep crouched tuck and keeps feet planted on deck', () => {
   const pose = computeSkatePose({ boardOn: true, grounded: true, slideT: 0.4, vx: 0, vy: 0 });
   assert.equal(pose.stance, 'slide');
-  assert.ok(pose.modelY >= DECK_TOP_Y - 0.03 && pose.modelY <= DECK_TOP_Y);
-  assert.ok(pose.modelPitch < -0.08);
+  assert.equal(pose.modelY, DECK_TOP_Y);
+  assert.equal(pose.squatTime, SKATE_TUCK_SQUAT_T);
+  assert.ok(pose.modelPitch < -0.15);
 });
 
 test('deactivating board performs a clean full reset', () => {
@@ -64,6 +71,7 @@ test('deactivating board performs a clean full reset', () => {
     boardY: 0,
     boardPitch: 0,
     boardRoll: 0,
+    squatTime: 0,
     stance: 'off',
   });
 });

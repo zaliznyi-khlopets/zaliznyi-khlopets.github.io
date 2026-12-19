@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLOW } from './world.js';
 import { PAINT_LIFT, RIM } from './kit.js';
 import { WINTER } from '../season.js';
-import { BASE_MODEL_YAW, computeSkatePose } from './skate.js';
+import { BASE_MODEL_YAW, SKATE_RIDE_SQUAT_T, SKATE_TUCK_SQUAT_T, computeSkatePose } from './skate.js';
 
 const ONCE = ['Jump', 'Slide', 'StrafeL', 'StrafeR', 'Fall', 'GetUp', 'Caught', 'Eat'];
 const CLOTH_MATS = new Set(['M_Shirt', 'M_Shorts', 'M_Sock', 'M_Shoe', 'M_Sole']);
@@ -368,16 +368,22 @@ class Actor {
   setSkin(skinId = 'default') { this.skinId = skinId || 'default'; this.applyClothingLook(); }
   setIronGlow(on) { this.ironOn = !!on; this.applyClothingLook(); }
   setJetpack(on) { this.jetpackOn = !!on; if (this.jetpack) this.jetpack.visible = this.jetpackOn; }
-  playSkateStance({ fade = 0.1 } = {}) {
+  playSkateStance({ fade = 0.1, squatTime = SKATE_RIDE_SQUAT_T } = {}) {
     const squat = this.actions.Squat;
     if (!squat) return this.play('Idle', { fade, timeScale: 0.4 });
     squat.enabled = true;
     squat.setEffectiveWeight(1);
-    squat.play();
-    squat.time = 0.24; // slight bent-knee athletic stance on grip tape
     squat.timeScale = 0;
-    if (this.current && this.current !== squat) this.current.crossFadeTo(squat, fade, false);
-    this.current = squat;
+    if (this.current !== squat) {
+      squat.play();
+      squat.time = squatTime;
+      if (this.current) this.current.crossFadeTo(squat, fade, false);
+      this.current = squat;
+    }
+  }
+
+  playSkateTuck({ fade = 0.08 } = {}) {
+    return this.playSkateStance({ fade, squatTime: SKATE_TUCK_SQUAT_T });
   }
 
   applySkatePose(state, dt = 0.016) {
@@ -398,6 +404,10 @@ class Actor {
     this.model.rotation.y = this.boardYawCurrent;
     this.model.rotation.x = MathUtils.lerp(this.model.rotation.x, pose.modelPitch, k);
     this.model.rotation.z = MathUtils.lerp(this.model.rotation.z, pose.modelRoll, k);
+    if (this.current === this.actions.Squat && this.actions.Squat) {
+      this.actions.Squat.timeScale = 0;
+      this.actions.Squat.time = MathUtils.lerp(this.actions.Squat.time, pose.squatTime, Math.min(1, dt * 16));
+    }
     if (this.hoverboard) {
       this.hoverboard.position.y = pose.boardY;
       this.hoverboard.rotation.x = MathUtils.lerp(this.hoverboard.rotation.x, pose.boardPitch, k);
