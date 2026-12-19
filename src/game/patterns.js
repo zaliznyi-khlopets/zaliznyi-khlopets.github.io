@@ -120,6 +120,45 @@ export function resolveChoiceGate(kind = 'safe', { hasBoard = false } = {}) {
   };
 }
 
+/** Обрив мосту з трампліном: у повітрі / на ранці / на «Тарпані» дає чистий переліт і бонус. */
+export function resolveBridgeGap({ y = 0, ironT = 0, jetpackT = 0, boostT = 0, boardT = 0, shieldT = 0 } = {}) {
+  if (y >= 1.1 || jetpackT > 0 || boostT > 0) return { outcome: 'cleared', kgBonus: 4.0, willBonus: 20 };
+  if (ironT > 0) return { outcome: 'iron_clear', kgBonus: 2.0, willBonus: 0 };
+  if (boardT > 0) return { outcome: 'board_save', kgBonus: 0, willBonus: 0 };
+  if (shieldT > 0) return { outcome: 'shield_save', kgBonus: 0, willBonus: 0 };
+  return { outcome: 'crash', kgBonus: 0, willBonus: 0 };
+}
+
+/** Удар блискавки: поруч дає уворот, а в Залізній броні запускає «Перевантаження броні». */
+export function resolveLightningStrike({
+  playerLane = 1,
+  strikeLane = 1,
+  ironT = 0,
+  jetpackT = 0,
+  boostT = 0,
+  boardT = 0,
+  shieldT = 0,
+} = {}) {
+  if (playerLane !== strikeLane) {
+    if (Math.abs(playerLane - strikeLane) === 1) {
+      return { outcome: 'dodge', kgBonus: 1.5, willBonus: 10, ironExtend: 0 };
+    }
+    return { outcome: 'safe', kgBonus: 0, willBonus: 0, ironExtend: 0 };
+  }
+  if (ironT > 0) return { outcome: 'overload', kgBonus: 5.0, willBonus: 0, ironExtend: 2.0 };
+  if (jetpackT > 0 || boostT > 0) return { outcome: 'safe', kgBonus: 0, willBonus: 0, ironExtend: 0 };
+  if (boardT > 0) return { outcome: 'board_save', kgBonus: 0, willBonus: 0, ironExtend: 0 };
+  if (shieldT > 0) return { outcome: 'shield_save', kgBonus: 0, willBonus: 0, ironExtend: 0 };
+  return { outcome: 'zap', kgBonus: 0, willBonus: 0, ironExtend: 0 };
+}
+
+/** Паркур-комбо «Король дахів»: 3+ вагони підряд по дахах без спуску на землю. */
+export function evalRoofKing(roofStreak = 0) {
+  const streak = Math.max(0, Math.floor(Number(roofStreak) || 0));
+  const active = streak >= 3;
+  return { active, streak, kgBonusMult: active ? 1.5 : 1.0 };
+}
+
 export const MAX_RUN_KG = 50000;
 
 /** Плавне ускладнення Експресу після 2-го кола (швидкість, частота й сила босів, помірний ріст множника кг). */

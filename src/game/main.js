@@ -202,6 +202,10 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     triggerBridgeWind: (dir = 1) => runner.debugTriggerWind(dir),
     triggerSpeedStrip: () => runner.debugSpawnSpeedStrip(),
     triggerChoiceGate: () => runner.debugSpawnChoiceGate(),
+    triggerBridgeGap: () => runner.debugSpawnBridgeGap(),
+    triggerLightning: (struck = true) => runner.debugTriggerLightning(struck),
+    triggerBiomePortal: (lap = 1) => runner.debugSpawnBiomePortal(lap),
+    triggerRoofKing: () => runner.debugTriggerRoofKing(),
   }; // для автотестів і консолі
   const autoUpd = initAutoUpdate({
     isBusy: () => runner?.state === 'run' || runner?.state === 'pause',

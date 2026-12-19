@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
   AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFShadowMap,
-  Mesh, PlaneGeometry, RingGeometry, BoxGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
+  Mesh, PlaneGeometry, RingGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
 } from 'three';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
@@ -14,6 +14,7 @@ import {
   PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain,
   isSideBlockedByTop, resolveJunkCollision, resolveTunnelRoofCollision,
   resolveBridgeWind, resolvePowerSwitch, resolveChoiceGate,
+  resolveBridgeGap, resolveLightningStrike, evalRoofKing,
   MAX_RUN_KG, expressDifficulty, expressHeartCap, ironWillTuning,
 } from './patterns.js';
 import { makeProps } from './props.js';
@@ -207,6 +208,92 @@ export class Runner {
       riskMesh: makeGateArch('#FFD23F', 'rgba(32, 22, 6, 0.92)', '−6 КГ', '+СКЕЙТ · РИЗИК'),
       active: false, d: 0, safeLane: 0, riskLane: 2, used: false,
     }));
+
+    // Обрив мосту + трамплін із слоу-мо
+    this.bridgeGapRig = new Group();
+    const pit = new Mesh(
+      new PlaneGeometry(3.2, 13.0).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: '#041022', side: DoubleSide }),
+    );
+    pit.position.set(0, 0.03, 0);
+    const waterGlint = new Mesh(
+      new PlaneGeometry(2.6, 11.4).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: '#0B4B6B', transparent: true, opacity: 0.72, side: DoubleSide }),
+    );
+    waterGlint.position.set(0, 0.045, 0);
+    this.bridgeGapRig.add(pit, waterGlint);
+    const beaconPostGeo = new BoxGeometry(0.18, 0.95, 0.18);
+    const beaconPostMat = new MeshBasicMaterial({ color: '#22283A' });
+    const beaconBulbGeo = new SphereGeometry(0.17, 10, 8);
+    const beaconBulbMat = new MeshBasicMaterial({ color: '#FF4455', toneMapped: false });
+    for (const [bx, bz] of [[-1.42, -5.8], [1.42, -5.8], [-1.42, 5.8], [1.42, 5.8]]) {
+      const post = new Mesh(beaconPostGeo, beaconPostMat); post.position.set(bx, 0.48, bz);
+      const bulb = new Mesh(beaconBulbGeo, beaconBulbMat); bulb.position.set(bx, 1.02, bz);
+      this.bridgeGapRig.add(post, bulb);
+    }
+    const gapRamp = new Group();
+    const rampBody = new Mesh(new BoxGeometry(2.6, 0.36, 5.4), new MeshBasicMaterial({ color: '#1B2238' }));
+    const rampStripeMat = new MeshBasicMaterial({ color: '#FFD23F', toneMapped: false });
+    for (let k = 0; k < 3; k++) {
+      const bar = new Mesh(new BoxGeometry(2.2, 0.06, 0.42), rampStripeMat);
+      bar.position.set(0, 0.21, -1.6 + k * 1.5);
+      rampBody.add(bar);
+    }
+    rampBody.rotation.x = 0.24;
+    rampBody.position.set(0, 0.65, 8.2);
+    gapRamp.add(rampBody);
+    this.bridgeGapRig.add(gapRamp);
+    this.bridgeGapRig.visible = false;
+    this.scene.add(this.bridgeGapRig);
+
+    // Штормова блискавка: кільце-приціл на рейках + вертикальний розряд із неба
+    this.lightningRig = new Group();
+    this.lightningRing = new Mesh(
+      new RingGeometry(0.68, 1.18, 24).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+    );
+    this.lightningRing.position.y = 0.09;
+    this.lightningDisc = new Mesh(
+      new PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({ map: GLOW, color: '#9EF8FF', transparent: true, opacity: 0.72, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+    );
+    this.lightningDisc.position.y = 0.07;
+    this.lightningBolt = new Group();
+    const boltCoreMat = new MeshBasicMaterial({ color: '#EFFFFF', toneMapped: false });
+    const boltHaloMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    for (const [ox, oy, rz] of [[0, 4.0, 0.08], [0.16, 10.8, -0.12], [-0.14, 17.6, 0.1]]) {
+      const seg = new Mesh(new CylinderGeometry(0.11, 0.18, 7.6, 8), boltCoreMat);
+      seg.position.set(ox, oy, 0); seg.rotation.z = rz;
+      const halo = new Mesh(new CylinderGeometry(0.36, 0.52, 7.6, 8), boltHaloMat);
+      halo.position.set(ox, oy, 0); halo.rotation.z = rz;
+      this.lightningBolt.add(seg, halo);
+    }
+    this.lightningBolt.visible = false;
+    this.lightningRig.add(this.lightningRing, this.lightningDisc, this.lightningBolt);
+    this.lightningRig.visible = false;
+    this.scene.add(this.lightningRig);
+
+    // Гігантський неоновий портал зміни біому Експресу
+    this.biomePortal = new Group();
+    this.portalPillarMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.9, toneMapped: false });
+    this.portalVeilMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.14, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+    const pPillarGeo = new BoxGeometry(0.45, 7.2, 0.45);
+    const bpL = new Mesh(pPillarGeo, this.portalPillarMat); bpL.position.set(-5.7, 3.6, 0);
+    const bpR = new Mesh(pPillarGeo, this.portalPillarMat); bpR.position.set(5.7, 3.6, 0);
+    const bpTop = new Mesh(new BoxGeometry(11.8, 0.42, 0.45), this.portalPillarMat); bpTop.position.set(0, 7.1, 0);
+    const bpVeil = new Mesh(new PlaneGeometry(11.0, 6.8), this.portalVeilMat); bpVeil.position.set(0, 3.5, 0);
+    this.portalCanvas = document.createElement('canvas');
+    this.portalCanvas.width = 1024; this.portalCanvas.height = 192;
+    this.portalTex = new CanvasTexture(this.portalCanvas);
+    this.portalTex.colorSpace = SRGBColorSpace;
+    const bpSign = new Mesh(
+      new PlaneGeometry(8.8, 1.65),
+      new MeshBasicMaterial({ map: this.portalTex, transparent: true, side: DoubleSide, toneMapped: false }),
+    );
+    bpSign.position.set(0, 6.2, 0.28);
+    this.biomePortal.add(bpL, bpR, bpTop, bpVeil, bpSign);
+    this.biomePortal.visible = false;
+    this.scene.add(this.biomePortal);
     // наклейки стрілок і вода під мостом — звичайні меші, по кілька
     this.decals = Array.from({ length: 4 }, () => { const m = this.props.switchDecal(); this.scene.add(m); return m; });
     this.water = this.props.water(); this.scene.add(this.water);
@@ -362,7 +449,13 @@ export class Runner {
     this.bossesTriggered = new Set(); this.nextExpressBossD = FINISH_AT + 480;
     this.nextGiftD = 320; this.nextJetpackD = 620; this.nextBoardD = 430; this.nextSpringD = 290;
     this.lastSwipeDir = 0; this.lastSwipeAt = -9; this.surgeT = 0; this.surgeSpeed = 1;
+    this.slowMoT = 0; this.slowMoScale = 1; this.camRoll = 0;
+    this.roofCarId = null; this.roofStreak = 0; this.roofKingOn = false;
     this.activeWind = null; this.nextStripD = 230; this.nextChoiceD = 470;
+    this.lightning = null; this.nextLightningD = 1150; this.portalState = null;
+    this.bridgeGapRig.visible = false;
+    this.lightningRig.visible = false; this.lightningBolt.visible = false;
+    this.biomePortal.visible = false;
     this.windStreaks.visible = false; this.emit('wind', null);
     for (const st of this.speedStrips) { st.active = false; st.mesh.visible = false; }
     for (const cg of this.choiceGates) { cg.active = false; cg.safeMesh.visible = false; cg.riskMesh.visible = false; }
@@ -382,6 +475,7 @@ export class Runner {
       good: 0, bad: 0, burgers: 0, junk: 0, bumps: 0, stumbles: 0, powers: 0, tarpans: 0, whistles: 0, magnets: 0, hearts: 0,
       slides: 0, hops: 0, nearMisses: 0, roofM: 0, maxCombo: 0, water: 0, broccoli: 0, dumbbell: 0, soda: 0, hotdog: 0, burger: 0, shawarma: 0,
       switches: 0, cleanTo: 0, bosses: 0, parries: 0, ironModes: 0, shockwaves: 0, perks: [],
+      bridgeGaps: 0, thorOverloads: 0, roofKing: 0,
     };
     this.boss.reset();
     this.world.setDarkness(0);
@@ -489,6 +583,50 @@ export class Runner {
     slot.safeLane = 0; slot.riskLane = 2;
     slot.safeMesh.position.set(LANES[0], 0, -slot.d); slot.safeMesh.visible = true;
     slot.riskMesh.position.set(LANES[2], 0, -slot.d); slot.riskMesh.visible = true;
+  }
+  showBiomePortal(biome, atD) {
+    const hex = biome?.rim?.[0] || '#00F5D4';
+    const num = parseInt(hex.replace('#', ''), 16) || 0x00f5d4;
+    this.portalPillarMat.color.set(hex);
+    this.portalVeilMat.color.set(hex);
+    const g = this.portalCanvas.getContext('2d');
+    g.clearRect(0, 0, 1024, 192);
+    g.fillStyle = 'rgba(6, 10, 26, 0.90)';
+    g.beginPath(); g.roundRect(6, 6, 1012, 180, 28); g.fill();
+    g.strokeStyle = hex; g.lineWidth = 10;
+    g.beginPath(); g.roundRect(10, 10, 1004, 172, 24); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#FFD23F'; g.font = '800 38px "Fixel Display", sans-serif';
+    g.fillText(`КОЛО ${Math.max(1, this.expressLap)} · ${String(biome?.name || 'Експрес').toUpperCase()}`, 512, 72);
+    g.fillStyle = '#EEF1FA'; g.font = '700 34px "Fixel Display", sans-serif';
+    g.fillText(String(biome?.mutator || 'Новий біом'), 512, 130);
+    this.portalTex.needsUpdate = true;
+    this.biomePortal.position.set(0, 0, -atD);
+    this.biomePortal.visible = true;
+    this.portalState = { d: atD, colorHex: num, crossed: false };
+  }
+  debugSpawnBridgeGap() {
+    this._debugGapHold = true;
+    this.bridgeGapRig.visible = true;
+    this.bridgeGapRig.position.set(LANES[1], 0, -(this.d + 19));
+  }
+  debugTriggerLightning(struck = true) {
+    this._debugLightHold = true;
+    this.lightningRig.visible = true;
+    this.lightningRig.position.set(LANES[1], 0, -(this.d + 16));
+    this.lightningBolt.visible = !!struck;
+    this.lightning = { lane: 1, d: this.d + 16, struck: !!struck, flashT: 10 };
+  }
+  debugSpawnBiomePortal(lap = 1) {
+    this._debugPortalHold = true;
+    this.expressLap = lap;
+    const b = getExpressBiome(lap) || { name: 'Неоновий Київ', mutator: 'Швидкі стрілки', rim: ['#00F5D4'] };
+    this.showBiomePortal(b, this.d + 22);
+  }
+  debugTriggerRoofKing() {
+    this.roofStreak = 3;
+    this.roofKingOn = true;
+    this.emit('popup', { text: 'КОРОЛЬ ДАХІВ!', kind: 'power', label: '×1,5 скидання на дахах' });
   }
 
   // ---------------------------------------------------------------- керування
@@ -652,6 +790,7 @@ export class Runner {
         { d: o.d + 24, dir: dir1, warned: false, fired: false },
         { d: o.d + Math.min(o.len - 16, 62), dir: -dir1, warned: false, fired: false },
       ];
+      a.gap = { d: o.d + Math.round(o.len * 0.52), lane: 1, rampUsed: false, resolved: false };
       this.water.visible = true; this.waterFor = a;
     }
     this.obstacles.push(a);
@@ -760,9 +899,13 @@ export class Runner {
             slowK = this.endT < 0.55 ? 0.20 : 0.38;
           }
         }
+        if (this.slowMoT > 0) {
+          this.slowMoT = Math.max(0, this.slowMoT - dt);
+          if (!this.reduced) slowK *= this.slowMoScale;
+        }
         const simDt = dt * slowK;
-        if (this.state === 'intro') this.updateIntro(dt);
-        else if (this.state === 'run') this.updateRun(dt);
+        if (this.state === 'intro') this.updateIntro(simDt);
+        else if (this.state === 'run') this.updateRun(simDt);
         else if (this.state === 'dead' || this.state === 'finish') this.updateEnd(dt, simDt);
         this.kirill.update(simDt); this.kirill.updateProps?.(); this.coach.update(simDt); this.coach.updateProps?.();
         this.animatePickups(simDt);
@@ -978,6 +1121,7 @@ export class Runner {
         if (!g.warned && d >= g.d - 24 && d <= g.d + 8) {
           g.warned = true;
           this.activeWind = { dir: g.dir, untilD: g.d + 10 };
+          sfx.wind();
           this.emit('wind', { dir: g.dir });
         }
         if (!g.fired && d >= g.d) {
@@ -1122,7 +1266,147 @@ export class Runner {
     this.updateDynamicLights(dt);
     if (this.state !== 'run') return;
 
-    this.addKg(-v * dt * 0.006 * (boost ? 1.6 : this.p.jetpackT > 0 ? 1.35 : 1) * (this.hasSynergy('agility') && this.combo >= 8 ? 1.2 : 1), false);
+    this.addKg(-v * dt * 0.006 * (boost ? 1.6 : p.jetpackT > 0 ? 1.35 : 1) * (this.hasSynergy('agility') && this.combo >= 8 ? 1.2 : 1) * (this.roofKingOn && p.y >= ROOF - 0.8 ? 1.5 : 1), false);
+
+    // Обрив мосту + трамплін із слоу-мо (на середній колії кожного мосту)
+    let gapVisible = false;
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.kind !== 'bridge' || !o.gap) continue;
+      const gp = o.gap;
+      if (d >= gp.d - 85 && d <= gp.d + 25) {
+        gapVisible = true;
+        this.bridgeGapRig.visible = true;
+        this.bridgeGapRig.position.set(LANES[gp.lane], 0, -gp.d);
+        if (!gp.rampUsed && p.jetpackT <= 0 && p.boostT <= 0 && Math.abs(d - (gp.d - 7.5)) < 2.4 && Math.abs(p.x - LANES[gp.lane]) < 1.35 && p.y < 1.6) {
+          gp.rampUsed = true;
+          p.vy = 18.2; p.ground = false; p.airJumps = 0; p.slideT = 0; p.takeoff = p.y;
+          this.slowMoT = 0.35; this.slowMoScale = 0.52;
+          sfx.jump(); sfx.whoosh(); vibrate([18, 28]);
+          this.burst(LANES[gp.lane], 0.8, -(gp.d - 7.5), 0xffd23f, 22, 4.8, 5.2);
+        }
+        if (!gp.resolved && Math.abs(d - gp.d) < 2.2 && Math.abs(p.x - LANES[gp.lane]) < 1.25) {
+          gp.resolved = true;
+          const res = resolveBridgeGap({ y: p.y, ironT: p.ironT, jetpackT: p.jetpackT, boostT: p.boostT, boardT: p.boardT, shieldT: p.shieldT });
+          if (res.outcome === 'cleared') {
+            this.stats.bridgeGaps++;
+            this.addKg(-res.kgBonus, true); this.addWill(res.willBonus);
+            sfx.power(); vibrate([20, 26]);
+            this.burst(p.x, p.y + 0.8, -d, 0xffd23f, 26, 5.2, 5.0);
+            this.emit('popup', { text: 'ПОЛІТ НАД ПРІРВОЮ!', kind: 'power', label: '−4,0 кг · +20 Волі' });
+          } else if (res.outcome === 'iron_clear') {
+            this.addKg(-res.kgBonus, true);
+            this.emit('popup', { text: 'ЗАЛІЗНИЙ СТРИБОК!', kind: 'power' });
+          } else if (res.outcome === 'board_save') {
+            this.shatterBoard(null); p.vy = 14; p.ground = false;
+          } else if (res.outcome === 'shield_save') {
+            this.saveByShield(null); p.vy = 14; p.ground = false;
+          } else if (res.outcome === 'crash') {
+            this.crash(o); return;
+          }
+        }
+      }
+    }
+    if (!gapVisible && this.bridgeGapRig.visible && !this._debugGapHold) this.bridgeGapRig.visible = false;
+
+    // Штормова блискавка + «Перевантаження броні» в Залізному режимі
+    if (!this.boss.active && !this.lightning && d >= this.nextLightningD && (this.currentBiome?.id === 'iron_storm' || this.expressLap >= 2 || d >= 1450)) {
+      const inTun = this.obstacles.some((o) => o.kind === 'tunnel' && d >= o.dNear - 15 && d <= o.dFar + 40);
+      if (!inTun) {
+        const strikeLane = p.lane;
+        const strikeD = d + Math.max(22, v * 1.05);
+        this.lightning = { lane: strikeLane, d: strikeD, struck: false, flashT: 0 };
+      }
+      this.nextLightningD += this.currentBiome?.id === 'iron_storm' ? 190 : 340;
+    }
+    if (this.lightning) {
+      const L = this.lightning;
+      this.lightningRig.visible = true;
+      this.lightningRig.position.set(LANES[L.lane], 0, -L.d);
+      if (!L.struck) {
+        this.lightningBolt.visible = false;
+        this.lightningRing.scale.setScalar(1 + Math.sin(this.time * 22) * 0.16);
+        if (d >= L.d - 1.5) {
+          L.struck = true; L.flashT = 0.28;
+          this.lightningBolt.visible = true;
+          sfx.thunder();
+          this.actionLight.color.set('#9EF8FF');
+          this.actionLight.position.set(LANES[L.lane], 4.5, -L.d);
+          this.actionLight.intensity = 6.5;
+          const res = resolveLightningStrike({
+            playerLane: p.lane, strikeLane: L.lane,
+            ironT: p.ironT, jetpackT: p.jetpackT, boostT: p.boostT, boardT: p.boardT, shieldT: p.shieldT,
+          });
+          if (res.outcome === 'overload') {
+            this.stats.thorOverloads++;
+            p.ironT += res.ironExtend;
+            this.addKg(-res.kgBonus, true);
+            this.shockwave(); this.shake = 0.45; vibrate([30, 40, 50]);
+            this.burst(p.x, p.y + 1.4, -d, 0x9ef8ff, 30, 6.0, 5.5);
+            this.emit('popup', { text: 'ПЕРЕВАНТАЖЕННЯ БРОНІ!', kind: 'power', label: '−5,0 кг · +2 с' });
+          } else if (res.outcome === 'dodge') {
+            this.addKg(-res.kgBonus, true); this.addWill(res.willBonus);
+            this.emit('popup', { text: 'УВОРОТ ВІД БЛИСКАВКИ!', kind: 'power', label: '−1,5 кг · +10 Волі' });
+          } else if (res.outcome === 'board_save') {
+            this.shatterBoard(null);
+          } else if (res.outcome === 'shield_save') {
+            this.saveByShield(null);
+          } else if (res.outcome === 'zap') {
+            this.stumble(null);
+            this.emit('popup', { text: 'УДАР БЛИСКАВКИ!', kind: 'bad' });
+          }
+        }
+      } else {
+        L.flashT -= dt;
+        if (L.flashT <= 0 && !this._debugLightHold) {
+          this.lightning = null;
+          this.lightningRig.visible = false;
+          this.lightningBolt.visible = false;
+        }
+      }
+    }
+
+    // Неоновий портал зміни біому Експресу
+    if (this.portalState) {
+      const ps = this.portalState;
+      if (!ps.crossed && d >= ps.d) {
+        ps.crossed = true;
+        sfx.portal(); vibrate([20, 30]);
+        this.triggerRing(p.x, p.y + 0.5, -d, ps.colorHex);
+        this.burst(p.x, p.y + 1.6, -d, ps.colorHex, 28, 5.6, 5.2);
+      }
+      if (d > ps.d + 10 && !this._debugPortalHold) {
+        this.portalState = null;
+        this.biomePortal.visible = false;
+      }
+    }
+
+    // Паркур-комбо «Король дахів»: 3+ вагони підряд по дахах
+    if (p.ground && p.y >= ROOF - 0.5) {
+      let curTrain = null;
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        if (o.kind === 'train' && o.runnable && o.lane === p.lane && d >= o.dNear - 0.8 && d <= o.dFar + 0.8) { curTrain = o; break; }
+      }
+      if (curTrain && curTrain !== this.roofCarId) {
+        this.roofCarId = curTrain;
+        this.roofStreak++;
+        const rk = evalRoofKing(this.roofStreak);
+        if (rk.active && !this.roofKingOn) {
+          this.roofKingOn = true;
+          this.stats.roofKing++;
+          sfx.comboUp(3);
+          this.emit('popup', { text: 'КОРОЛЬ ДАХІВ!', kind: 'power', label: '×1,5 скидання на дахах' });
+        }
+      }
+      if (this.roofKingOn && !this.reduced) {
+        this.burst(p.x, p.y + 0.15, -d + 0.3, 0xffd23f, 2, 1.4, 1.4);
+      }
+    } else if (p.ground && p.y < 0.25 && p.jetpackT <= 0 && p.boostT <= 0) {
+      this.roofStreak = 0;
+      this.roofCarId = null;
+      this.roofKingOn = false;
+    }
     // тренер: відстає, поки біжиш чисто; наздоганяє, коли Кирило гальмує
     this.coachGap = Math.min(28, this.coachGap + dt * (boost ? 5.5 : 0.72) - (vNom - Math.min(v, vNom)) * dt);
     this.ev.coach.gap = this.coachGap; this.emit('coach', this.ev.coach);
@@ -1241,6 +1525,7 @@ export class Runner {
     this.currentBiome = biome;
     if (biome) {
       this.world.goTo(biome.paletteIdx);
+      this.showBiomePortal(biome, this.d + 42);
       this.emit('biome', biome);
     }
     const ed = expressDifficulty(this.expressLap, this.d);
@@ -1899,6 +2184,11 @@ export class Runner {
       if (this.shake > 0) { this.shake -= dt; const s = this.shake * 0.5; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
     }
     cam.lookAt(lx, ly, lz);
+    const targetRoll = !this.reduced && this.state === 'run'
+      ? MathUtils.clamp(-p.vx * (p.boardT > 0 ? 0.005 : 0.0032) + (this.activeWind ? this.activeWind.dir * 0.022 : 0), -0.055, 0.055)
+      : 0;
+    this.camRoll = snap ? targetRoll : MathUtils.lerp(this.camRoll || 0, targetRoll, Math.min(1, dt * 6));
+    cam.rotation.z += this.camRoll;
     if (this.wireMat) { const a = MathUtils.clamp((6.3 - cam.position.y) / 0.9, 0, 1); this.wireMat.opacity = a; this.world.wires.visible = a > 0.02; }
     cam.fov = fov0 + this.camBoost * (this.reduced ? 0 : 8) + (this.state === 'run' && !this.reduced ? Math.min(4, (this.speed || 0) - 12) * 0.5 : 0);
     cam.updateProjectionMatrix();

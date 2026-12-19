@@ -379,6 +379,8 @@ export class BossController {
     this.r.hitStop = 0.068;
     this.r.shake = 0.36;
     sfx.parry();
+    this.r.slowMoT = Math.max(this.r.slowMoT || 0, 0.2);
+    this.r.slowMoScale = 0.55;
     vibrate([18, 25, 40]);
     this.r.stats.parries++;
     const mult = this.r.perks.has('riskX2') ? (1 + (this.r.perkLv?.('riskX2') || 1) * 0.5) : 1;

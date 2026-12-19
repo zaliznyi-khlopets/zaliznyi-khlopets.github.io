@@ -27,6 +27,9 @@ export const ACHIEVEMENTS = [
   { id: 'all_bosses', title: 'Залізний локомотив', text: 'Здолати всіх 3 босів за один забіг', test: (r) => (r.stats?.bosses || 0) >= 3 },
   { id: 'parry_master', title: 'Відбив!', text: 'Відбити атаку боса назад у ціль', test: (r) => (r.stats?.parries || 0) >= 1 },
   { id: 'iron_will', title: 'Залізна воля', text: 'Активувати Залізний режим ульти', test: (r) => (r.stats?.ironModes || 0) >= 1 },
+  { id: 'bridge_flyer', title: 'Політ над прірвою', text: 'Перелетіти обрив мосту з трампліна', test: (r) => (r.stats?.bridgeGaps || 0) >= 1 },
+  { id: 'thor_armor', title: 'Перевантаження броні', text: 'Спіймати блискавку в Залізній броні', test: (r) => (r.stats?.thorOverloads || 0) >= 1 },
+  { id: 'roof_king', title: 'Король дахів', text: 'Пробігти 3+ вагони підряд по дахах', test: (r) => (r.stats?.roofKing || 0) >= 1 },
   { id: 'friend', title: 'Твоя черга була', text: 'Побити рекорд друга за посиланням', test: (r, c) => !!c.beatFriend },
 ];
 

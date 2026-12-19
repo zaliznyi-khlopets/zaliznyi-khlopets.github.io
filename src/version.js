@@ -1,7 +1,7 @@
 // Автоматичне оновлення додатку, скидання застарілого кешу та міграція localStorage між версіями.
 /* global __APP_VERSION__, __BUILD_ID__, __SCHEMA_VERSION__ */
 
-export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.1.0';
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.2.0';
 export const BUILD_ID = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev';
 export const SCHEMA_VERSION = typeof __SCHEMA_VERSION__ !== 'undefined' ? __SCHEMA_VERSION__ : 3;
 
