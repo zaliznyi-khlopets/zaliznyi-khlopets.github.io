@@ -64,6 +64,62 @@ export function ironWillTuning(lap = 0, ironCoreLv = 0) {
   };
 }
 
+/** Боковий вітер на мостах: свайп назустріч або підкат дає попутний порив, інакше здуває на сусідню колію. */
+export function resolveBridgeWind({
+  windDir = 1,
+  playerLane = 1,
+  lastSwipeDir = 0,
+  swipeAge = 9,
+  slideT = 0,
+  ironT = 0,
+  jetpackT = 0,
+  boardT = 0,
+  shieldT = 0,
+} = {}) {
+  const dir = windDir >= 0 ? 1 : -1;
+  if (ironT > 0 || jetpackT > 0 || boardT > 0 || shieldT > 0) {
+    return { outcome: 'immune', nextLane: playerLane, kgBonus: 0, willBonus: 0 };
+  }
+  if (slideT > 0 || (lastSwipeDir === -dir && swipeAge <= 1.25)) {
+    return { outcome: 'slipstream', nextLane: playerLane, kgBonus: 2.5, willBonus: 12 };
+  }
+  const nextLane = Math.max(0, Math.min(2, playerLane + dir));
+  return { outcome: 'pushed', nextLane, kgBonus: 0, willBonus: 0 };
+}
+
+/** «Ідеальна стрілка»: вчасний стрибок або свіжий свайп на стрілці дає ривок і бонус. */
+export function resolvePowerSwitch({ jumping = false, swipeAge = 9, boosted = false } = {}) {
+  if (boosted) return { outcome: 'none', kgBonus: 0, willBonus: 0, surgeSec: 0 };
+  if (jumping || swipeAge <= 0.35) {
+    return { outcome: 'perfect', kgBonus: 2.0, willBonus: 15, surgeSec: 1.8 };
+  }
+  return { outcome: 'switch', kgBonus: 0, willBonus: 0, surgeSec: 0 };
+}
+
+/** Подвійні «Ворота вибору»: зелений безпечний шлях або золотий ризик-маршрут. */
+export function resolveChoiceGate(kind = 'safe', { hasBoard = false } = {}) {
+  if (kind === 'risk') {
+    return {
+      kind: 'risk',
+      kgBonus: 6.0,
+      willBonus: 10,
+      grant: hasBoard ? 'magnet' : 'board',
+      grantSec: 6.0,
+      surgeSec: 5.0,
+      speedMult: 1.1,
+    };
+  }
+  return {
+    kind: 'safe',
+    kgBonus: 3.0,
+    willBonus: 20,
+    grant: null,
+    grantSec: 0,
+    surgeSec: 0,
+    speedMult: 1.0,
+  };
+}
+
 export const MAX_RUN_KG = 50000;
 
 /** Плавне ускладнення Експресу після 2-го кола (швидкість, частота й сила босів, помірний ріст множника кг). */
@@ -710,7 +766,7 @@ export const BLOCKS = {
     b.bridge(d, len);
     const l = b.lane(d + 28, d + 110); b.cart(l, d + 30, -0.4); b.goodLine(b.opt(d + 10, d + 32, [l]), d + 10, 8, t);
     if (t > 0.3) { const o = b.freeLanes(d + 68, d + 190).filter((x) => x !== l); if (o.length) b.mover('erShort', r.pick(o), d + 70, -0.5); }
-    b.event(d - 40, 'bridge', 'Міст', 'Під ногами річка. Не дивись униз');
+    b.event(d - 40, 'bridge', 'Міст', 'Боковий вітер! Свайп назустріч або ↓');
     return len;
   } },
 };

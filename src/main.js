@@ -1,3 +1,5 @@
+import { initAutoUpdate } from './version.js';
+initAutoUpdate({ isBusy: () => false });
 import { api, myForecast, mode, now } from './data.js';
 import { WINTER } from './season.js';
 if (WINTER) document.documentElement.dataset.winter = '1';
