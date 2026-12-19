@@ -118,37 +118,193 @@
     <span class="notice__text">Грати можна. Рекорд надішлемо, щойно з’явиться мережа.</span>
   </div>
 
-  <!-- Загрузка: прибывает поезд -->
+  <!-- Загрузка: кінематографічне прибуття «Тарпана» -->
   <section class="screen screen--loader" id="loader" aria-live="polite" aria-busy="true">
-    <div class="hero__poster" aria-hidden="true">
-      <div class="poster__sky"></div>
-      <div class="poster__lamp" style="--x: 14%; --h: 46%"><i></i></div>
-      <div class="poster__lamp" style="--x: 86%; --h: 46%"><i></i></div>
-      <div class="poster__fog"></div>
-      <div class="poster__platform"></div>
+    <div class="loader-scene" aria-hidden="true">
+      <div class="loader-sky"></div>
+      <div class="loader-horizon"></div>
+      <div class="loader-parallax loader-parallax--far">
+        <svg class="loader-catenary" viewBox="0 0 1440 340" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <linearGradient id="catPole" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#22325f" stop-opacity=".2"/>
+              <stop offset="1" stop-color="#0b1228" stop-opacity=".95"/>
+            </linearGradient>
+          </defs>
+          <!-- Далекі опори контактної мережі та силует станції -->
+          <path d="M0 248 L1440 248 L1440 340 L0 340 Z" fill="#070c1d" opacity=".75"/>
+          <path d="M120 248 L160 208 L460 208 L480 248 Z" fill="#0b132b" opacity=".72"/>
+          <path d="M980 248 L1010 218 L1310 218 L1335 248 Z" fill="#0b132b" opacity=".62"/>
+          <!-- Контактний дріт і несучий трос -->
+          <path d="M0 86 Q210 116 420 86 T840 86 T1260 86 T1440 96" fill="none" stroke="#364b85" stroke-width="1.2" opacity=".52"/>
+          <line x1="0" y1="120" x2="1440" y2="120" stroke="#4d65a8" stroke-width="1" opacity=".45"/>
+          <!-- Підвіси -->
+          <g stroke="#3c528e" stroke-width=".9" opacity=".32">
+            <line x1="90" y1="98" x2="90" y2="120"/><line x1="175" y1="103" x2="175" y2="120"/><line x1="260" y1="101" x2="260" y2="120"/>
+            <line x1="340" y1="94" x2="340" y2="120"/><line x1="510" y1="97" x2="510" y2="120"/><line x1="600" y1="103" x2="600" y2="120"/>
+            <line x1="690" y1="101" x2="690" y2="120"/><line x1="770" y1="94" x2="770" y2="120"/><line x1="930" y1="97" x2="930" y2="120"/>
+            <line x1="1020" y1="103" x2="1020" y2="120"/><line x1="1110" y1="101" x2="1110" y2="120"/><line x1="1190" y1="94" x2="1190" y2="120"/>
+          </g>
+          <!-- Щогли -->
+          <g fill="url(#catPole)">
+            <rect x="415" y="72" width="10" height="268" rx="1"/>
+            <rect x="403" y="84" width="38" height="4" rx="1"/>
+            <rect x="835" y="72" width="10" height="268" rx="1"/>
+            <rect x="823" y="84" width="38" height="4" rx="1"/>
+            <rect x="1255" y="72" width="10" height="268" rx="1"/>
+            <rect x="1243" y="84" width="38" height="4" rx="1"/>
+          </g>
+          <!-- Теплі далекі ліхтарі перону -->
+          <g fill="#ffcf8c" opacity=".24">
+            <rect x="180" y="218" width="24" height="3" rx="1.5"/>
+            <rect x="295" y="218" width="24" height="3" rx="1.5"/>
+            <rect x="405" y="218" width="24" height="3" rx="1.5"/>
+            <rect x="1045" y="226" width="20" height="2.5" rx="1.2"/>
+            <rect x="1155" y="226" width="20" height="2.5" rx="1.2"/>
+            <rect x="1260" y="226" width="20" height="2.5" rx="1.2"/>
+          </g>
+        </svg>
+      </div>
+      <div class="loader-lamps">
+        <i class="loader-lamp" style="--lx: 14%"></i>
+        <i class="loader-lamp" style="--lx: 50%"></i>
+        <i class="loader-lamp" style="--lx: 86%"></i>
+      </div>
+      <div class="loader-fog"></div>
     </div>
+
     <div class="arrive" aria-hidden="true">
-      <div class="arrive__beam" id="arriveBeam"></div>
-      <svg class="arrive__train" id="arriveTrain" viewBox="0 0 720 150" preserveAspectRatio="xMinYMid meet">
-        <defs>
-          <linearGradient id="tb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4E8EE"/><stop offset=".6" stop-color="#C9CED6"/><stop offset="1" stop-color="#8F96A3"/></linearGradient>
-          <radialGradient id="hl"><stop offset="0" stop-color="#FFF4D6"/><stop offset=".4" stop-color="#FFE0A0" stop-opacity=".7"/><stop offset="1" stop-color="#FFB861" stop-opacity="0"/></radialGradient>
-        </defs>
-        <!-- «Тарпан»: скошений ніс зліва, вагон тягнеться праворуч -->
-        <path d="M150 40 h570 v78 H40 c-14 0-22-8-20-18 l10-26 c18-22 60-34 120-34z" fill="url(#tb)"/>
-        <path d="M36 98 h684 v12 H36z" fill="#F0502D"/>
-        <path d="M30 104 l8-12 h20 v26 H34 c-6 0-8-6-4-14z" fill="#F0502D"/>
-        <path d="M150 46 c-50 0-86 10-104 30 h70 c18 0 30-6 40-14z" fill="#141A2C"/>
-        <path d="M120 70 h600 v20 H120z" fill="#141A2C"/>
-        <g fill="#FFD49A"><rect x="200" y="72" width="70" height="16" rx="4"/><rect x="290" y="72" width="70" height="16" rx="4"/><rect x="380" y="72" width="70" height="16" rx="4"/><rect x="470" y="72" width="70" height="16" rx="4"/><rect x="560" y="72" width="70" height="16" rx="4"/><rect x="650" y="72" width="70" height="16" rx="4"/></g>
-        <path d="M150 64 h570 v4 H150z" fill="#F0502D"/>
-        <g fill="#1A1D24"><rect x="90" y="118" width="120" height="14" rx="5"/><rect x="520" y="118" width="120" height="14" rx="5"/></g>
-        <g fill="#3A3E48"><circle cx="112" cy="134" r="11"/><circle cx="188" cy="134" r="11"/><circle cx="542" cy="134" r="11"/><circle cx="618" cy="134" r="11"/></g>
-        <path d="M330 40 l18-22 h40 l-26 22" fill="none" stroke="#8D939E" stroke-width="4" stroke-linejoin="round"/>
-        <circle cx="44" cy="96" r="22" fill="url(#hl)"/>
-      </svg>
+      <div class="arrive__unit" id="arriveTrain">
+        <div class="arrive__beam" id="arriveBeam"></div>
+        <div class="arrive__reflection"></div>
+        <svg class="arrive__svg" viewBox="0 0 920 190" preserveAspectRatio="xMinYMid meet">
+          <defs>
+            <linearGradient id="tBody" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#1b274b"/>
+              <stop offset=".38" stop-color="#101833"/>
+              <stop offset=".8" stop-color="#090f22"/>
+              <stop offset="1" stop-color="#050812"/>
+            </linearGradient>
+            <linearGradient id="tNose" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#253564"/>
+              <stop offset=".5" stop-color="#121b38"/>
+              <stop offset="1" stop-color="#070c1b"/>
+            </linearGradient>
+            <linearGradient id="tRim" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#d7e4ff" stop-opacity=".92"/>
+              <stop offset=".28" stop-color="#8da7de" stop-opacity=".68"/>
+              <stop offset="1" stop-color="#4e69a8" stop-opacity=".22"/>
+            </linearGradient>
+            <linearGradient id="tStripe" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#ffd23f"/>
+              <stop offset=".16" stop-color="#ff6b35"/>
+              <stop offset=".68" stop-color="#f04a2b"/>
+              <stop offset="1" stop-color="#f04a2b" stop-opacity=".25"/>
+            </linearGradient>
+            <linearGradient id="tWinGlow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff0c9"/>
+              <stop offset=".45" stop-color="#ffd27d"/>
+              <stop offset="1" stop-color="#f5a142"/>
+            </linearGradient>
+            <linearGradient id="tCabGlass" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#354b80"/>
+              <stop offset=".55" stop-color="#0b1328"/>
+              <stop offset="1" stop-color="#060914"/>
+            </linearGradient>
+            <radialGradient id="tLampHalo">
+              <stop offset="0" stop-color="#fffdf2"/>
+              <stop offset=".22" stop-color="#ffe8a6" stop-opacity=".95"/>
+              <stop offset=".52" stop-color="#ffb85c" stop-opacity=".42"/>
+              <stop offset="1" stop-color="#ffb85c" stop-opacity="0"/>
+            </radialGradient>
+            <filter id="tSoftGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3.2" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+
+          <!-- Пантограф на даху -->
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M402 48 L434 26 L478 26 L456 48" stroke="#475c96" stroke-width="2.5"/>
+            <path d="M418 26 L494 26" stroke="#9bb2e6" stroke-width="3"/>
+            <circle cx="456" cy="26" r="3" fill="#fff0c4" opacity=".88" filter="url(#tSoftGlow)"/>
+          </g>
+
+          <!-- Аеродинамічний обтічник даху -->
+          <path d="M222 46 Q240 40 264 40 H482 Q504 40 518 46 Z" fill="#172347"/>
+          <path d="M560 46 Q574 41 592 41 H920 V48 H560 Z" fill="#131e3d"/>
+
+          <!-- Основний корпус EKr1 «Тарпан» -->
+          <path d="M214 48 H920 V142 H60 C44 142 36 134 40 122 L56 96 C78 66 132 48 214 48 Z" fill="url(#tBody)"/>
+          <path d="M214 48 C132 48 78 66 56 96 L40 122 C36 134 44 142 60 142 H152 L176 48 Z" fill="url(#tNose)"/>
+
+          <!-- Верхній місячний контур даху -->
+          <path d="M62 92 C86 64 138 48 214 48 H920" fill="none" stroke="url(#tRim)" stroke-width="2"/>
+
+          <!-- Тонка світлова смуга експресу -->
+          <path d="M43 116 H920 V120.5 H41 Z" fill="url(#tStripe)"/>
+          <path d="M41 116 H260 V118.5 H42 Z" fill="#ffe794" opacity=".55"/>
+
+          <!-- Темна стрічка панорамного скління -->
+          <path d="M168 62 C122 64 92 75 76 92 H154 C166 92 174 86 180 76 Z" fill="url(#tCabGlass)" stroke="#4f6bb3" stroke-width=".9" stroke-opacity=".55"/>
+          <path d="M98 78 L118 68 L142 68 L114 88 Z" fill="#89a8ee" opacity=".18"/>
+          <rect x="200" y="74" width="720" height="24" rx="5" fill="#070c1a" stroke="#2c3e73" stroke-width="1" stroke-opacity=".5"/>
+
+          <!-- Теплі вікна салону -->
+          <g fill="url(#tWinGlow)" filter="url(#tSoftGlow)" opacity=".92">
+            <rect x="218" y="79" width="66" height="14" rx="3"/>
+            <rect x="298" y="79" width="66" height="14" rx="3"/>
+            <rect x="378" y="79" width="66" height="14" rx="3"/>
+            <rect x="458" y="79" width="66" height="14" rx="3"/>
+            <rect x="556" y="79" width="66" height="14" rx="3"/>
+            <rect x="636" y="79" width="66" height="14" rx="3"/>
+            <rect x="716" y="79" width="66" height="14" rx="3"/>
+            <rect x="796" y="79" width="66" height="14" rx="3"/>
+            <rect x="876" y="79" width="44" height="14" rx="3"/>
+          </g>
+          <!-- Блік на склі та стійки -->
+          <g fill="#080e1f" opacity=".42">
+            <rect x="249" y="79" width="4" height="14"/>
+            <rect x="329" y="79" width="4" height="14"/>
+            <rect x="409" y="79" width="4" height="14"/>
+            <rect x="489" y="79" width="4" height="14"/>
+            <rect x="587" y="79" width="4" height="14"/>
+            <rect x="667" y="79" width="4" height="14"/>
+            <rect x="747" y="79" width="4" height="14"/>
+            <rect x="827" y="79" width="4" height="14"/>
+          </g>
+          <!-- Тамбурний стик між вагонами -->
+          <rect x="534" y="50" width="12" height="94" fill="#04070f"/>
+          <rect x="538" y="50" width="4" height="94" fill="#182240"/>
+
+          <!-- Спідниця кузова та візки -->
+          <path d="M58 142 H920 V156 H92 C72 156 62 150 58 142 Z" fill="#050811"/>
+          <g fill="#121829">
+            <rect x="132" y="146" width="136" height="18" rx="6"/>
+            <rect x="614" y="146" width="136" height="18" rx="6"/>
+          </g>
+          <g fill="#0c111f" stroke="#2c3a61" stroke-width="1.5">
+            <circle cx="158" cy="164" r="12"/>
+            <circle cx="242" cy="164" r="12"/>
+            <circle cx="640" cy="164" r="12"/>
+            <circle cx="724" cy="164" r="12"/>
+          </g>
+          <g fill="#4c6196" opacity=".65">
+            <circle cx="158" cy="164" r="3"/>
+            <circle cx="242" cy="164" r="3"/>
+            <circle cx="640" cy="164" r="3"/>
+            <circle cx="724" cy="164" r="3"/>
+          </g>
+
+          <!-- Подвійна світлодіодна фара «Тарпана» -->
+          <circle cx="48" cy="126" r="34" fill="url(#tLampHalo)"/>
+          <ellipse cx="48" cy="126" rx="7" ry="4.5" fill="#fffdf5"/>
+          <ellipse cx="62" cy="108" rx="4" ry="2.2" fill="#ffeec2" opacity=".75"/>
+        </svg>
+      </div>
       <div class="arrive__rails"></div>
     </div>
+
     <div class="loader__text">
       <p class="label label--shirt">Рейс дня · Лозова → Нове життя</p>
       <p class="loader__status"><span id="loadText">Потяг прибуває</span> <b id="loadPct">0&nbsp;%</b></p>
