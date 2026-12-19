@@ -10,10 +10,15 @@ import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
 import { sfx, vibrate } from './audio.js';
 import { Fxaa, GRADE } from './post.js';
-import { PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain, isSideBlockedByTop, resolveJunkCollision, MAX_RUN_KG, expressDifficulty } from './patterns.js';
+import {
+  PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain,
+  isSideBlockedByTop, resolveJunkCollision, resolveTunnelRoofCollision,
+  MAX_RUN_KG, expressDifficulty, expressHeartCap, ironWillTuning,
+} from './patterns.js';
 import { makeProps } from './props.js';
 import { BossController, BOSS_DEFS } from './boss.js';
-import { pickPerkPair } from './perks.js';
+import { pickPerkPair, computeBuildSynergies } from './perks.js';
+import { getExpressBiome, expressBossForLap } from './biomes.js';
 import { rookieConfig } from './rookie.js';
 import { capHearts } from './retention.js';
 import { WINTER } from '../season.js';
@@ -26,10 +31,11 @@ const { G, JUMP_V, ROOF } = PHYS;
 const SLIDE_T = 0.7;
 const AHEAD = 200;          // на скільки метрів уперед стоїть траса на сцені
 const BOOST_T = 6.5, BOOST_K = 1.6;
-const SHIELD_T = 12, MAGNET_T = 10;
+const SHIELD_T = 12, MAGNET_T = 10, JETPACK_T = 5.5, JETPACK_Y = 6.8, BOARD_BASE_T = 10;
 const JUMP_BUF = 0.15, COYOTE = 0.12;
 // комбо «чистий біг»: корисне підряд без шкідливого й без спотикань → множник скидання ваги
 export const COMBO = [[0, 1], [8, 1.25], [18, 1.5], [32, 1.75]];
+export const COMBO_GREED = [[0, 1], [8, 1.25], [16, 1.5], [26, 1.75], [38, 2.0], [52, 2.25]];
 
 export const ITEMS = {
   water: { model: 'item_water', kg: -0.25, good: true, label: 'Вода' },
@@ -45,6 +51,8 @@ export const ITEMS = {
   magnet: { model: 'item_magnet', power: 'magnet', label: 'Магніт', prop: true },
   heart: { model: 'item_heart', power: 'heart', label: 'Друге дихання', prop: true },
   gift: { model: 'item_gift', power: 'gift', label: 'Різдвяний подарунок', prop: true },
+  jetpack: { power: 'jetpack', label: 'Турбо-ранець', custom: true },
+  board: { power: 'board', label: 'Рейковий скейт', custom: true },
 };
 
 const OLD_MODELS = ['tarpan_head', 'tarpan_car', 'elektrychka_head', 'elektrychka_car', 'loco_electric', 'loco_diesel', 'coach', 'boxcar', 'tank', 'flatcar'];
@@ -107,6 +115,23 @@ export class Runner {
       this.scene.add(this.itemPools[k].object);
     }
     this.itemPools.tarpan = park.instanced('tarpan_head', 3); this.scene.add(this.itemPools.tarpan.object); // жетон — міні-«Тарпан»
+    // 3D-меші нових механік: Турбо-ранець, Рейковий скейт та Пружинні панелі на коліях
+    this.jetpackPickups = Array.from({ length: 3 }, () => {
+      const m = new Mesh(new RingGeometry(0.45, 0.72, 16), new MeshBasicMaterial({ color: 0x00f5d4, side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+      const core = new Mesh(new PlaneGeometry(0.85, 0.85), new MeshBasicMaterial({ map: GLOW, color: 0xffd23f, side: DoubleSide, blending: AdditiveBlending, depthWrite: false }));
+      m.add(core); m.visible = false; this.scene.add(m); return m;
+    });
+    this.boardPickups = Array.from({ length: 3 }, () => {
+      const m = new Mesh(new PlaneGeometry(0.9, 1.7).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x00f5d4, side: DoubleSide, transparent: true, opacity: 0.9, toneMapped: false }));
+      const strip = new Mesh(new PlaneGeometry(0.32, 1.2).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffd23f, side: DoubleSide, toneMapped: false }));
+      strip.position.y = 0.02; m.add(strip); m.visible = false; this.scene.add(m); return m;
+    });
+    this.springPads = Array.from({ length: 4 }, () => {
+      const pad = new Mesh(new PlaneGeometry(2.1, 2.2).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.82, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+      const ring = new Mesh(new RingGeometry(0.5, 0.85, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+      ring.position.y = 0.04; pad.add(ring); pad.visible = false; this.scene.add(pad);
+      return { mesh: pad, ring, active: false, lane: 1, d: 0, used: false };
+    });
     // наклейки стрілок і вода під мостом — звичайні меші, по кілька
     this.decals = Array.from({ length: 4 }, () => { const m = this.props.switchDecal(); this.scene.add(m); return m; });
     this.water = this.props.water(); this.scene.add(this.water);
@@ -203,11 +228,14 @@ export class Runner {
     this.boss = new BossController(this);
     this.skin = 'default';
     this.forceDark = null;
-    this.perks = new Set();
+    this.perks = new Map();
+    this.buildSynergies = { points: { agility: 0, strength: 0, greed: 0 }, active: [] };
+    this.overdriveMult = 1; this.overdriveSpeed = 1;
     this.rookie = false;
     this.rookieCfg = rookieConfig(false);
     this.dailyBonusMult = 1;
-    this.will = 0; this.hitStop = 0; this.perkPause = false; this.perkOptions = null; this.guidePause = false;
+    this.testGodMode = false; this.virtualDeaths = [];
+    this.will = 0; this.ironLockoutT = 0; this.hitStop = 0; this.perkPause = false; this.perkOptions = null; this.guidePause = false;
     this.tmpV = new Vector3();
     this.shake = 0;
     this.frameTimes = []; this.lowFor = 0;
@@ -246,15 +274,23 @@ export class Runner {
     this.clears = [];  // відрізки, де «Тарпан» чи свисток розчистили колію: [від, до]
     this.p = {
       lane: 1, laneFrom: 1, x: 0, vx: 0, y: 0, vy: 0, ground: true, slideT: 0, coyote: 0, jumpBuf: 0, airSlide: false,
-      airJumps: 0, ironT: 0,
+      airJumps: 0, ironT: 0, jetpackT: 0, boardT: 0,
       cut: false, takeoff: 0, shieldT: 0, boostT: 0, invulnT: 0, magnetT: 0, hearts: 0, stumbleT: 0, speedK: 1, landK: 0, onRoof: false,
     };
     this.d = 0; this.kg = START_KG; this.lostKg = 0; this.shownKg = START_KG; this.time = 0;
     this.coachGap = 9; this.state = 'idle'; this.stationNext = 1; this.paused = false; this.shoutT = 0; this.clackD = 0;
     this.rookie = this.rookie ?? false; this.rookieCfg = rookieConfig(this.rookie);
-    this.will = 0; this.willSent = -1; this.hitStop = 0; this.perkPause = false; this.perkOptions = null; this.guidePause = false;
-    this.perks = new Set(); this.bossesTriggered = new Set(); this.nextExpressBossD = FINISH_AT + 480;
-    this.nextGiftD = 320;
+    this.will = 0; this.ironLockoutT = 0; this.willSent = -1; this.hitStop = 0; this.perkPause = false; this.perkOptions = null; this.guidePause = false;
+    this.perks = new Map(); this.buildSynergies = { points: { agility: 0, strength: 0, greed: 0 }, active: [] };
+    this.overdriveMult = 1; this.overdriveSpeed = 1; this.dumbbellHits = 0;
+    this.virtualDeaths = [];
+    this.bossesTriggered = new Set(); this.nextExpressBossD = FINISH_AT + 480;
+    this.nextGiftD = 320; this.nextJetpackD = 620; this.nextBoardD = 430; this.nextSpringD = 290;
+    this.expressHeartsGiven = 0; this.currentBiome = null;
+    for (const sp of this.springPads) { sp.active = false; sp.mesh.visible = false; }
+    for (const m of this.jetpackPickups) m.visible = false;
+    for (const m of this.boardPickups) m.visible = false;
+    this.kirill.setJetpack?.(false); this.kirill.setHoverboard?.(false);
     this.darkBannerShown = false; this.darkK = 0; this.forceDark = null; this.skinSparksT = 0;
     this.endSent = false; this.endT = 0; this.shake = 0; this.crashO = null; this.coachX = 0; this.speed = 0; this.endReason = '';
     this.coachCommanded = false; this.squatStarted = false; this.camEnd = 0;
@@ -291,6 +327,7 @@ export class Runner {
     this.emitWill(true);
     this.emit('boss', { active: false });
     this.emit('perks', []);
+    this.emit('biome', null);
     this.ev.progress.d = 0; this.emit('progress', this.ev.progress);
   }
 
@@ -323,6 +360,22 @@ export class Runner {
   pause(v) { if (this.paused === v) return; this.paused = v; this.emit('pause', v); }
   setRookie(on) { this.rookie = !!on; this.rookieCfg = rookieConfig(this.rookie); }
   setDailyBonus(on) { this.dailyBonusMult = on ? 1.15 : 1; }
+  perkLv(id) { return this.perks instanceof Map ? (this.perks.get(id) || 0) : (this.perks?.has(id) ? 1 : 0); }
+  hasSynergy(branch) { return this.buildSynergies?.active?.includes(branch) || false; }
+  coachPenFactor() {
+    const hv = this.perkLv('heavyArmor');
+    const armorK = hv >= 3 ? 0.6 : hv >= 2 ? 0.75 : 1;
+    return this.rookieCfg.coachPenK * armorK;
+  }
+  setTestMode(on) { this.testGodMode = !!on; }
+  getPlaytestStats() {
+    return {
+      d: Math.round(this.d), kg: Math.round(this.lostKg * 10) / 10, lap: this.expressLap,
+      biome: this.currentBiome?.id || null, hearts: this.p.hearts, will: Math.round(this.will),
+      perks: Object.fromEntries(this.perks.entries()), synergies: [...this.buildSynergies.active],
+      virtualDeaths: [...this.virtualDeaths],
+    };
+  }
   startRunShield(secs = 5) {
     this.p.shieldT = Math.max(this.p.shieldT, secs);
     this.ev.power.kind = 'shield'; this.ev.power.left = 1;
@@ -378,7 +431,8 @@ export class Runner {
   doDoubleJump() {
     const p = this.p;
     p.airJumps++;
-    p.vy = JUMP_V * 0.92 * heavyK(this.kg); p.jumpBuf = 0; p.slideT = 0; p.airSlide = false; p.cut = false;
+    const boostK = this.perkLv('doubleJump') >= 2 ? 1.08 : 0.92;
+    p.vy = JUMP_V * boostK * heavyK(this.kg); p.jumpBuf = 0; p.slideT = 0; p.airSlide = false; p.cut = false;
     p.takeoff = p.y;
     this.kirill.play('Jump', { fade: 0.04, timeScale: 1.5 });
     this.burst(p.x, p.y + 0.3, -this.d, 0x00f5d4, 14, 3.2, 3.4);
@@ -410,7 +464,7 @@ export class Runner {
   bump(dir, wall = false) {
     const p = this.p;
     if (p.invulnT > 0) return;
-    this.coachGap -= (wall ? 2.5 : 6.0) * this.rookieCfg.coachPenK; this.stats.bumps++;
+    this.coachGap -= (wall ? 2.5 : 6.0) * this.coachPenFactor(); this.stats.bumps++;
     p.invulnT = 0.45; this.shake = 0.3; p.vx -= dir * 9;
     this.breakCombo();
     this.kirill.play(dir < 0 ? 'StrafeR' : 'StrafeL', { fade: 0.05, timeScale: 1.4 });
@@ -426,7 +480,7 @@ export class Runner {
     if (p.invulnT > 0) return;
     if (p.shieldT > 0) { this.saveByShield(o); return; }
     o.hit = true; p.invulnT = 0.9; p.stumbleT = 0.55; p.speedK = 0.42; this.shake = 0.45;
-    this.coachGap -= 5.5 * this.rookieCfg.coachPenK; this.stats.stumbles++;
+    this.coachGap -= 5.5 * this.coachPenFactor(); this.stats.stumbles++;
     this.breakCombo();
     this.kirill.play('StrafeL', { fade: 0.05, timeScale: 0.9 });
     sfx.bump(); vibrate([50, 30, 50]);
@@ -534,12 +588,28 @@ export class Runner {
   }
 
   pickup(it) {
+    const def = ITEMS[it.kind];
+    if (!def) return;
+    if (def.custom) {
+      const poolArr = it.kind === 'jetpack' ? this.jetpackPickups : this.boardPickups;
+      const idx = poolArr.findIndex((m) => !m.visible);
+      if (idx < 0) return;
+      poolArr[idx].visible = true;
+      this.pickups.push({ kind: it.kind, lane: it.lane, d: it.d, y: it.y, idx, custom: true, taken: false, spin: (it.d * 1.7) % 6.28, good: false, power: def.power, fly: 0, fx: 0, fy: 0, fz: 0 });
+      return;
+    }
     const pool = this.itemPools[it.kind];
     const idx = pool.take(); if (idx === null) return;
-    const def = ITEMS[it.kind];
     this.pickups.push({ kind: it.kind, lane: it.lane, d: it.d, y: it.y, idx, taken: false, spin: (it.d * 1.7) % 6.28, good: !!def.good, power: def.power, fly: 0, fx: 0, fy: 0, fz: 0 });
   }
-  freePickup(p) { this.itemPools[p.kind].release(p.idx); }
+  freePickup(p) {
+    if (p.custom) {
+      const arr = p.kind === 'jetpack' ? this.jetpackPickups : this.boardPickups;
+      if (arr[p.idx]) arr[p.idx].visible = false;
+      return;
+    }
+    this.itemPools[p.kind].release(p.idx);
+  }
 
   topAt(o, d) {
     if (o.kind === 'ramp') return ROOF * MathUtils.clamp((d - o.dNear) / 7, 0, 1);
@@ -617,9 +687,9 @@ export class Runner {
     const boost = p.boostT > 0;
     const expDiff = expressDifficulty(this.expressLap, this.d);
     const rookieSpd = this.express ? this.rookieCfg.expressSpeedK : this.rookieCfg.speedK;
-    const vNom = speedAt(this.d) * expDiff.speedDiffK * rookieSpd;
+    const vNom = speedAt(this.d) * expDiff.speedDiffK * rookieSpd * (this.overdriveSpeed || 1);
     if (p.stumbleT > 0) p.stumbleT -= dt; else p.speedK += (1 - p.speedK) * Math.min(1, dt * 2.4);
-    const v = vNom * p.speedK * (boost ? BOOST_K : p.ironT > 0 ? 1.18 : 1);
+    const v = vNom * p.speedK * (boost ? BOOST_K : p.jetpackT > 0 ? 1.38 : p.ironT > 0 ? 1.15 : 1);
     this.speed = v;
     this.time += dt;
     const prevD = this.d;
@@ -637,18 +707,22 @@ export class Runner {
     // колія: «пружина» з критичним згасанням — розгін, інерція, без лінійного ривка.
     // Точний розв'язок, а не крок Ейлера: при w·dt > 1 (20–30 кадрів/с на слабкому ноутбуці) Ейлер розходився,
     // Кирило з камерою летіли за колію й назад.
-    const w = PHYS.LANE_W * heavyK(this.kg), e = p.x - LANES[p.lane], c = p.vx + w * e, ex = Math.exp(-w * dt);
+    const laneWMult = p.boardT > 0 && this.perkLv('hoverMaster') >= 2 ? 1.28 : p.boardT > 0 ? 1.14 : 1;
+    const w = PHYS.LANE_W * heavyK(this.kg) * laneWMult, e = p.x - LANES[p.lane], c = p.vx + w * e, ex = Math.exp(-w * dt);
     p.x = LANES[p.lane] + (e + c * dt) * ex;
     p.vx = (p.vx - w * c * dt) * ex;
 
-    // вертикаль: спершу інтегруємо y, потім рахуємо підлогу з анти-тунелем prevY
+    // вертикаль: політ на турбо-ранці АБО звичайна фізика з анти-тунелем prevY
     const lane = p.lane;
     const prevY = p.y;
-    if (!p.ground) {
+    if (p.jetpackT > 0) {
+      p.y += (JETPACK_Y - p.y) * Math.min(1, dt * 6);
+      p.vy = 0; p.ground = false; p.slideT = 0;
+    } else if (!p.ground) {
       p.vy -= G * dt; p.y += p.vy * dt;
       if (p.cut && p.vy > PHYS.SHORT_VY && p.y - p.takeoff >= PHYS.SHORT_AT) { p.vy = PHYS.SHORT_VY; p.cut = false; } // коротке натискання — нижчий стрибок
     }
-    const ground = boost ? ROOF : this.groundAt(lane, d, p.y, prevY);
+    const ground = p.jetpackT > 0 ? JETPACK_Y : boost ? ROOF : this.groundAt(lane, d, p.y, prevY);
     if (p.y <= ground) {
       const wasAir = !p.ground, impact = -p.vy;
       p.y = ground; p.vy = 0; p.ground = true; p.airJumps = 0;
@@ -678,6 +752,26 @@ export class Runner {
     const pw = this.ev.power;
     if (p.shieldT > 0) { p.shieldT -= dt; pw.kind = 'shield'; pw.left = Math.max(0, p.shieldT / SHIELD_T); this.emit('power', pw); }
     if (p.magnetT > 0) { p.magnetT -= dt; pw.kind = 'magnet'; pw.left = Math.max(0, p.magnetT / MAGNET_T); this.emit('power', pw); }
+    if (p.jetpackT > 0) {
+      p.jetpackT -= dt; pw.kind = 'jetpack'; pw.left = Math.max(0, p.jetpackT / JETPACK_T); this.emit('power', pw);
+      if (!this.reduced) this.burst(p.x + (Math.random() - 0.5) * 0.45, p.y + 0.1, -d + 0.3, Math.random() < 0.5 ? 0x00f5d4 : 0xffd23f, 2, 1.4, 2.0);
+      if (p.jetpackT <= 0) {
+        p.jetpackT = 0; p.ground = false; p.vy = -2; p.invulnT = Math.max(p.invulnT, 1.2);
+        this.kirill.setJetpack?.(false);
+        this.emit('power', { kind: 'jetpack', left: 0 });
+        this.emit('popup', { text: 'М’ЯКА ПОСАДКА!', kind: 'good' });
+      }
+    }
+    if (p.boardT > 0) {
+      const maxBoard = BOARD_BASE_T + this.perkLv('hoverMaster') * 3;
+      p.boardT -= dt; pw.kind = 'board'; pw.left = Math.max(0, p.boardT / maxBoard); this.emit('power', pw);
+      if (p.boardT <= 0) {
+        p.boardT = 0;
+        this.kirill.setHoverboard?.(false);
+        this.emit('power', { kind: 'board', left: 0 });
+      }
+    }
+    if (this.ironLockoutT > 0) { this.ironLockoutT = Math.max(0, this.ironLockoutT - dt); if (this.ironLockoutT === 0) this.emitWill(true); }
     if (boost) {
       p.boostT -= dt; pw.kind = 'boost'; pw.left = Math.max(0, p.boostT / BOOST_T); this.emit('power', pw);
       const spC = this.skin === 'tarpan_night' ? (Math.random() < 0.5 ? 0xffd23f : 0xff5544) : (Math.random() < 0.5 ? 0xffd23f : 0xff9f43);
@@ -685,11 +779,15 @@ export class Runner {
       if (p.boostT <= 0) this.endBoost();
     }
     if (p.ironT > 0) {
-      const ironMax = this.perks.has('ironShoulders') ? 5.0 : 4.0;
       p.ironT = Math.max(0, p.ironT - dt);
       this.emitWill(true);
-      if (!this.reduced) this.burst(p.x + (Math.random() - 0.5) * 0.6, p.y + 1.0, -d + 0.4, 0xffd23f, 2, 2.6, 2.4);
-      if (p.ironT <= 0) { this.kirill.setIronGlow(false); this.emit('iron', { on: false }); }
+      if (!this.reduced) this.burst(p.x + (Math.random() - 0.5) * 0.6, p.y + 1.0, -d + 0.4, 0x00f5d4, 2, 2.2, 2.2);
+      if (p.ironT <= 0) {
+        const tune = ironWillTuning(this.expressLap, this.perkLv('ironCore'));
+        this.ironLockoutT = tune.lockoutSec;
+        if (this.perkLv('ironCore') >= 2) this.shockwave();
+        this.kirill.setIronGlow(false); this.emit('iron', { on: false }); this.emitWill(true);
+      }
     } else if (!this.reduced && (this.skin === 'neon' || this.skin === 'gold')) {
       this.skinSparksT -= dt;
       if (this.skinSparksT <= 0) {
@@ -722,17 +820,57 @@ export class Runner {
       this.nextGiftD += 420;
     }
 
-    // Боси на станціях і в Експресі
+    // Нові механіки руху: Турбо-ранець (повітря), Рейковий скейт (земля), Пружинна панель (супер-стрибок)
+    if (!this.boss.active && d >= this.nextJetpackD - 60) {
+      const targetD = this.nextJetpackD;
+      const lane = [1, 2, 0].find((l) => !this.obstacles.some((o) => o.solid && o.lane === l && o.dFar > targetD - 4 && o.dNear < targetD + 4)) ?? 1;
+      this.pickup({ kind: 'jetpack', lane, d: targetD, y: 1.25 });
+      const jb = this.currentBiome?.jetpackBonus || 1;
+      this.nextJetpackD += Math.round(780 / jb);
+    }
+    if (!this.boss.active && d >= this.nextBoardD - 60) {
+      const targetD = this.nextBoardD;
+      const lane = [0, 2, 1].find((l) => !this.obstacles.some((o) => o.solid && o.lane === l && o.dFar > targetD - 4 && o.dNear < targetD + 4)) ?? 0;
+      this.pickup({ kind: 'board', lane, d: targetD, y: 0.35 });
+      this.nextBoardD += 560;
+    }
+    if (!this.boss.active && d >= this.nextSpringD - 80) {
+      const slot = this.springPads.find((s) => !s.active);
+      if (slot) {
+        const targetD = this.nextSpringD;
+        const lane = [1, 0, 2].find((l) => !this.obstacles.some((o) => o.solid && o.lane === l && o.dFar > targetD - 4 && o.dNear < targetD + 4)) ?? 1;
+        slot.active = true; slot.used = false; slot.lane = lane; slot.d = targetD;
+        slot.mesh.position.set(LANES[lane], 0.08, -targetD); slot.mesh.visible = true;
+      }
+      const sb = this.currentBiome?.springBonus || 1;
+      this.nextSpringD += Math.round(360 / sb);
+    }
+    for (let i = 0; i < this.springPads.length; i++) {
+      const sp = this.springPads[i];
+      if (!sp.active) continue;
+      if (sp.d < d - 10) { sp.active = false; sp.mesh.visible = false; continue; }
+      if (!this.reduced) sp.ring.scale.setScalar(1 + Math.sin(this.time * 12 + i) * 0.14);
+      if (!sp.used && p.jetpackT <= 0 && p.boostT <= 0 && Math.abs(sp.d - d) < 1.35 && Math.abs(LANES[sp.lane] - p.x) < 1.25 && p.y < 1.15) {
+        sp.used = true; p.vy = 19.8; p.ground = false; p.airJumps = 0; p.slideT = 0; p.takeoff = p.y;
+        sfx.jump(); vibrate([16, 22]);
+        this.burst(LANES[sp.lane], 0.35, -sp.d, 0x00f5d4, 22, 4.6, 5.2);
+        this.triggerRing(LANES[sp.lane], 0.12, -sp.d, 0xffd23f);
+        this.addWill(8);
+        this.emit('popup', { text: 'ПРУЖИНА!', kind: 'power', label: 'стрибок на дах' });
+      }
+    }
+
+    // Боси на станціях і в Експресі (перемішаний порядок біомів!)
     for (let i = 0; i < BOSS_DEFS.length; i++) {
       const def = BOSS_DEFS[i];
-      if (!this.boss.active && !this.bossesTriggered.has(def.id) && d >= def.at && p.boostT <= 0) {
+      if (!this.boss.active && !this.bossesTriggered.has(def.id) && d >= def.at && p.boostT <= 0 && p.jetpackT <= 0) {
         this.bossesTriggered.add(def.id);
         this.boss.start(def.id, 0);
         break;
       }
     }
-    if (this.express && !this.boss.active && d >= this.nextExpressBossD && p.boostT <= 0) {
-      const bId = (this.expressLap % 3) + 1;
+    if (this.express && !this.boss.active && d >= this.nextExpressBossD && p.boostT <= 0 && p.jetpackT <= 0) {
+      const bId = expressBossForLap(this.seed, this.expressLap);
       this.nextExpressBossD = d + expressDifficulty(this.expressLap, d).bossInterval;
       this.boss.start(bId, Math.max(1, this.expressLap));
     }
@@ -746,7 +884,7 @@ export class Runner {
     this.updateDynamicLights(dt);
     if (this.state !== 'run') return;
 
-    this.addKg(-v * dt * 0.006 * (boost ? 1.6 : 1), false); // бег спалює ≈ 20 кг за весь маршрут
+    this.addKg(-v * dt * 0.006 * (boost ? 1.6 : this.p.jetpackT > 0 ? 1.35 : 1) * (this.hasSynergy('agility') && this.combo >= 8 ? 1.2 : 1), false);
     // тренер: відстає, поки біжиш чисто; наздоганяє, коли Кирило гальмує
     this.coachGap = Math.min(28, this.coachGap + dt * (boost ? 5.5 : 0.72) - (vNom - Math.min(v, vNom)) * dt);
     this.ev.coach.gap = this.coachGap; this.emit('coach', this.ev.coach);
@@ -807,14 +945,15 @@ export class Runner {
   addCombo(step) {
     this.combo += step;
     if (this.combo > this.stats.maxCombo) this.stats.maxCombo = this.combo;
-    let m = 1; for (const [n, k] of COMBO) if (this.combo >= n) m = k;
+    const table = this.hasSynergy('greed') ? COMBO_GREED : COMBO;
+    let m = 1; for (const [n, k] of table) if (this.combo >= n) m = k;
     if (m !== this.mult) { this.mult = m; this.emit('combo', { n: this.combo, mult: m, up: true }); sfx.comboUp(m); if (m >= 2) this.say('combo'); }
     else if (this.combo >= 8) this.emit('combo', { n: this.combo, mult: m });
   }
 
   checkNearMiss() {
     const p = this.p, d = this.d;
-    if (p.boostT > 0 || this.nearMissCd > 0 || this.state !== 'run') return;
+    if (p.boostT > 0 || p.jetpackT > 0 || this.nearMissCd > 0 || this.state !== 'run') return;
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
       if (!o.solid || o.hit || o.flee || o.nearMissed || o.kind === 'ramp' || o.kind === 'beam') continue;
@@ -825,10 +964,14 @@ export class Runner {
       o.nearMissed = true;
       this.nearMissCd = 0.7;
       this.stats.nearMisses++;
-      this.addCombo(2);
-      const delta = this.perks.has('riskX2') ? -1.0 : -0.5;
+      const dfLv = this.perkLv('dodgeFlow');
+      this.addCombo(dfLv >= 2 ? 3 : 2);
+      const rkLv = this.perkLv('riskX2');
+      const riskK = rkLv >= 3 ? 2.5 : rkLv >= 2 ? 2.0 : rkLv >= 1 ? 1.5 : 1;
+      const dfK = dfLv >= 3 ? 2.2 : dfLv >= 2 ? 1.8 : dfLv >= 1 ? 1.4 : 1;
+      const delta = -0.5 * riskK * dfK;
       this.addKg(delta, true);
-      this.addWill(12);
+      this.addWill(dfLv >= 3 ? 16 : 12);
       this.burst(p.x, p.y + 1.0, -d, 0xffd23f, 16, 4.0, 4.6);
       sfx.whoosh(); vibrate(18);
       this.emit('popup', { text: fmtDelta(delta), kind: 'power', label: 'Ледь не зачепив!' });
@@ -838,18 +981,23 @@ export class Runner {
 
   appendExpressChunk() {
     this.expressLap++;
-    if (this.expressLap >= 2) {
-      const ed = expressDifficulty(this.expressLap, this.d);
-      const spdPct = Math.round((ed.speedDiffK - 1) * 100);
-      const m = ed.kgMult.toFixed(2).replace('.', ',');
-      this.emit('event', {
-        id: 'green',
-        title: `ЕКСПРЕС · РІВЕНЬ ${this.expressLap}`,
-        text: this.expressLap >= 3
-          ? `Швидкість +${spdPct}% · боси частіші · кг ×${m}`
-          : `Швидкість +${spdPct}% · Кілограми ×${m}`,
-      });
+    this.expressHeartsGiven = 0;
+    const cap = expressHeartCap(this.expressLap);
+    if (this.p.hearts > cap) { this.p.hearts = cap; this.emit('heart', { n: this.p.hearts }); }
+    const biome = getExpressBiome(this.expressLap);
+    this.currentBiome = biome;
+    if (biome) {
+      this.world.goTo(biome.paletteIdx);
+      this.emit('biome', biome);
     }
+    const ed = expressDifficulty(this.expressLap, this.d);
+    const spdPct = Math.round((ed.speedDiffK - 1) * 100);
+    const m = (ed.kgMult * (biome?.kgBonus || 1)).toFixed(2).replace('.', ',');
+    this.emit('event', {
+      id: 'green',
+      title: `КОЛО ${this.expressLap} · ${biome ? biome.short.toUpperCase() : 'ЕКСПРЕС'}`,
+      text: `${biome ? `${biome.mutator} · ` : ''}Швидкість +${spdPct}% · кг ×${m}`,
+    });
     const next = buildTrack(this.seed + this.expressLap * 997, { lens: this.lens, rakes: this.rakes });
     const cutStart = 1600, cutEnd = FINISH_AT - 100, shift = this.expressEnd - cutStart;
     const obs = [];
@@ -872,11 +1020,36 @@ export class Runner {
 
   collide() {
     const p = this.p, d = this.d;
-    if (p.boostT > 0) return;
-    // на даху в тунель — об портал
-    if (p.y > ROOF - 0.4) for (let i = 0; i < this.obstacles.length; i++) {
+    if (p.boostT > 0 || p.jetpackT > 0) return;
+    // на даху в тунель: тепер можна ПРИГНУТИСЯ (↓)!
+    for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
-      if (o.kind === 'tunnel' && d > o.dNear - 0.3 && d < o.dFar) { if (p.shieldT > 0) { this.saveByShield(o); p.y = 0; p.ground = false; } else this.crash(o); return; }
+      if (o.kind !== 'tunnel') continue;
+      if (p.y > ROOF - 0.4 && d > o.dNear - 32 && d < o.dNear - 6 && p.slideT <= 0 && !o.hinted) {
+        o.hinted = true;
+        this.emit('popup', { text: '↓ ПРИГНИСЬ · ТУНЕЛЬ!', kind: 'bad', label: 'свайп вниз' });
+      }
+      if (d > o.dNear - 0.3 && d < o.dFar) {
+        const res = resolveTunnelRoofCollision({
+          y: p.y, slideT: p.slideT, shieldT: p.shieldT, boostT: p.boostT, jetpackT: p.jetpackT, boardT: p.boardT,
+        });
+        if (res === 'duck') {
+          p.slideT = Math.max(p.slideT, 0.32);
+          if (!o.ducked) {
+            o.ducked = true;
+            this.stats.slides++;
+            this.addKg(-1.5, true);
+            this.addWill(10);
+            sfx.whoosh();
+            this.burst(p.x, p.y + 0.6, -d, 0x00f5d4, 16, 3.6, 3.0);
+            this.emit('popup', { text: '−1,5 кг', kind: 'power', label: 'ПРОСКОВЗНУВ У ТУНЕЛЬ!' });
+          }
+          continue;
+        }
+        if (res === 'board_save') { this.shatterBoard(o); p.y = 0; p.ground = false; return; }
+        if (res === 'shield_save') { this.saveByShield(o); p.y = 0; p.ground = false; return; }
+        if (res === 'crash') { this.crash(o); return; }
+      }
     }
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
@@ -893,14 +1066,22 @@ export class Runner {
         }
       }
       else if (p.y >= top - 0.45) { if (!o.counted && !p.ground) { o.counted = true; this.stats.hops++; } continue; }
+      if (p.boardT > 0 && o.kind !== 'train' && o.kind !== 'buffer') {
+        o.hit = true;
+        this.addKg(-0.5, true);
+        sfx.clank();
+        this.burst(p.x, p.y + 0.5, -d, 0x00f5d4, 12, 3.0, 3.2);
+        this.emit('popup', { text: '−0,5 кг', kind: 'power', label: 'ГРАЙНД!' });
+        continue;
+      }
       if (p.ironT > 0) {
         if (o.kind === 'train') o.flee = true;
         o.hit = true;
         this.hitStop = 0.04; this.shake = 0.28;
         sfx.bossHit(); vibrate(22);
-        this.burst(p.x, p.y + 1.2, -d, 0xffd23f, 20, 4.8, 5.0);
-        this.addKg(-1.0, true);
-        this.emit('popup', { text: '−1,0 кг', kind: 'power', label: 'ЗАЛІЗНИЙ УДАР!' });
+        this.burst(p.x, p.y + 1.2, -d, 0x00f5d4, 20, 4.8, 5.0);
+        this.addKg(this.perkLv('ironCore') >= 3 ? -2.5 : -1.0, true);
+        this.emit('popup', { text: this.perkLv('ironCore') >= 3 ? '−2,5 кг' : '−1,0 кг', kind: 'power', label: 'ЗАЛІЗНИЙ УДАР!' });
         continue;
       }
       // боком: Кирило ще між коліями — відкидає назад, не смерть
@@ -919,14 +1100,41 @@ export class Runner {
   hit(o) {
     const p = this.p;
     if (p.invulnT > 0) { o.hit = true; return; }
+    if (p.boardT > 0) { this.shatterBoard(o); return; }
     if (p.shieldT > 0) { this.saveByShield(o); return; }
     o.hit = true;
     this.crash(o);
   }
 
+  shatterBoard(o) {
+    const p = this.p;
+    p.boardT = 0; p.invulnT = 1.2;
+    this.kirill.setHoverboard?.(false);
+    if (o) o.hit = true;
+    this.clearAhead(36, false);
+    this.shake = 0.42; sfx.shockwave(); vibrate([25, 35, 45]);
+    this.burst(p.x, p.y + 0.6, -this.d, 0x00f5d4, 28, 5.4, 5.0);
+    this.triggerRing(p.x, p.y + 0.12, -this.d, 0x00f5d4);
+    if (this.perkLv('hoverMaster') >= 3) this.addKg(-4.0, true);
+    this.emit('power', { kind: 'board', left: 0 });
+    this.emit('popup', { text: 'СКЕЙТ ВРЯТУВАВ!', kind: 'power', label: this.perkLv('hoverMaster') >= 3 ? '−4,0 кг вибух' : 'удар поглинуто' });
+  }
+
+  spawnSkyRibbon() {
+    const count = this.perkLv('bountyHunter') >= 3 ? 22 : 18;
+    for (let i = 0; i < count; i++) {
+      const dd = this.d + 16 + i * 5.2;
+      const lane = i < 6 ? 1 : i < 12 ? (i % 2 === 0 ? 0 : 1) : (i % 2 === 0 ? 2 : 1);
+      const kind = i % 4 === 0 ? 'dumbbell' : 'broccoli';
+      this.pickup({ kind, lane, d: dd, y: JETPACK_Y + 0.7 });
+    }
+  }
+
   collect(dt) {
     const p = this.p, d = this.d;
-    const boost = p.boostT > 0, magnet = p.magnetT > 0 || this.perks.has('broccoliMagnet');
+    const magLv = this.perkLv('broccoliMagnet');
+    const boost = p.boostT > 0, magnet = p.magnetT > 0 || magLv > 0;
+    const magRange = magLv >= 2 ? 19 : magLv >= 1 ? 14 : 16;
     for (let i = 0; i < this.pickups.length; i++) {
       const it = this.pickups[i];
       if (it.taken) continue;
@@ -936,9 +1144,11 @@ export class Runner {
         if (it.fly >= 1) { it.taken = true; this.take(it); }
         continue;
       }
-      if (magnet && it.good && dz < 16 && dz > -1) { it.fly = 0.01; it.fx = LANES[it.lane]; it.fy = it.y; it.fz = -it.d; continue; }
+      if (magnet && it.good && dz < magRange && dz > -1 && (magLv >= 2 || p.jetpackT > 0 || Math.abs(it.y - p.y) < 3.6)) {
+        it.fly = 0.01; it.fx = LANES[it.lane]; it.fy = it.y; it.fz = -it.d; continue;
+      }
       if (dz > 1.2 || dz < -1.0) continue;
-      if (boost && !it.good && !it.power) {
+      if ((boost || p.jetpackT > 0) && !it.good && !it.power) {
         it.taken = true;
         this.freePickup(it);
         this.burst(LANES[it.lane], it.y + 0.5, -it.d, 0xffd23f, 8, 2.8, 3.0);
@@ -946,7 +1156,8 @@ export class Runner {
       }
       const dx = Math.abs(LANES[it.lane] - p.x);
       const top = p.y + (p.slideT > 0 ? 0.9 : 1.8);
-      if (!boost && (dx > 1.3 || it.y + 0.4 < p.y - 0.2 || it.y > top + 0.35)) continue;
+      if (!boost && p.jetpackT <= 0 && (dx > 1.3 || it.y + 0.4 < p.y - 0.2 || it.y > top + 0.35)) continue;
+      if (p.jetpackT > 0 && (dx > 1.85 || Math.abs(it.y - p.y) > 2.6)) continue;
       it.taken = true; this.take(it);
     }
   }
@@ -962,7 +1173,34 @@ export class Runner {
       else if (def.power === 'boost') this.startBoost();
       else if (def.power === 'whistle') this.whistle();
       else if (def.power === 'magnet') { p.magnetT = MAGNET_T; this.stats.magnets++; sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Магніт!', kind: 'power', label: 'корисне летить саме' }); }
-      else if (def.power === 'heart') { p.hearts = capHearts(p.hearts + 1); sfx.power(); vibrate([15, 30, 15]); this.emit('popup', { text: 'Друге дихання', kind: 'power', label: 'тренер спіймає — вирвешся' }); this.emit('heart', { n: p.hearts }); }
+      else if (def.power === 'heart') {
+        const cap = expressHeartCap(this.expressLap);
+        if (this.expressLap >= 2 && this.expressHeartsGiven >= 1) {
+          this.addKg(-3.0, true);
+          this.emit('popup', { text: '−3,0 кг', kind: 'power', label: 'ліміт сердець кола' });
+        } else {
+          this.expressHeartsGiven++;
+          p.hearts = capHearts(Math.min(cap, p.hearts + 1));
+          sfx.power(); vibrate([15, 30, 15]);
+          this.emit('popup', { text: 'Друге дихання', kind: 'power', label: 'тренер спіймає — вирвешся' });
+          this.emit('heart', { n: p.hearts });
+        }
+      }
+      else if (def.power === 'jetpack') {
+        p.jetpackT = JETPACK_T; p.slideT = 0; p.ground = false; p.invulnT = Math.max(p.invulnT, 0.8);
+        this.kirill.setJetpack?.(true);
+        this.spawnSkyRibbon();
+        sfx.ironMode(); vibrate([20, 30, 40]);
+        this.triggerRing(px, p.y + 0.2, pz, 0x00f5d4);
+        this.emit('popup', { text: 'ТУРБО-РАНЕЦЬ!', kind: 'power', label: 'небесна траса 5,5 с' });
+      }
+      else if (def.power === 'board') {
+        p.boardT = BOARD_BASE_T + this.perkLv('hoverMaster') * 3;
+        this.kirill.setHoverboard?.(true);
+        sfx.power(); vibrate([15, 25]);
+        this.triggerRing(px, p.y + 0.1, pz, 0x00f5d4);
+        this.emit('popup', { text: 'РЕЙКОВИЙ СКЕЙТ!', kind: 'power', label: 'грайнд + 1 щит' });
+      }
       else if (def.power === 'gift') {
         this.addKg(-5.0, true);
         this.addWill(45);
@@ -978,7 +1216,7 @@ export class Runner {
       this.burst(px, py, pz, 0x35e08b, 14, 3.4, 4.2);
       this.stats.good++;
       this.addCombo(1);
-      const kg = def.kg * this.mult;
+      const kg = def.kg * this.mult * (this.perkLv('broccoliMagnet') >= 3 ? 1.35 : 1);
       this.addKg(kg, true);
       this.addWill(4 * this.mult);
       this.coachGap = Math.min(28, this.coachGap + 0.35);
@@ -998,9 +1236,11 @@ export class Runner {
         this.burst(px, py, pz, 0xff5544, 14, 3.4, 3.6);
         this.stats.bad++; this.stats.junk++; if (it.kind === 'burger') this.stats.burgers++;
         this.breakCombo();
-        const pen = def.kg * (this.perks.has('riskX2') ? 1.35 : 1);
+        const rkLv = this.perkLv('riskX2');
+        const penK = rkLv >= 3 ? 1.6 : rkLv >= 2 ? 1.45 : rkLv >= 1 ? 1.3 : 1;
+        const pen = def.kg * penK;
         this.addKg(pen, true);
-        this.coachGap -= def.coach * this.rookieCfg.coachPenK;
+        this.coachGap -= def.coach * this.coachPenFactor();
         sfx.bad(); vibrate(35);
         this.say('junk');
         this.emit('popup', { text: fmtDelta(pen), kg: pen, kind: 'bad', label: def.label });
@@ -1018,7 +1258,9 @@ export class Runner {
   addKg(delta, visible) {
     const before = this.kg;
     const beforeLost = this.lostKg;
-    const mult = delta < 0 ? (this.expressLap > 0 ? expressDifficulty(this.expressLap, this.d).kgMult : 1) * (this.dailyBonusMult || 1) : 1;
+    const mult = delta < 0
+      ? (this.expressLap > 0 ? expressDifficulty(this.expressLap, this.d).kgMult * (this.currentBiome?.kgBonus || 1) : 1) * (this.dailyBonusMult || 1) * (this.overdriveMult || 1)
+      : 1;
     const applied = delta * mult;
     this.lostKg = MathUtils.clamp(this.lostKg - applied, -60, MAX_RUN_KG);
     this.kg = MathUtils.clamp(START_KG - this.lostKg, MIN_KG, 250);
@@ -1029,40 +1271,43 @@ export class Runner {
 
   emitWill(force = false) {
     const p = this.p, active = p.ironT > 0;
-    const maxIron = this.perks.has('ironShoulders') ? 5.0 : 4.0;
+    const tune = ironWillTuning(this.expressLap, this.perkLv('ironCore'));
     const pct = Math.round(this.will);
-    const left = active ? p.ironT / maxIron : 0;
+    const left = active ? p.ironT / tune.duration : 0;
     if (!force && !active && pct === this.willSent) return;
     this.willSent = pct;
     this.ev.will.pct = pct;
-    this.ev.will.ready = pct >= 100 && !active;
+    this.ev.will.ready = pct >= 100 && !active && this.ironLockoutT <= 0;
     this.ev.will.active = active;
     this.ev.will.left = left;
+    this.ev.will.lockout = Math.ceil(this.ironLockoutT || 0);
     this.emit('will', this.ev.will);
   }
 
   addWill(amt) {
-    if (this.p.ironT > 0 || amt <= 0) return;
-    const k = this.perks.has('ironShoulders') ? 2 : 1;
-    this.will = Math.min(100, this.will + amt * k);
+    if (this.p.ironT > 0 || this.ironLockoutT > 0 || amt <= 0) return;
+    const tune = ironWillTuning(this.expressLap, this.perkLv('ironCore'));
+    this.will = Math.min(100, this.will + amt * tune.chargeScale);
     this.emitWill();
   }
 
   activateIronWill() {
     const p = this.p;
-    if (this.will < 100 || p.ironT > 0 || this.state !== 'run') return false;
+    if (this.will < 100 || p.ironT > 0 || this.ironLockoutT > 0 || this.state !== 'run') return false;
+    const tune = ironWillTuning(this.expressLap, this.perkLv('ironCore'));
     this.will = 0;
-    p.ironT = this.perks.has('ironShoulders') ? 5.0 : 4.0;
+    p.ironT = tune.duration;
     p.invulnT = Math.max(p.invulnT, 0.5);
     this.stats.ironModes++;
     this.kirill.setIronGlow(true);
+    if (this.perkLv('ironCore') >= 2) this.shockwave();
     sfx.ironMode(); vibrate([25, 30, 50]);
-    this.burst(p.x, p.y + 1.0, -this.d, 0xffd23f, 28, 5.2, 5.4);
-    this.triggerRing(p.x, p.y + 0.12, -this.d, 0xffd23f);
+    this.burst(p.x, p.y + 1.0, -this.d, 0x00f5d4, 28, 5.2, 5.4);
+    this.triggerRing(p.x, p.y + 0.12, -this.d, 0x00f5d4);
     GRADE.ab.value = Math.max(GRADE.ab.value, 0.72);
     this.emitWill(true);
     this.emit('iron', { on: true });
-    this.emit('popup', { text: 'ЗАЛІЗНА ВОЛЯ!', kind: 'power', label: 'трощи все на шляху' });
+    this.emit('popup', { text: 'ЗАЛІЗНА ВОЛЯ!', kind: 'power', label: 'броня активована' });
     return true;
   }
 
@@ -1083,7 +1328,7 @@ export class Runner {
     if (cleared > 0 || parried) {
       this.stats.shockwaves++;
       if (cleared > 0) {
-        const kg = -0.5 * cleared;
+        const kg = (this.perkLv('doubleJump') >= 3 ? -3.0 : -0.5) * cleared;
         this.addKg(kg, true);
         this.addWill(cleared * 6);
         sfx.shockwave(); vibrate(18);
@@ -1107,23 +1352,33 @@ export class Runner {
     if (!opt) return;
     this.perkPause = false;
     this.perkOptions = null;
-    this.perks.add(opt.id);
-    this.stats.perks.push(opt.id);
-    if (opt.id === 'secondWind') {
-      this.p.hearts = capHearts(this.p.hearts + 1);
-      this.addKg(-4.0, true);
-      this.emit('heart', { n: this.p.hearts });
-    } else if (opt.id === 'expressFuel') {
-      this.will = 100;
-      this.addKg(-5.0, true);
-      this.emitWill(true);
+    if (opt.id === 'overdriveContract') {
+      this.overdriveMult = +(this.overdriveMult * 1.25).toFixed(3);
+      this.overdriveSpeed = Math.min(1.24, +(this.overdriveSpeed * 1.06).toFixed(3));
+      this.stats.perks.push('overdriveContract');
+    } else if (opt.id === 'tacticalClear') {
+      this.coachGap = 28;
+      this.addKg(-12.0, true);
+      this.clearAhead(45, false);
+      this.stats.perks.push('tacticalClear');
+    } else {
+      const nextLv = Math.min(opt.maxLv || 3, this.perkLv(opt.id) + 1);
+      this.perks.set(opt.id, nextLv);
+      this.stats.perks.push(`${opt.id}:L${nextLv}`);
+      this.buildSynergies = computeBuildSynergies(this.perks);
+      if (opt.id === 'heavyArmor' && nextLv === 1) {
+        const cap = expressHeartCap(this.expressLap);
+        this.p.hearts = capHearts(Math.min(cap, this.p.hearts + 1));
+        this.emit('heart', { n: this.p.hearts });
+      }
     }
     this.p.invulnT = Math.max(this.p.invulnT, 1.2);
     sfx.perkPick(); vibrate(16);
     this.burst(this.p.x, this.p.y + 1.2, -this.d, 0xffd23f, 24, 4.5, 4.8);
-    this.emit('perks', [...this.perks]);
+    this.emit('perks', [...this.perks.entries()].map(([id, lv]) => ({ id, lv })));
+    this.emit('synergies', this.buildSynergies);
     this.emit('perkChoice', { options: null });
-    this.emit('popup', { text: opt.title.toUpperCase(), kind: 'power', label: 'перк активовано' });
+    this.emit('popup', { text: opt.title.toUpperCase(), kind: 'power', label: opt.nextLv ? `рівень ${opt.nextLv}` : 'контракт прийнято' });
   }
 
   spawnGiftAhead(dist = 24, lane = this.p.lane) {
@@ -1209,7 +1464,13 @@ export class Runner {
       const bob = Math.sin(tm * 3 + p.d) * 0.12;
       let x = LANES[p.lane], y = p.y + bob, z = -p.d;
       if (p.fly > 0) { const e = p.fly * p.fly; x = MathUtils.lerp(p.fx, kx, e); y = MathUtils.lerp(p.fy, ky, e); z = MathUtils.lerp(p.fz, kz, e); }
-      if (p.kind === 'tarpan') this.itemPools.tarpan.set(p.idx, x, y, z, p.spin, 0.085);
+      if (p.kind === 'jetpack') {
+        const m = this.jetpackPickups[p.idx];
+        if (m) { m.position.set(x, y, z); m.rotation.y = p.spin; }
+      } else if (p.kind === 'board') {
+        const m = this.boardPickups[p.idx];
+        if (m) { m.position.set(x, y, z); m.rotation.y = p.spin * 0.4; }
+      } else if (p.kind === 'tarpan') this.itemPools.tarpan.set(p.idx, x, y, z, p.spin, 0.085);
       else this.itemPools[p.kind].set(p.idx, x, y, z, p.spin, p.kind === 'sneakers' ? 1.25 : ITEMS[p.kind].prop ? 1.6 : 1.15);
       if (n < 140 && p.d - this.d < 90) {
         const hp = this.haloPos; hp[n * 3] = x; hp[n * 3 + 1] = y + 0.35; hp[n * 3 + 2] = z;
@@ -1402,6 +1663,13 @@ export class Runner {
       this.emit('heart', { n: p.hearts, used: true });
       return;
     }
+    if (this.testGodMode) {
+      this.virtualDeaths.push({ reason: 'crash', obstacle: o?.kind, d: Math.round(this.d), lap: this.expressLap, kg: Math.round(this.lostKg * 10) / 10, boss: this.boss.active ? this.boss.id : 0 });
+      if (o) o.hit = true;
+      this.clearAhead(28, false);
+      p.invulnT = 1.4;
+      return;
+    }
     this.state = 'dead'; this.endT = 0; this.endReason = 'crash'; this.crashO = o;
     this.coachCommanded = false; this.squatStarted = false;
     this.p.slideT = 0; this.p.stumbleT = 0;
@@ -1422,6 +1690,11 @@ export class Runner {
       this.say('second');
       this.emit('popup', { text: 'Вирвався!', kind: 'power', label: 'друге дихання' });
       this.emit('heart', { n: p.hearts, used: true });
+      return;
+    }
+    if (this.testGodMode) {
+      this.virtualDeaths.push({ reason: 'coach', d: Math.round(this.d), lap: this.expressLap, kg: Math.round(this.lostKg * 10) / 10, boss: this.boss.active ? this.boss.id : 0 });
+      this.coachGap = 14; p.invulnT = 1.2;
       return;
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'coach';

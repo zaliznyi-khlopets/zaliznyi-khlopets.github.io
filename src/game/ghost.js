@@ -42,6 +42,7 @@ export function makeGhostGate(scene) {
   scene.add(group);
 
   let activeId = '';
+  let activeTargetKg = 0;
   let lastTextKey = '';
   let gateD = 0;
   let fadeT = -1; // >= 0 під час розчинення після обгону
@@ -86,9 +87,12 @@ export function makeGhostGate(scene) {
   }
 
   return {
+    getActiveId() { return activeId; },
+    isFading() { return fadeT >= 0; },
     show(runner, target, remainingKg) {
       if (!target) return;
       const id = target.id || target.label || 'ghost';
+      activeTargetKg = Number(target.kg) || 0;
       if (activeId !== id || !group.visible || fadeT >= 0) {
         activeId = id;
         fadeT = -1;
@@ -110,11 +114,15 @@ export function makeGhostGate(scene) {
     hide() {
       group.visible = false;
       activeId = '';
+      activeTargetKg = 0;
       lastTextKey = '';
       fadeT = -1;
     },
     update(runner, dt) {
       if (!group.visible) return;
+      if (fadeT < 0 && activeTargetKg > 0 && runner.lostKg >= activeTargetKg) {
+        this.pass(runner);
+      }
       if (fadeT >= 0) {
         fadeT += dt;
         const a = Math.max(0, 1 - fadeT / 0.55);

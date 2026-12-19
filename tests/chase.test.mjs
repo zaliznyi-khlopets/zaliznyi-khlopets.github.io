@@ -161,3 +161,28 @@ test('endChaseSummary formats close-gap, rank-overtake, and #1 crown hooks clean
   assert.equal(leader.done, true);
   assert.equal(leader.text, '👑 Ти побив рекорд дня (+2,3 кг)! Запиши нік у топ');
 });
+
+test('evalChase перемикає ціль без зависання на порозі 0,1 кг і відразу фіксує обгін', () => {
+  const ladder = buildLadder({
+    mode: 'day',
+    entries: [
+      { rank: 4, nick: '♥Віка♥', kg: 100.0 },
+      { rank: 3, nick: 'Ліля', kg: 200.0 },
+    ],
+  });
+  const justBefore = evalChase(ladder, 99.9, 0);
+  assert.equal(justBefore.target.label, '♥Віка♥');
+  assert.equal(justBefore.remaining, 0.1);
+  assert.equal(justBefore.passedNow.length, 0);
+
+  const onOver = evalChase(ladder, 100.1, justBefore.passedCount);
+  assert.equal(onOver.passedNow.length, 1);
+  assert.equal(onOver.passedNow[0].label, '♥Віка♥');
+  assert.equal(onOver.target.label, 'Ліля');
+  assert.equal(onOver.remaining, 99.9);
+
+  // Навіть якщо passedCount уже оновився — target уже не ♥Віка♥
+  const after = evalChase(ladder, 100.2, onOver.passedCount);
+  assert.equal(after.target.label, 'Ліля');
+  assert.notEqual(after.target.label, '♥Віка♥');
+});

@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canLandOnTrain, isSideBlockedByTop, resolveJunkCollision, MAX_RUN_KG, expressDifficulty } from '../src/game/patterns.js';
+import {
+  canLandOnTrain,
+  isSideBlockedByTop,
+  resolveJunkCollision,
+  resolveTunnelRoofCollision,
+  expressHeartCap,
+  ironWillTuning,
+  MAX_RUN_KG,
+  expressDifficulty,
+  PHYS,
+} from '../src/game/patterns.js';
+import { getExpressBiome, expressBossForLap, EXPRESS_BIOMES } from '../src/game/biomes.js';
 
 test('звичайний стрибок із землі (~2.45 м) не застрибує на глухий вагон (3.57 м)', () => {
   assert.equal(canLandOnTrain(3.57, 0, 0), false);
@@ -28,11 +39,58 @@ test('перехід вбік між дахами дозволений, а на 
   assert.equal(isSideBlockedByTop(4.2, 3.57), false);
 });
 
-test('на «Тарпані» фастфуд і антибонуси не завдають шкоди', () => {
+test('на «Тарпані» і на ранці фастфуд та антибонуси не завдають шкоди', () => {
   assert.equal(resolveJunkCollision({ boostT: 4.5, ironT: 0 }), 'sweep_boost');
   assert.equal(resolveJunkCollision({ boostT: 4.5, ironT: 2.0 }), 'smash_iron');
   assert.equal(resolveJunkCollision({ boostT: 0, ironT: 2.0 }), 'smash_iron');
+  assert.equal(resolveJunkCollision({ jetpackT: 3.0 }), 'sweep_boost');
   assert.equal(resolveJunkCollision({ boostT: 0, ironT: 0 }), 'harm');
+});
+
+test('підкат рятує на даху перед тунелем, а без захисту відбувається зіткнення', () => {
+  assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF, slideT: 0.4 }), 'duck');
+  assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF, boardT: 5 }), 'board_save');
+  assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF, shieldT: 2 }), 'shield_save');
+  assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF, jetpackT: 2 }), 'clear');
+  assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF, boostT: 2 }), 'clear');
+  assert.equal(resolveTunnelRoofCollision({ y: 0 }), 'clear');
+  assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF }), 'crash');
+});
+
+test('анти-безсмертя: ліміт сердець і баланс Залізного режиму стискаються по колах', () => {
+  assert.equal(expressHeartCap(0), 3);
+  assert.equal(expressHeartCap(1), 2);
+  assert.equal(expressHeartCap(2), 2);
+  assert.equal(expressHeartCap(3), 1);
+  assert.equal(expressHeartCap(8), 1);
+
+  const l0 = ironWillTuning(0, 0);
+  const l1Max = ironWillTuning(1, 3);
+  const l6 = ironWillTuning(6, 3);
+  assert.ok(l1Max.duration > l0.duration);
+  assert.ok(l6.duration < l1Max.duration);
+  assert.ok(l6.duration >= 2.6);
+  assert.ok(l6.chargeScale < l0.chargeScale);
+  assert.ok(l6.chargeScale >= 0.45);
+  assert.ok(l6.lockoutSec > l0.lockoutSec);
+});
+
+test('біоми Експресу та порядок босів змінюються детерміновано по колах', () => {
+  assert.equal(getExpressBiome(0), null);
+  const seenIds = new Set();
+  for (let lap = 1; lap <= EXPRESS_BIOMES.length; lap++) {
+    const b = getExpressBiome(lap);
+    assert.ok(b && b.paletteIdx === 4 + lap);
+    seenIds.add(b.id);
+  }
+  assert.equal(seenIds.size, EXPRESS_BIOMES.length);
+  assert.equal(getExpressBiome(6).id, getExpressBiome(1).id);
+
+  const b1 = expressBossForLap(20261219, 1);
+  const b2 = expressBossForLap(20261219, 2);
+  const b3 = expressBossForLap(20261219, 3);
+  assert.equal(b1, expressBossForLap(20261219, 1));
+  assert.deepEqual([b1, b2, b3].sort(), [1, 2, 3]);
 });
 
 test('потолок забігу 50000 кг і плавне ускладнення Експресу після 2-го кола', () => {

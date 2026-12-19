@@ -12,6 +12,7 @@ import { Group, Mesh, InstancedMesh, BoxGeometry, PlaneGeometry, SphereGeometry,
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT_LIFT, RIM, loadKit, distantMaterials } from './kit.js';
 import { ROUTE, FINISH_AT } from './route.js';
+import { EXPRESS_BIOMES } from './biomes.js';
 import { GRADE } from './post.js';
 import { WINTER } from '../season.js';
 
@@ -37,6 +38,7 @@ const PALETTES = [
     hemi: ['#E2EEFF', '#7A5A34', 1.7], key: ['#FFF0C8', 2.3], moon: ['#FFF6E0', 1.2], lamp: '#FFF0C0', stars: 0, sun: 1, rim: ['#FFE8B0', 0.4], fogNear: 52, fogFar: 280 },
 ];
 export const STATIONS = ROUTE.map((r, i) => ({ ...r, ...PALETTES[i] }));
+const ALL_PALETTES = [...STATIONS, ...EXPRESS_BIOMES];
 export { FINISH_AT };
 
 // ---------------------------------------------------------------- текстуры
@@ -555,7 +557,9 @@ export class World {
 
   /** Перекраска: из палитры a в b, t — 0..1 */
   applyPalette(a, b, t) {
-    const A = STATIONS[a], B = STATIONS[b], c = this.colors;
+    const A = ALL_PALETTES[MathUtils.clamp(a, 0, ALL_PALETTES.length - 1)];
+    const B = ALL_PALETTES[MathUtils.clamp(b, 0, ALL_PALETTES.length - 1)];
+    const c = this.colors;
     const mix = (out, x, y) => out.set(x).lerp(this.tmpB.set(y), t);
     mix(c.skyTop, A.sky[0], B.sky[0]); mix(c.skyMid, A.sky[1], B.sky[1]); mix(c.skyHor, A.sky[2], B.sky[2]);
     mix(c.fog, A.fog, B.fog); mix(c.ground, A.ground, B.ground); mix(c.grass, A.grass, B.grass); mix(c.bed, A.bed, B.bed);
@@ -569,8 +573,9 @@ export class World {
     this.scene.fog.color.copy(c.fog);
     this.groundMat.color.copy(c.grass).lerp(c.ground, 0.35).multiplyScalar(2.8); this.bedMat.color.copy(c.bed).multiplyScalar(2.6);
     if (WINTER) {
-      this.groundMat.color.lerp(this.tmpA.set(0xd8e4f5), 0.58);
-      this.bedMat.color.lerp(this.tmpA.set(0xcbd6e8), 0.28);
+      const snowK = b >= STATIONS.length ? 0.18 : 0.58;
+      this.groundMat.color.lerp(this.tmpA.set(0xd8e4f5), snowK);
+      this.bedMat.color.lerp(this.tmpA.set(0xcbd6e8), snowK * 0.5);
     }
     this.baseHemi = L(A.hemi[2], B.hemi[2], t);
     this.baseKey = L(A.key[1], B.key[1], t);

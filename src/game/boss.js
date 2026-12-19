@@ -381,7 +381,7 @@ export class BossController {
     sfx.parry();
     vibrate([18, 25, 40]);
     this.r.stats.parries++;
-    const mult = this.r.perks.has('riskX2') ? 2 : 1;
+    const mult = this.r.perks.has('riskX2') ? (1 + (this.r.perkLv?.('riskX2') || 1) * 0.5) : 1;
     const kg = -3.0 * mult;
     this.r.addKg(kg, true);
     this.r.addWill(26);
@@ -395,15 +395,17 @@ export class BossController {
     const def = DEF_BY_ID[this.id];
     const id = this.id, lap = this.lap;
     this.reset();
-    this.r.clearAhead(55, false);
+    this.r.clearAhead(this.r.hasSynergy?.('strength') ? 95 : 55, false);
     this.r.hitStop = 0.095;
     this.r.shake = 0.58;
     sfx.bossKo();
     vibrate([35, 45, 85]);
     this.r.stats.bosses++;
     this.r.coachGap = Math.min(28, this.r.coachGap + 12);
-    this.r.addWill(35);
-    const reward = -(def.rewardKg + lap * 2);
+    this.r.addWill(28);
+    const bhLv = this.r.perkLv?.('bountyHunter') || 0;
+    const bhMult = bhLv >= 3 ? 2.0 : bhLv >= 2 ? 1.6 : bhLv >= 1 ? 1.3 : 1.0;
+    const reward = -(def.rewardKg + lap * 2) * bhMult;
     this.r.addKg(reward, true);
     this.r.burst(this.r.p.x, this.r.p.y + 1.5, -(this.r.d + 10), 0xffd23f, 36, 6.2, 6.5);
     this.r.triggerRing?.(this.r.p.x, 0.12, -(this.r.d + 10), 0xffd23f);
@@ -470,17 +472,21 @@ export class BossController {
     const ed = expressDifficulty(this.lap);
     this.attackCd -= dt;
     this.ammoCd -= dt;
-    const projSpeed = ed.bossProjSpeed * rk.bossProjSpeedK;
+    const aggro = r.currentBiome?.bossAggro || 1;
+    const projSpeed = ed.bossProjSpeed * rk.bossProjSpeedK * aggro;
 
     if (this.id === 1 || this.id === 2) {
       if (this.attackCd <= 0) {
-        this.attackCd = Math.max(ed.bossAttackMinCd, (this.id === 2 ? 1.7 : 1.9) - this.lap * 0.15) * rk.bossCdK;
+        this.attackCd = Math.max(ed.bossAttackMinCd, ((this.id === 2 ? 1.7 : 1.9) - this.lap * 0.15) / aggro) * rk.bossCdK;
         const safe = Math.floor(Math.random() * 3);
         const lanes = [0, 1, 2].filter((l) => l !== safe);
-        this.targetLane = lanes[0];
-        this.setTelegraph(lanes, 0.72);
+        this.targetLane = this.lap >= 2 && this.id === 2 ? safe : lanes[0];
+        this.setTelegraph(lanes, Math.max(0.5, 0.72 / aggro));
         const kind = this.id === 2 ? 'shawarma' : (Math.random() < 0.5 ? 'burger' : 'hotdog');
         for (const l of lanes) this.spawnProjectile(kind, l, 24, projSpeed, false);
+        if (this.lap >= 3 && this.id === 1) {
+          this.spawnProjectile('hotdog', safe, 33, projSpeed * 0.92, false);
+        }
       }
       if (this.ammoCd <= 0) {
         this.ammoCd = rk.bossAmmoCd;
@@ -562,11 +568,16 @@ export class BossController {
           if (dz >= -1.2 && dz <= 1.6 && dx < 1.4) {
             r.itemPools[pr.kind]?.release(pr.idx);
             this.projectiles.splice(i, 1);
-            const dmg = r.perks.has('turboDumbbell') ? 2 : 1;
-            const bonusKg = r.perks.has('turboDumbbell') ? -4.0 : -1.5;
+            const tdLv = r.perkLv?.('turboDumbbell') || 0;
+            const dmg = tdLv >= 1 ? 2 : 1;
+            let bonusKg = tdLv >= 1 ? -4.0 : -1.5;
+            if (tdLv >= 3) {
+              r.dumbbellHits = (r.dumbbellHits || 0) + 1;
+              if (r.dumbbellHits % 3 === 0) bonusKg = -6.0;
+            }
             r.addKg(bonusKg, true);
             r.addWill(14);
-            this.hitBoss(dmg, 'ГАНТЕЛЬ В БОСА!');
+            this.hitBoss(dmg, bonusKg <= -6 ? 'КРИТ ГАНТЕЛЛЮ!' : 'ГАНТЕЛЬ В БОСА!');
             if (!this.active) return;
             continue;
           }
