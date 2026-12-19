@@ -25,8 +25,9 @@ import { getExpressBiome, expressBossForLap } from './biomes.js';
 import { rookieConfig } from './rookie.js';
 import { capHearts } from './retention.js';
 import { WINTER } from '../season.js';
-import { loadRailSkate } from './hero.js';
+import { loadRailSkate, loadJetpack } from './hero.js';
 import { SKATE_PICKUP_PITCH, SKATE_SPARK_INTERVAL } from './skate.js';
+import { JETPACK_PICKUP_PITCH } from './gear.js';
 
 export { speedAt, canLandOnTrain, isSideBlockedByTop };
 export { bakeTextures } from './world.js';
@@ -120,12 +121,33 @@ export class Runner {
       this.scene.add(this.itemPools[k].object);
     }
     this.itemPools.tarpan = park.instanced('tarpan_head', 3); this.scene.add(this.itemPools.tarpan.object); // жетон — міні-«Тарпан»
-    // 3D-меші нових механік: Турбо-ранець, Рейковий скейт та Пружинні панелі на коліях
+    // 3D-меші нових механік: Турбо-ранець (GLB з Blender) та Рейковий скейт (GLB з Blender)
     this.jetpackPickups = Array.from({ length: 3 }, () => {
-      const m = new Mesh(new RingGeometry(0.45, 0.72, 16), new MeshBasicMaterial({ color: 0x00f5d4, side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
-      const core = new Mesh(new PlaneGeometry(0.85, 0.85), new MeshBasicMaterial({ map: GLOW, color: 0xffd23f, side: DoubleSide, blending: AdditiveBlending, depthWrite: false }));
-      m.add(core); m.visible = false; this.scene.add(m); return m;
+      const g = new Group();
+      g.visible = false;
+      this.scene.add(g);
+      return g;
     });
+    loadJetpack().then((tpl) => {
+      for (const slot of this.jetpackPickups) {
+        const model = tpl.clone(true);
+        model.rotation.x = JETPACK_PICKUP_PITCH;
+        model.scale.setScalar(1.32);
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = false;
+          o.receiveShadow = true;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            if (m && m.name === 'M_JetNeon') {
+              m.toneMapped = false;
+              if (m.emissive) m.emissiveIntensity = 1.65;
+            }
+          }
+        });
+        slot.add(model);
+      }
+    }).catch((e) => console.warn('jetpack pickup load failed', e));
     // Рейковий скейт: GLB-клони з Blender (public/models/rail_skate.glb) замість старих прямокутників
     this.boardPickups = Array.from({ length: 3 }, () => {
       const g = new Group();
@@ -719,6 +741,42 @@ export class Runner {
   debugSpawnBoardPickup(ahead = 14) {
     this.pickup({ kind: 'board', lane: this.p.lane, d: this.d + ahead, y: 0.42 });
   }
+  debugTriggerJetpack(secs = 10) {
+    const p = this.p;
+    const dur = Math.max(0, Number(secs) || 0);
+    p.jetpackT = dur;
+    if (dur > 0) {
+      p.slideT = 0; p.ground = false; p.invulnT = Math.max(p.invulnT, 0.8);
+      this.kirill.setJetpack?.(true);
+      this.kirill.playJetpackFlight?.({ fade: 0.08 });
+      this.emit('power', { kind: 'jetpack', left: 1 });
+    } else {
+      this.kirill.setJetpack?.(false);
+      if (p.boardT > 0) this.kirill.playSkateStance?.({ fade: 0.12 });
+      else if (p.ground && p.slideT <= 0 && p.boostT <= 0) this.kirill.play(this.speed > 17.5 ? 'Sprint' : 'Run', { fade: 0.14 });
+      this.emit('power', { kind: 'jetpack', left: 0 });
+    }
+    return p.jetpackT;
+  }
+  debugTriggerIron(secs = 10) {
+    const p = this.p;
+    const dur = Math.max(0, Number(secs) || 0);
+    p.ironT = dur;
+    if (dur > 0) {
+      p.invulnT = Math.max(p.invulnT, 0.5);
+      this.kirill.setIronGlow(true);
+      this.emit('iron', { on: true });
+      this.emitWill(true);
+    } else {
+      this.kirill.setIronGlow(false);
+      this.emit('iron', { on: false });
+      this.emitWill(true);
+    }
+    return p.ironT;
+  }
+  debugSpawnJetpackPickup(ahead = 14) {
+    this.pickup({ kind: 'jetpack', lane: this.p.lane, d: this.d + ahead, y: 1.05 });
+  }
 
   // ---------------------------------------------------------------- керування
   action(a) {
@@ -1097,7 +1155,9 @@ export class Runner {
     if (p.onRoof && !boost) this.stats.roofM += v * dt;
 
     const k = this.kirill;
-    if (p.boardT <= 0) {
+    if (p.jetpackT > 0) {
+      if (k.current !== k.actions.Jump) k.playJetpackFlight?.({ fade: 0.1 });
+    } else if (p.boardT <= 0) {
       if (p.ground && p.slideT <= 0 && !boost && (k.current === k.actions.Run || k.current === k.actions.Sprint)) {
         k.play(v > 17.5 ? 'Sprint' : 'Run', { restart: false, fade: 0.3 });
         if (k.current) k.current.timeScale = MathUtils.clamp(v / (v > 17.5 ? 19 : 12.5), 0.6, 1.25);
@@ -1114,7 +1174,7 @@ export class Runner {
     if (p.shieldT > 0) { p.shieldT -= dt; pw.kind = 'shield'; pw.left = Math.max(0, p.shieldT / SHIELD_T); this.emit('power', pw); }
     if (p.magnetT > 0) { p.magnetT -= dt; pw.kind = 'magnet'; pw.left = Math.max(0, p.magnetT / MAGNET_T); this.emit('power', pw); }
     if (p.jetpackT > 0) {
-      p.jetpackT -= dt; pw.kind = 'jetpack'; pw.left = Math.max(0, p.jetpackT / JETPACK_T); this.emit('power', pw);
+      p.jetpackT -= dt; pw.kind = 'jetpack'; pw.left = Math.max(0, Math.min(1, p.jetpackT / JETPACK_T)); this.emit('power', pw);
       if (!this.reduced) this.burst(p.x + (Math.random() - 0.5) * 0.45, p.y + 0.1, -d + 0.3, Math.random() < 0.5 ? 0x00f5d4 : 0xffd23f, 2, 1.4, 2.0);
       if (p.jetpackT <= 0) {
         p.jetpackT = 0; p.ground = false; p.vy = -2; p.invulnT = Math.max(p.invulnT, 1.2);
@@ -2152,7 +2212,12 @@ export class Runner {
     const p = this.p, k = this.kirill;
     k.object.position.set(p.x, p.y, -this.d);
     // нахил від швидкості зміни колії (пружина дає інерцію), кивок уперед при спотиканні, присідання при приземленні
-    if (p.boardT > 0 && k.boardOn) {
+    if (p.jetpackT > 0 && k.jetpackOn) {
+      k.applyFlightPose?.({ vx: p.vx, bobPhase: this.time }, dt);
+      if (p.boardT > 0 && k.boardOn) {
+        k.applySkatePose?.({ grounded: false, slideT: 0, vx: p.vx, vy: 0 }, dt);
+      }
+    } else if (p.boardT > 0 && k.boardOn) {
       k.object.rotation.z = 0;
       k.object.rotation.x = p.stumbleT > 0 ? -Math.sin((0.55 - p.stumbleT) / 0.55 * Math.PI) * 0.45 : 0;
       k.applySkatePose?.({ grounded: p.ground, slideT: p.slideT, vx: p.vx, vy: p.vy }, dt);
@@ -2349,7 +2414,8 @@ export class Runner {
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'crash'; this.crashO = o;
     this.coachCommanded = false; this.squatStarted = false;
-    this.p.slideT = 0; this.p.stumbleT = 0; this.p.boardT = 0; this.boardSparkT = 0; this.kirill.setHoverboard?.(false);
+    this.p.slideT = 0; this.p.stumbleT = 0; this.p.boardT = 0; this.p.jetpackT = 0; this.p.ironT = 0; this.boardSparkT = 0;
+    this.kirill.setJetpack?.(false); this.kirill.setIronGlow?.(false); this.kirill.setHoverboard?.(false);
     this.kirill.play('Fall', { fade: 0.08 });
     this.shake = 0.6; sfx.crash(); sfx.busted('crash'); vibrate([80, 40, 120]);
     sfx.rumble(0);
@@ -2376,7 +2442,8 @@ export class Runner {
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'coach';
     this.coachCommanded = false; this.squatStarted = false;
-    p.stumbleT = 0; p.slideT = 0; p.boardT = 0; this.boardSparkT = 0; this.kirill.setHoverboard?.(false);
+    p.stumbleT = 0; p.slideT = 0; p.boardT = 0; p.jetpackT = 0; p.ironT = 0; this.boardSparkT = 0;
+    this.kirill.setJetpack?.(false); this.kirill.setIronGlow?.(false); this.kirill.setHoverboard?.(false);
     this.kirill.play('Caught', { fade: 0.12 });
     this.shake = 0.32;
     sfx.busted('coach'); sfx.whistle(); vibrate([70, 40, 90]); sfx.rumble(0);
@@ -2391,7 +2458,8 @@ export class Runner {
 
   finish() {
     this.state = 'finish'; this.endT = 0;
-    this.p.boardT = 0; this.boardSparkT = 0; this.kirill.setHoverboard?.(false);
+    this.p.boardT = 0; this.p.jetpackT = 0; this.p.ironT = 0; this.boardSparkT = 0;
+    this.kirill.setJetpack?.(false); this.kirill.setIronGlow?.(false); this.kirill.setHoverboard?.(false);
     this.kirill.play('Celebrate', { fade: 0.3 });
     sfx.finish(); sfx.rumble(0); vibrate([30, 60, 30, 60, 90]);
     this.emit('arrive', this.result);

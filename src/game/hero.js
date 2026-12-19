@@ -9,7 +9,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLOW } from './world.js';
 import { PAINT_LIFT, RIM } from './kit.js';
 import { WINTER } from '../season.js';
-import { BASE_MODEL_YAW, SKATE_RIDE_SQUAT_T, SKATE_TUCK_SQUAT_T, computeSkatePose } from './skate.js';
+import { BASE_MODEL_YAW, DECK_TOP_Y, SKATE_RIDE_SQUAT_T, SKATE_TUCK_SQUAT_T, computeSkatePose } from './skate.js';
+import { computeGearFit, computeFlightPose, JETPACK_FLIGHT_CLIP_T } from './gear.js';
 
 const ONCE = ['Jump', 'Slide', 'StrafeL', 'StrafeR', 'Fall', 'GetUp', 'Caught', 'Eat'];
 const CLOTH_MATS = new Set(['M_Shirt', 'M_Shorts', 'M_Sock', 'M_Shoe', 'M_Sole']);
@@ -98,89 +99,52 @@ function makePrimeAura() {
   return g;
 }
 
-function makeIronArmor() {
-  const armor = new Group();
-  const crimson = new MeshStandardMaterial({ color: '#A6121A', metalness: 0.9, roughness: 0.16, emissive: '#380408' });
-  const gold = new MeshStandardMaterial({ color: '#E8B828', metalness: 0.92, roughness: 0.15, emissive: '#473000' });
-  const arcMat = new MeshBasicMaterial({ color: '#00F5D4', toneMapped: false });
-  const thrusterMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-
-  // Шолом + візор (рухається за кісткою голови)
-  const helmet = new Group();
-  const dome = new Mesh(new SphereGeometry(0.195, 18, 12), crimson);
-  dome.scale.set(1.02, 1.06, 1.1);
-  const crest = new Mesh(new BoxGeometry(0.06, 0.05, 0.34), gold);
-  crest.position.set(0, 0.165, 0.01);
-  const visor = new Mesh(new BoxGeometry(0.24, 0.055, 0.08), arcMat);
-  visor.position.set(0, 0.025, 0.16);
-  const earGeo = new CylinderGeometry(0.048, 0.048, 0.03, 12);
-  earGeo.rotateZ(Math.PI / 2);
-  const earL = new Mesh(earGeo, gold); earL.position.set(-0.185, 0.01, 0);
-  const earR = new Mesh(earGeo, gold); earR.position.set(0.185, 0.01, 0);
-  helmet.add(dome, crest, visor, earL, earR);
-  helmet.visible = false;
-
-  // Спинні наплічники та реактор (чітко видно з камери позаду!)
-  const torso = new Group();
-  const backPlate = new Mesh(new BoxGeometry(0.48, 0.46, 0.14), crimson);
-  backPlate.position.set(0, 1.18, 0.24);
-  const spineGold = new Mesh(new BoxGeometry(0.14, 0.50, 0.16), gold);
-  spineGold.position.set(0, 1.18, 0.26);
-  const reactorRing = new Mesh(new TorusGeometry(0.095, 0.022, 8, 22), gold);
-  reactorRing.position.set(0, 1.24, 0.34);
-  const reactorCore = new Mesh(new SphereGeometry(0.068, 12, 10), arcMat);
-  reactorCore.position.set(0, 1.24, 0.33);
-  const pauldronGeo = new SphereGeometry(0.165, 14, 10);
-  pauldronGeo.scale(1.15, 0.78, 1.0);
-  const pL = new Mesh(pauldronGeo, gold); pL.position.set(-0.31, 1.36, 0.02);
-  const pR = new Mesh(pauldronGeo, gold); pR.position.set(0.31, 1.36, 0.02);
-  const coneGeo = new ConeGeometry(0.065, 0.36, 10);
-  coneGeo.rotateX(Math.PI);
-  const jetL = new Mesh(coneGeo, thrusterMat); jetL.position.set(-0.14, 0.96, 0.32);
-  const jetR = new Mesh(coneGeo, thrusterMat); jetR.position.set(0.14, 0.96, 0.32);
-  torso.add(backPlate, spineGold, reactorRing, reactorCore, pL, pR, jetL, jetR);
-
-  // Аура навколо ніг
+function makeArmorDisc() {
   const disc = new Mesh(
-    new PlaneGeometry(2.5, 2.5),
+    new PlaneGeometry(2.5, 2.5), // vfx-only
     new MeshBasicMaterial({ map: GLOW, color: '#00F5D4', transparent: true, opacity: 0.65, blending: AdditiveBlending, depthWrite: false }),
   );
   disc.rotation.x = -Math.PI / 2;
   disc.position.y = 0.04;
-  armor.add(torso, disc);
-  armor.userData = { helmet, torso, jetL, jetR, reactorCore, disc };
-  armor.visible = false;
-  return armor;
+  disc.visible = false;
+  return disc;
 }
 
-function makeJetpack() {
-  const jp = new Group();
-  const bodyMat = new MeshStandardMaterial({ color: '#1A274A', metalness: 0.85, roughness: 0.24 });
-  const accentMat = new MeshStandardMaterial({ color: '#FFD23F', metalness: 0.8, roughness: 0.25 });
+function makeArmorVentVfx() {
+  const g = new Group();
+  const thrusterMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const coneGeo = new ConeGeometry(0.052, 0.34, 10); // vfx-only
+  coneGeo.rotateX(Math.PI);
+  const jetL = new Mesh(coneGeo, thrusterMat); jetL.position.set(-0.13, -0.32, 0.095);
+  const jetR = new Mesh(coneGeo, thrusterMat); jetR.position.set(0.13, -0.32, 0.095);
+  g.add(jetL, jetR);
+  g.userData = { jetL, jetR };
+  return g;
+}
+
+function makeJetpackVfx() {
+  const g = new Group();
   const flameMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const coreMat = new MeshBasicMaterial({ color: '#FFF4C8', transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-  const cylGeo = new CylinderGeometry(0.10, 0.115, 0.48, 14);
-  const cL = new Mesh(cylGeo, bodyMat); cL.position.set(-0.14, 1.18, 0.24);
-  const cR = new Mesh(cylGeo, bodyMat); cR.position.set(0.14, 1.18, 0.24);
-  const bridge = new Mesh(new BoxGeometry(0.28, 0.14, 0.12), accentMat); bridge.position.set(0, 1.24, 0.22);
-  const wingGeo = new BoxGeometry(0.42, 0.06, 0.14);
-  const wing = new Mesh(wingGeo, accentMat); wing.position.set(0, 1.38, 0.28);
-  const coneOuter = new ConeGeometry(0.11, 0.95, 10); coneOuter.rotateX(Math.PI);
-  const coneInner = new ConeGeometry(0.055, 0.55, 8); coneInner.rotateX(Math.PI);
-  const fL = new Mesh(coneOuter, flameMat); fL.position.set(-0.14, 0.54, 0.24);
-  const fR = new Mesh(coneOuter, flameMat); fR.position.set(0.14, 0.54, 0.24);
-  const iL = new Mesh(coneInner, coreMat); iL.position.set(-0.14, 0.72, 0.24);
-  const iR = new Mesh(coneInner, coreMat); iR.position.set(0.14, 0.72, 0.24);
-  jp.add(cL, cR, bridge, wing, fL, fR, iL, iR);
-  jp.userData = { fL, fR, iL, iR };
-  jp.visible = false;
-  return jp;
+  const coneOuter = new ConeGeometry(0.095, 0.92, 10); coneOuter.rotateX(Math.PI); // vfx-only
+  const coneInner = new ConeGeometry(0.048, 0.52, 8); coneInner.rotateX(Math.PI); // vfx-only
+  const fL = new Mesh(coneOuter, flameMat); fL.position.set(-0.148, -0.74, 0.118);
+  const fR = new Mesh(coneOuter, flameMat); fR.position.set(0.148, -0.74, 0.118);
+  const iL = new Mesh(coneInner, coreMat); iL.position.set(-0.148, -0.56, 0.118);
+  const iR = new Mesh(coneInner, coreMat); iR.position.set(0.148, -0.56, 0.118);
+  g.add(fL, fR, iL, iR);
+  g.userData = { fL, fR, iL, iR };
+  return g;
 }
 
 let railSkatePromise = null;
+let jetpackPromise = null;
+let ironArmorPromise = null;
 
-function prepareSkateModel(root) {
+function prepareGearModel(root, neonNames, accentNames = []) {
   const neonMats = [];
+  const neonSet = new Set(neonNames);
+  const accentSet = new Set(accentNames);
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
@@ -189,12 +153,12 @@ function prepareSkateModel(root) {
     const cloned = srcMats.map((m) => {
       if (!m) return m;
       const cm = m.clone();
-      if (cm.name === 'M_SkateNeon') {
+      if (neonSet.has(cm.name)) {
         cm.toneMapped = false;
-        if (cm.emissive) cm.emissiveIntensity = 1.65;
+        if (cm.emissive) cm.emissiveIntensity = 1.7;
         neonMats.push(cm);
-      } else if (cm.name === 'M_SkateStripe') {
-        if (cm.emissive) cm.emissiveIntensity = 0.55;
+      } else if (accentSet.has(cm.name)) {
+        if (cm.emissive) cm.emissiveIntensity = 0.45;
       }
       return cm;
     });
@@ -203,12 +167,32 @@ function prepareSkateModel(root) {
   return { root, neonMats };
 }
 
+function prepareSkateModel(root) {
+  return prepareGearModel(root, ['M_SkateNeon'], ['M_SkateStripe']);
+}
+
 export function loadRailSkate(url = '/models/rail_skate.glb') {
   if (!railSkatePromise) {
     const loader = new GLTFLoader();
     railSkatePromise = loader.loadAsync(url).then((gltf) => gltf.scene);
   }
   return railSkatePromise;
+}
+
+export function loadJetpack(url = '/models/jetpack.glb') {
+  if (!jetpackPromise) {
+    const loader = new GLTFLoader();
+    jetpackPromise = loader.loadAsync(url).then((gltf) => gltf.scene);
+  }
+  return jetpackPromise;
+}
+
+export function loadIronArmor(url = '/models/iron_armor.glb') {
+  if (!ironArmorPromise) {
+    const loader = new GLTFLoader();
+    ironArmorPromise = loader.loadAsync(url).then((gltf) => gltf.scene);
+  }
+  return ironArmorPromise;
 }
 
 class Actor {
@@ -223,7 +207,10 @@ class Actor {
     this.ironOn = false;
     this.jetpackOn = false;
     this.boardOn = false;
+    this.currentKg = 190;
     this.boardNeonMats = [];
+    this.jetpackNeonMats = [];
+    this.armorNeonMats = [];
     this.boardYawCurrent = BASE_MODEL_YAW;
     this.headBone = null;
     root.traverse((o) => {
@@ -259,11 +246,53 @@ class Actor {
       }
       this.crown = makeCrown();
       this.object.add(this.crown);
-      this.ironArmor = makeIronArmor();
-      this.object.add(this.ironArmor);
-      this.object.add(this.ironArmor.userData.helmet);
-      this.jetpack = makeJetpack();
-      this.object.add(this.jetpack);
+      // gearRoot lives inside this.model rotated by PI so its +Z always points out Kirill's BACK (even during sideways skate stance & flight!)
+      this.gearRoot = new Group();
+      this.gearRoot.rotation.y = Math.PI;
+      this.model.add(this.gearRoot);
+
+      this.ironDisc = makeArmorDisc();
+      this.object.add(this.ironDisc);
+      this.ironArmor = new Group();
+      this.ironArmor.visible = false;
+      const ventVfx = makeArmorVentVfx();
+      this.ironArmor.add(ventVfx);
+      this.ironArmor.userData = { ...ventVfx.userData, disc: this.ironDisc };
+      this.gearRoot.add(this.ironArmor);
+
+      this.ironHelmet = new Group();
+      this.ironHelmet.visible = false;
+      this.ironArmor.userData.helmet = this.ironHelmet;
+      this.object.add(this.ironHelmet);
+
+      loadIronArmor().then((tpl) => {
+        if (!this.ironArmor || !this.ironHelmet) return;
+        const clone = tpl.clone(true);
+        const { neonMats } = prepareGearModel(clone, ['M_ArmorArc'], ['M_ArmorGold']);
+        this.armorNeonMats = neonMats;
+        const torsoNode = clone.getObjectByName('IronTorso');
+        const helmetNode = clone.getObjectByName('IronHelmet');
+        if (torsoNode) this.ironArmor.add(torsoNode);
+        if (helmetNode) this.ironHelmet.add(helmetNode);
+        this.applyGearFit();
+      }).catch((e) => console.warn('iron_armor load failed', e));
+
+      this.jetpack = new Group();
+      this.jetpack.visible = false;
+      const jpVfx = makeJetpackVfx();
+      this.jetpack.add(jpVfx);
+      this.jetpack.userData = { ...jpVfx.userData };
+      this.gearRoot.add(this.jetpack);
+
+      loadJetpack().then((tpl) => {
+        if (!this.jetpack) return;
+        const { root: jpScene, neonMats } = prepareGearModel(tpl.clone(true), ['M_JetNeon'], ['M_JetGold']);
+        this.jetpackNeonMats = neonMats;
+        this.jetpack.add(jpScene);
+        this.applyGearFit();
+      }).catch((e) => console.warn('jetpack load failed', e));
+
+      this.applyGearFit();
       this.hoverboard = new Group();
       this.hoverboard.visible = false;
       this.object.add(this.hoverboard);
@@ -296,10 +325,10 @@ class Actor {
           this.crown.position.set(hv.x, hv.y + 0.175, hv.z - 0.005);
           this.crown.rotation.set(-0.04, headYaw, 0);
         }
-        if (this.ironArmor?.userData?.helmet) {
-          const hm = this.ironArmor.userData.helmet;
-          hm.position.set(hv.x, hv.y + 0.08, hv.z);
-          hm.rotation.set(0, headYaw, 0);
+        if (this.ironHelmet) {
+          const fit = computeGearFit({ kg: this.currentKg, ironOn: this.ironOn, jetpackOn: this.jetpackOn });
+          this.ironHelmet.position.set(hv.x, hv.y + fit.helmet.offsetY, hv.z + fit.helmet.offsetZ);
+          this.ironHelmet.rotation.set(0, headYaw - BASE_MODEL_YAW, 0);
         }
       };
     }
@@ -355,19 +384,76 @@ class Actor {
     const isPrime = this.skinId === 'tarpan_prime';
     if (this.crown) this.crown.visible = isPrime && !this.ironOn;
     if (this.primeAura) this.primeAura.visible = isPrime && !this.ironOn;
-    if (this.ironArmor) {
-      this.ironArmor.visible = this.ironOn;
-      if (this.ironArmor.userData?.helmet) this.ironArmor.userData.helmet.visible = this.ironOn;
-    }
+    if (this.ironDisc) this.ironDisc.visible = this.ironOn;
     if (this.santaHat) this.santaHat.visible = !isPrime && !this.ironOn;
     if (this.vipHalo) this.vipHalo.visible = this.skinId === 'vip_gold' && !this.ironOn;
-    if (this.jetpack) this.jetpack.visible = this.jetpackOn;
     if (this.hoverboard) this.hoverboard.visible = this.boardOn;
+    this.applyGearFit();
+  }
+
+  applyGearFit() {
+    const fit = computeGearFit({ kg: this.currentKg, ironOn: this.ironOn, jetpackOn: this.jetpackOn });
+    if (this.ironArmor) {
+      this.ironArmor.visible = fit.armor.visible;
+      this.ironArmor.position.set(0, fit.armor.y, fit.armor.z);
+    }
+    if (this.ironHelmet) this.ironHelmet.visible = fit.helmet.visible;
+    if (this.ironDisc) this.ironDisc.visible = fit.armor.visible;
+    if (this.jetpack) {
+      this.jetpack.visible = fit.jetpack.visible;
+      this.jetpack.position.set(0, fit.jetpack.y, fit.jetpack.z);
+    }
+    return fit;
   }
 
   setSkin(skinId = 'default') { this.skinId = skinId || 'default'; this.applyClothingLook(); }
   setIronGlow(on) { this.ironOn = !!on; this.applyClothingLook(); }
-  setJetpack(on) { this.jetpackOn = !!on; if (this.jetpack) this.jetpack.visible = this.jetpackOn; }
+
+  playJetpackFlight({ fade = 0.12 } = {}) {
+    const jump = this.actions.Jump;
+    if (!jump) return this.play('Idle', { fade, timeScale: 0.4 });
+    jump.enabled = true;
+    jump.setEffectiveWeight(1);
+    jump.timeScale = 0;
+    if (this.current !== jump) {
+      jump.play();
+      jump.time = JETPACK_FLIGHT_CLIP_T;
+      if (this.current) this.current.crossFadeTo(jump, fade, false);
+      this.current = jump;
+    } else {
+      jump.time = JETPACK_FLIGHT_CLIP_T;
+    }
+  }
+
+  applyFlightPose(state, dt = 0.016) {
+    const pose = computeFlightPose({ jetpackOn: this.jetpackOn, ...state });
+    if (!this.jetpackOn) return pose;
+    const k = Math.min(1, dt * 10);
+    this.object.rotation.x = MathUtils.lerp(this.object.rotation.x, pose.pitch, k);
+    this.object.rotation.z = MathUtils.lerp(this.object.rotation.z, pose.roll, k);
+    this.model.position.y = (this.boardOn ? DECK_TOP_Y : 0) + pose.bobY;
+    if (this.current === this.actions.Jump && this.actions.Jump) {
+      this.actions.Jump.timeScale = 0;
+      this.actions.Jump.time = pose.clipTime;
+    }
+    return pose;
+  }
+
+  setJetpack(on) {
+    const next = !!on;
+    const changed = this.jetpackOn !== next;
+    this.jetpackOn = next;
+    this.applyGearFit();
+    if (next) {
+      if (changed) this.playJetpackFlight({ fade: 0.1 });
+    } else {
+      this.object.rotation.x = 0;
+      this.object.rotation.z = 0;
+      this.model.position.y = this.boardOn ? DECK_TOP_Y : 0;
+      this.model.rotation.set(0, this.boardOn ? this.boardYawCurrent : BASE_MODEL_YAW, 0);
+      if (this.actions.Jump) this.actions.Jump.timeScale = 1;
+    }
+  }
   playSkateStance({ fade = 0.1, squatTime = SKATE_RIDE_SQUAT_T } = {}) {
     const squat = this.actions.Squat;
     if (!squat) return this.play('Idle', { fade, timeScale: 0.4 });
@@ -446,10 +532,12 @@ class Actor {
     }
   }
 
-  /** Вес 90…190 кг → морф heavy на все 10 примитивов. */
+  /** Вес 90…190 кг → морф heavy на все 10 примитивов + подгонка ранца и брони под спину. */
   setWeight(kg) {
+    this.currentKg = kg;
     const h = MathUtils.clamp((kg - 90) / 100, 0, 1);
     for (const m of this.meshes) m.morphTargetInfluences[m.morphTargetDictionary.heavy] = h;
+    if (this.gearRoot) this.applyGearFit();
   }
 
   play(name, { fade = 0.12, timeScale = 1, restart = true } = {}) {
@@ -480,15 +568,26 @@ class Actor {
     if (this.ironArmor?.visible) {
       const { jetL, jetR, disc } = this.ironArmor.userData;
       const pulse = 0.85 + Math.sin(this.auraT * 28) * 0.28;
-      jetL.scale.set(1, pulse, 1);
-      jetR.scale.set(1, pulse, 1);
-      disc.scale.setScalar(1 + 0.07 * Math.sin(this.auraT * 8));
+      if (jetL && jetR) { jetL.scale.set(1, pulse, 1); jetR.scale.set(1, pulse, 1); }
+      if (disc) disc.scale.setScalar(1 + 0.07 * Math.sin(this.auraT * 8));
+      if (this.armorNeonMats.length > 0) {
+        const em = 1.5 + Math.sin(this.auraT * 9) * 0.35;
+        for (let i = 0; i < this.armorNeonMats.length; i++) {
+          if (this.armorNeonMats[i].emissive) this.armorNeonMats[i].emissiveIntensity = em;
+        }
+      }
     }
     if (this.jetpack?.visible) {
       const { fL, fR, iL, iR } = this.jetpack.userData;
       const fl = 0.88 + Math.sin(this.auraT * 36) * 0.24;
-      fL.scale.set(1, fl, 1); fR.scale.set(1, fl, 1);
-      iL.scale.set(1, fl * 0.95, 1); iR.scale.set(1, fl * 0.95, 1);
+      if (fL && fR) { fL.scale.set(1, fl, 1); fR.scale.set(1, fl, 1); }
+      if (iL && iR) { iL.scale.set(1, fl * 0.95, 1); iR.scale.set(1, fl * 0.95, 1); }
+      if (this.jetpackNeonMats.length > 0) {
+        const em = 1.55 + Math.sin(this.auraT * 12) * 0.35;
+        for (let i = 0; i < this.jetpackNeonMats.length; i++) {
+          if (this.jetpackNeonMats[i].emissive) this.jetpackNeonMats[i].emissiveIntensity = em;
+        }
+      }
     }
     if (this.hoverboard?.visible && this.boardNeonMats.length > 0) {
       const p = 1.45 + Math.sin(this.auraT * 10) * 0.35;
