@@ -121,9 +121,18 @@ async function boot() {
     const p = Math.min(1, 0.2 * js + 0.8 * (b.reduce((s, [l]) => s + l, 0) / b.reduce((s, [, t]) => s + t, 0)));
     $('loadBar').style.setProperty('--p', p.toFixed(3));
     $('loadPct').textContent = `${Math.round(p * 100)} %`;
-    if (!reduced) { $('arriveTrain').style.setProperty('--off', (1 - p).toFixed(3)); $('arriveBeam').style.setProperty('--off', (1 - p).toFixed(3)); }
+    if (!reduced) {
+      const off = (1 - p).toFixed(3);
+      $('loader').style.setProperty('--off', off);
+      $('arriveTrain').style.setProperty('--off', off);
+      $('arriveBeam').style.setProperty('--off', off);
+    }
   };
-  if (reduced) { $('arriveTrain').style.setProperty('--off', 0); $('arriveBeam').style.setProperty('--off', 0); }
+  if (reduced) {
+    $('loader').style.setProperty('--off', 0);
+    $('arriveTrain').style.setProperty('--off', 0);
+    $('arriveBeam').style.setProperty('--off', 0);
+  }
   const track = (k) => (e) => { bytes[k] = [e.loaded, e.lengthComputable && e.total ? e.total : Math.max(bytes[k][1], e.loaded)]; paint(); };
   paint();
   const seedP = Promise.race([daySeed(), new Promise((r) => setTimeout(() => r({ seed: localSeed(), online: false }), 3000))]);
