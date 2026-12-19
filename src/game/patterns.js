@@ -29,10 +29,39 @@ export function canLandOnTrain(top, y, prevY = y, margin = 0.85) {
 export function isSideBlockedByTop(top, y, margin = 0.75) {
   return y < top - margin;
 }
-export function resolveJunkCollision({ boostT = 0, ironT = 0 } = {}) {
+export function resolveJunkCollision({ boostT = 0, ironT = 0, jetpackT = 0 } = {}) {
   if (ironT > 0) return 'smash_iron';
-  if (boostT > 0) return 'sweep_boost';
+  if (boostT > 0 || jetpackT > 0) return 'sweep_boost';
   return 'harm';
+}
+
+/** Розв'язання зіткнення з верхнім краєм тунелю, коли гравець біжить по даху потяга. */
+export function resolveTunnelRoofCollision({ y = 0, slideT = 0, shieldT = 0, boostT = 0, jetpackT = 0, boardT = 0 } = {}) {
+  if (jetpackT > 0 || boostT > 0) return 'clear';
+  if (y <= PHYS.ROOF - 0.4) return 'clear';
+  if (slideT > 0) return 'duck';
+  if (boardT > 0) return 'board_save';
+  if (shieldT > 0) return 'shield_save';
+  return 'crash';
+}
+
+/** Ліміт сердець «Другого дихання» на колах Експресу (немає безсмертя на високих колах). */
+export function expressHeartCap(lap = 0) {
+  const l = Math.max(0, Math.floor(Number(lap) || 0));
+  if (l >= 3) return 1;
+  if (l >= 1) return 2;
+  return 3;
+}
+
+/** Баланс ульти «Залізний режим»: тривалість, спадання заряду й перезарядка (lockout). */
+export function ironWillTuning(lap = 0, ironCoreLv = 0) {
+  const l = Math.max(0, Math.floor(Number(lap) || 0));
+  const lv = Math.max(0, Math.min(3, Math.floor(Number(ironCoreLv) || 0)));
+  return {
+    duration: Math.max(2.6, +(3.8 + lv * 0.55 - Math.max(0, l - 2) * 0.18).toFixed(2)),
+    chargeScale: Math.max(0.45, +(1 - Math.max(0, l - 1) * 0.1).toFixed(2)),
+    lockoutSec: +(4.5 + Math.min(4, l * 0.6)).toFixed(2),
+  };
 }
 
 export const MAX_RUN_KG = 50000;

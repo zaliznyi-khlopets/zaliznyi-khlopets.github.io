@@ -26,4 +26,11 @@ export const icons = {
   bolt: p('<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>'),
   phone: p('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'),
   shield: p('<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z"/>'),
+  magnet: p('<path d="M6 4v7a6 6 0 0 0 12 0V4"/><path d="M6 4h3v4H6zM15 4h3v4h-3z"/>'),
+  dumbbell: p('<path d="M6 12h12M4 9v6M6.5 7.5v9M17.5 7.5v9M20 9v6"/>'),
+  flame: p('<path d="M12 3c2 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.3-4.5 2.5-6 .3 1.8 1.2 2.8 2 3 .2-2.8-.2-4.8.5-7Z"/>'),
+  board: p('<rect x="3" y="9" width="18" height="4.5" rx="2.2"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/>'),
+  jetpack: p('<rect x="7" y="4" width="4" height="11" rx="2"/><rect x="13" y="4" width="4" height="11" rx="2"/><path d="M9 15l-1 5M15 15l1 5M11 9h2"/>'),
+  spring: p('<path d="M6 19h12M8 15l8-3-8-3 8-3M7 6h10"/>'),
+  target: p('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>'),
 };

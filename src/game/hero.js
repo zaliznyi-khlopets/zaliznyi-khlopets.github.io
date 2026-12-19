@@ -97,6 +97,102 @@ function makePrimeAura() {
   return g;
 }
 
+function makeIronArmor() {
+  const armor = new Group();
+  const crimson = new MeshStandardMaterial({ color: '#A6121A', metalness: 0.9, roughness: 0.16, emissive: '#380408' });
+  const gold = new MeshStandardMaterial({ color: '#E8B828', metalness: 0.92, roughness: 0.15, emissive: '#473000' });
+  const arcMat = new MeshBasicMaterial({ color: '#00F5D4', toneMapped: false });
+  const thrusterMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+
+  // Шолом + візор (рухається за кісткою голови)
+  const helmet = new Group();
+  const dome = new Mesh(new SphereGeometry(0.195, 18, 12), crimson);
+  dome.scale.set(1.02, 1.06, 1.1);
+  const crest = new Mesh(new BoxGeometry(0.06, 0.05, 0.34), gold);
+  crest.position.set(0, 0.165, 0.01);
+  const visor = new Mesh(new BoxGeometry(0.24, 0.055, 0.08), arcMat);
+  visor.position.set(0, 0.025, 0.16);
+  const earGeo = new CylinderGeometry(0.048, 0.048, 0.03, 12);
+  earGeo.rotateZ(Math.PI / 2);
+  const earL = new Mesh(earGeo, gold); earL.position.set(-0.185, 0.01, 0);
+  const earR = new Mesh(earGeo, gold); earR.position.set(0.185, 0.01, 0);
+  helmet.add(dome, crest, visor, earL, earR);
+  helmet.visible = false;
+
+  // Спинні наплічники та реактор (чітко видно з камери позаду!)
+  const torso = new Group();
+  const backPlate = new Mesh(new BoxGeometry(0.48, 0.46, 0.14), crimson);
+  backPlate.position.set(0, 1.18, 0.24);
+  const spineGold = new Mesh(new BoxGeometry(0.14, 0.50, 0.16), gold);
+  spineGold.position.set(0, 1.18, 0.26);
+  const reactorRing = new Mesh(new TorusGeometry(0.095, 0.022, 8, 22), gold);
+  reactorRing.position.set(0, 1.24, 0.34);
+  const reactorCore = new Mesh(new SphereGeometry(0.068, 12, 10), arcMat);
+  reactorCore.position.set(0, 1.24, 0.33);
+  const pauldronGeo = new SphereGeometry(0.165, 14, 10);
+  pauldronGeo.scale(1.15, 0.78, 1.0);
+  const pL = new Mesh(pauldronGeo, gold); pL.position.set(-0.31, 1.36, 0.02);
+  const pR = new Mesh(pauldronGeo, gold); pR.position.set(0.31, 1.36, 0.02);
+  const coneGeo = new ConeGeometry(0.065, 0.36, 10);
+  coneGeo.rotateX(Math.PI);
+  const jetL = new Mesh(coneGeo, thrusterMat); jetL.position.set(-0.14, 0.96, 0.32);
+  const jetR = new Mesh(coneGeo, thrusterMat); jetR.position.set(0.14, 0.96, 0.32);
+  torso.add(backPlate, spineGold, reactorRing, reactorCore, pL, pR, jetL, jetR);
+
+  // Аура навколо ніг
+  const disc = new Mesh(
+    new PlaneGeometry(2.5, 2.5),
+    new MeshBasicMaterial({ map: GLOW, color: '#00F5D4', transparent: true, opacity: 0.65, blending: AdditiveBlending, depthWrite: false }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.04;
+  armor.add(torso, disc);
+  armor.userData = { helmet, torso, jetL, jetR, reactorCore, disc };
+  armor.visible = false;
+  return armor;
+}
+
+function makeJetpack() {
+  const jp = new Group();
+  const bodyMat = new MeshStandardMaterial({ color: '#1A274A', metalness: 0.85, roughness: 0.24 });
+  const accentMat = new MeshStandardMaterial({ color: '#FFD23F', metalness: 0.8, roughness: 0.25 });
+  const flameMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const coreMat = new MeshBasicMaterial({ color: '#FFF4C8', transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const cylGeo = new CylinderGeometry(0.10, 0.115, 0.48, 14);
+  const cL = new Mesh(cylGeo, bodyMat); cL.position.set(-0.14, 1.18, 0.24);
+  const cR = new Mesh(cylGeo, bodyMat); cR.position.set(0.14, 1.18, 0.24);
+  const bridge = new Mesh(new BoxGeometry(0.28, 0.14, 0.12), accentMat); bridge.position.set(0, 1.24, 0.22);
+  const wingGeo = new BoxGeometry(0.42, 0.06, 0.14);
+  const wing = new Mesh(wingGeo, accentMat); wing.position.set(0, 1.38, 0.28);
+  const coneOuter = new ConeGeometry(0.11, 0.95, 10); coneOuter.rotateX(Math.PI);
+  const coneInner = new ConeGeometry(0.055, 0.55, 8); coneInner.rotateX(Math.PI);
+  const fL = new Mesh(coneOuter, flameMat); fL.position.set(-0.14, 0.54, 0.24);
+  const fR = new Mesh(coneOuter, flameMat); fR.position.set(0.14, 0.54, 0.24);
+  const iL = new Mesh(coneInner, coreMat); iL.position.set(-0.14, 0.72, 0.24);
+  const iR = new Mesh(coneInner, coreMat); iR.position.set(0.14, 0.72, 0.24);
+  jp.add(cL, cR, bridge, wing, fL, fR, iL, iR);
+  jp.userData = { fL, fR, iL, iR };
+  jp.visible = false;
+  return jp;
+}
+
+function makeHoverboard() {
+  const hb = new Group();
+  const deckMat = new MeshStandardMaterial({ color: '#0B132B', metalness: 0.85, roughness: 0.2, emissive: '#00383a' });
+  const rimMat = new MeshBasicMaterial({ color: '#00F5D4', toneMapped: false });
+  const padMat = new MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const deck = new Mesh(new BoxGeometry(0.62, 0.08, 1.72), deckMat);
+  deck.position.set(0, 0.08, 0);
+  const edge = new Mesh(new BoxGeometry(0.68, 0.03, 1.76), rimMat);
+  edge.position.set(0, 0.08, 0);
+  const padF = new Mesh(new PlaneGeometry(0.55, 0.55), padMat); padF.rotation.x = Math.PI / 2; padF.position.set(0, 0.02, -0.58);
+  const padB = new Mesh(new PlaneGeometry(0.55, 0.55), padMat); padB.rotation.x = Math.PI / 2; padB.position.set(0, 0.02, 0.58);
+  hb.add(deck, edge, padF, padB);
+  hb.userData = { padF, padB };
+  hb.visible = false;
+  return hb;
+}
+
 class Actor {
   constructor(root, clips, { hat = true } = {}) {
     this.object = new Group();
@@ -107,6 +203,8 @@ class Actor {
     this.clothMats = {};
     this.skinId = 'default';
     this.ironOn = false;
+    this.jetpackOn = false;
+    this.boardOn = false;
     this.headBone = null;
     root.traverse((o) => {
       if (o.isBone && o.name === 'Head') this.headBone = o;
@@ -141,6 +239,13 @@ class Actor {
       }
       this.crown = makeCrown();
       this.object.add(this.crown);
+      this.ironArmor = makeIronArmor();
+      this.object.add(this.ironArmor);
+      this.object.add(this.ironArmor.userData.helmet);
+      this.jetpack = makeJetpack();
+      this.object.add(this.jetpack);
+      this.hoverboard = makeHoverboard();
+      this.object.add(this.hoverboard);
       this.primeAura = makePrimeAura();
       this.object.add(this.primeAura);
       this.vipHalo = new Mesh(
@@ -162,6 +267,11 @@ class Actor {
         if (this.crown) {
           this.crown.position.set(hv.x, hv.y + 0.175, hv.z - 0.005);
           this.crown.rotation.set(-0.04, Math.PI, 0);
+        }
+        if (this.ironArmor?.userData?.helmet) {
+          const hm = this.ironArmor.userData.helmet;
+          hm.position.set(hv.x, hv.y + 0.08, hv.z);
+          hm.rotation.set(0, Math.PI, 0);
         }
       };
     }
@@ -207,19 +317,30 @@ class Actor {
         else if (name === 'M_Shoe') { m.color.set('#FFD23F'); m.metalness = 0.9; m.roughness = 0.14; if (m.emissive) m.emissive.set('#b86d00'); }
         else if (name === 'M_Sock' || name === 'M_Sole') { m.color.set('#00F5D4'); if (m.emissive) m.emissive.set('#006b5c'); }
       }
-      if (this.ironOn && m.emissive) {
-        if (name === 'M_Shirt' || name === 'M_Shoe' || name === 'M_Shorts') m.emissive.set('#7a5400');
+      if (this.ironOn) {
+        if (name === 'M_Shirt') { m.color.set('#A6121A'); m.metalness = 0.9; m.roughness = 0.16; if (m.emissive) m.emissive.set('#380408'); }
+        else if (name === 'M_Shorts') { m.color.set('#D9A520'); m.metalness = 0.92; m.roughness = 0.17; if (m.emissive) m.emissive.set('#3b2800'); }
+        else if (name === 'M_Shoe') { m.color.set('#A6121A'); m.metalness = 0.88; m.roughness = 0.18; if (m.emissive) m.emissive.set('#2c0408'); }
+        else if (name === 'M_Sock' || name === 'M_Sole') { m.color.set('#00F5D4'); if (m.emissive) m.emissive.set('#007a6b'); }
       }
     }
     const isPrime = this.skinId === 'tarpan_prime';
-    if (this.crown) this.crown.visible = isPrime;
-    if (this.primeAura) this.primeAura.visible = isPrime;
-    if (this.santaHat) this.santaHat.visible = !isPrime;
-    if (this.vipHalo) this.vipHalo.visible = this.skinId === 'vip_gold';
+    if (this.crown) this.crown.visible = isPrime && !this.ironOn;
+    if (this.primeAura) this.primeAura.visible = isPrime && !this.ironOn;
+    if (this.ironArmor) {
+      this.ironArmor.visible = this.ironOn;
+      if (this.ironArmor.userData?.helmet) this.ironArmor.userData.helmet.visible = this.ironOn;
+    }
+    if (this.santaHat) this.santaHat.visible = !isPrime && !this.ironOn;
+    if (this.vipHalo) this.vipHalo.visible = this.skinId === 'vip_gold' && !this.ironOn;
+    if (this.jetpack) this.jetpack.visible = this.jetpackOn;
+    if (this.hoverboard) this.hoverboard.visible = this.boardOn;
   }
 
   setSkin(skinId = 'default') { this.skinId = skinId || 'default'; this.applyClothingLook(); }
   setIronGlow(on) { this.ironOn = !!on; this.applyClothingLook(); }
+  setJetpack(on) { this.jetpackOn = !!on; if (this.jetpack) this.jetpack.visible = this.jetpackOn; }
+  setHoverboard(on) { this.boardOn = !!on; if (this.hoverboard) this.hoverboard.visible = this.boardOn; }
 
   /** Вес 90…190 кг → морф heavy на все 10 примитивов. */
   setWeight(kg) {
@@ -251,6 +372,24 @@ class Actor {
     }
     if (this.vipHalo?.visible) {
       this.vipHalo.scale.setScalar(1 + 0.06 * Math.sin(this.auraT * 4.5));
+    }
+    if (this.ironArmor?.visible) {
+      const { jetL, jetR, disc } = this.ironArmor.userData;
+      const pulse = 0.85 + Math.sin(this.auraT * 28) * 0.28;
+      jetL.scale.set(1, pulse, 1);
+      jetR.scale.set(1, pulse, 1);
+      disc.scale.setScalar(1 + 0.07 * Math.sin(this.auraT * 8));
+    }
+    if (this.jetpack?.visible) {
+      const { fL, fR, iL, iR } = this.jetpack.userData;
+      const fl = 0.88 + Math.sin(this.auraT * 36) * 0.24;
+      fL.scale.set(1, fl, 1); fR.scale.set(1, fl, 1);
+      iL.scale.set(1, fl * 0.95, 1); iR.scale.set(1, fl * 0.95, 1);
+    }
+    if (this.hoverboard?.visible) {
+      const { padF, padB } = this.hoverboard.userData;
+      const p = 0.72 + Math.sin(this.auraT * 18) * 0.2;
+      padF.material.opacity = p; padB.material.opacity = p;
     }
   }
 }

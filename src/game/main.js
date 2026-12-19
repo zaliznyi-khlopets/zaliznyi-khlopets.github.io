@@ -193,6 +193,11 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     setDarkStretch: (v) => { runner.forceDark = v === null ? null : !!v; },
     setSkin: (id) => runner.setSkin(id),
     spawnGift: (dist, lane) => runner.spawnGiftAhead(dist, lane),
+    setTestMode: (on) => runner.setTestMode(on),
+    getPlaytestStats: () => runner.getPlaytestStats(),
+    triggerJetpack: () => runner.take({ kind: 'jetpack', lane: runner.p.lane, d: runner.d, y: 1, idx: 0, custom: true }),
+    triggerBoard: () => runner.take({ kind: 'board', lane: runner.p.lane, d: runner.d, y: 1, idx: 0, custom: true }),
+    triggerBiome: (lap) => { runner.express = true; runner.expressLap = Math.max(0, lap - 1); runner.appendExpressChunk(); },
   }; // для автотестів і консолі
   let depot = loadDepot();
   runner.setSkin(depot.skin);
@@ -298,8 +303,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const doneCount = tasks.filter((t) => t.done).length;
     const bonusDone = allDailyDone(tasks);
     const streakLabel = st.count > 0
-      ? `🔥 Серія ${st.count} ${st.count === 1 ? 'день' : st.count < 5 ? 'дні' : 'днів'}${st.shieldBonus ? ' · стартовий щит' : ''}`
-      : '🔥 Граємо щодня → щит з 2-го дня';
+      ? `Серія ${st.count} ${st.count === 1 ? 'день' : st.count < 5 ? 'дні' : 'днів'}${st.shieldBonus ? ' · стартовий щит' : ''}`
+      : 'Граємо щодня → щит з 2-го дня';
     const taskLabel = bonusDone ? '✓ 3/3 → +15% кг' : `Завдання ${doneCount}/3 → +15% кг`;
     bar.innerHTML = `<span class="${st.count >= 2 ? 'streakbar__fire' : ''}">${streakLabel}</span><span class="${bonusDone ? 'streakbar__bonus' : ''}">${taskLabel}</span>`;
     bar.toggleAttribute('data-hot', st.shieldBonus || bonusDone);
@@ -314,7 +319,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       if (!tag) {
         tag = document.createElement('span');
         tag.className = 'share-bonus-tag';
-        tag.textContent = '+🛡️';
+        tag.textContent = '+Щит';
         btn.append(tag);
       }
     } else {
@@ -329,29 +334,36 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if (!st.active) { rivalEl.hidden = true; ghostGate.hide(); return; }
     rivalEl.hidden = false;
 
-    if (!st.isLeader && st.target && (st.target.kind === 'board' || st.target.kind === 'friend') && st.remaining <= 8) {
-      ghostGate.show(runner, st.target, st.remaining);
+    if (st.passedNow.length > 0) {
+      ghostGate.pass(runner);
+      if (celebrate) {
+        chasePassed = st.passedCount;
+        const msg = overtakeMessage(st.passedNow, st);
+        if (msg) {
+          popup({ text: msg.text, kind: 'power' });
+          if (msg.tone === 'crown') sfx.power(); else sfx.comboUp(2);
+        }
+        clearTimeout(chaseFlashT);
+        rivalEl.removeAttribute('data-flash');
+        void rivalEl.offsetWidth;
+        rivalEl.setAttribute('data-flash', '');
+        chaseFlashT = setTimeout(() => rivalEl.removeAttribute('data-flash'), 480);
+        if (rival && !rivalBeaten && lost > rival.kg) rivalBeaten = true;
+      } else {
+        chasePassed = st.passedCount;
+      }
     }
 
-    if (celebrate && st.passedNow.length > 0) {
-      chasePassed = st.passedCount;
-      ghostGate.pass(runner);
-      const msg = overtakeMessage(st.passedNow, st);
-      if (msg) {
-        popup({ text: msg.text, kind: 'power' });
-        if (msg.tone === 'crown') sfx.power(); else sfx.comboUp(2);
-      }
-      clearTimeout(chaseFlashT);
-      rivalEl.removeAttribute('data-flash');
-      void rivalEl.offsetWidth;
-      rivalEl.setAttribute('data-flash', '');
-      chaseFlashT = setTimeout(() => rivalEl.removeAttribute('data-flash'), 480);
-      if (rival && !rivalBeaten && lost > rival.kg) rivalBeaten = true;
+    const canShowGhost = !st.isLeader && st.target && (st.target.kind === 'board' || st.target.kind === 'friend') && st.remaining > 0.05 && st.remaining <= 8;
+    if (canShowGhost) {
+      ghostGate.show(runner, st.target, st.remaining);
+    } else if (ghostGate.getActiveId() && !ghostGate.isFading()) {
+      ghostGate.hide();
     }
 
     let tag, name, val;
     if (st.isLeader) {
-      tag = st.target.rank === 1 ? '👑 #1 ДНЯ' : '👑 РЕКОРД';
+      tag = st.target.rank === 1 ? '#1 ДНЯ' : 'РЕКОРД';
       name = st.target.rank === 1 ? 'Ти лідер!' : st.target.label;
       val = `+${fmtKg(st.leadBy)} кг`;
     } else {
@@ -399,13 +411,18 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     updateChase(lost, true);
   });
   let lastNext = '';
+  let activeBiome = null;
+  const routeEl = document.querySelector('.route');
+  runner.on('biome', (b) => { activeBiome = b; lastNext = ''; });
   runner.on('progress', ({ d }) => {
     const f = Math.min(1, d / FINISH);
     $('routeTrain').style.transform = `translateX(${f * railW}px)`;
     $('routeDone').style.transform = `scaleX(${f.toFixed(4)})`;
+    const isExp = d >= FINISH;
+    routeEl?.toggleAttribute('data-express', isExp);
     const nextI = STATIONS.findIndex(({ at }) => at > d);
-    const txt = d >= FINISH
-      ? `Експрес · +${nf.format(Math.floor((d - FINISH) / 10) * 10)} м`
+    const txt = isExp
+      ? `Коло ${runner.expressLap || 1}${activeBiome ? ` · ${activeBiome.short}` : ''} · +${nf.format(Math.floor((d - FINISH) / 10) * 10)} м`
       : nextI < 0 ? 'Кінцева' : `До ${STATIONS[nextI].gen} ${nf.format(Math.max(0, Math.ceil((STATIONS[nextI].at - d) / 10) * 10))} м`;
     if (txt !== lastNext) { $('routeNext').textContent = txt; lastNext = txt; stopEls.forEach((s, i) => s.toggleAttribute('data-on', STATIONS[i].at <= d)); }
   });
@@ -424,7 +441,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('vignette').style.opacity = v;
     $('torch').style.opacity = torch; $('torch').style.visibility = torch === '0.00' ? 'hidden' : 'visible';
   });
-  const POWER_NAME = { boost: '«Тарпан»', shield: 'Кросівки', magnet: 'Магніт' };
+  const POWER_NAME = { boost: '«Тарпан»', shield: 'Кросівки', magnet: 'Магніт', jetpack: 'Ранець', board: 'Скейт' };
   const powers = {};
   runner.on('power', ({ kind, left }) => {
     let el = powers[kind];
@@ -461,16 +478,24 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   });
   runner.on('boost', ({ on }) => $('speedlines').toggleAttribute('data-on', on && !reduced));
   runner.on('iron', ({ on }) => $('speedlines').toggleAttribute('data-on', (on || runner.p.boostT > 0) && !reduced));
+  let bossHintT = 0;
   runner.on('boss', ({ active, id, name, hp, maxHp, hint }) => {
     const hud = $('bossHud');
     if (!hud) return;
-    if (!active) { hud.hidden = true; if ($('parryBtn')) $('parryBtn').hidden = true; return; }
+    routeEl?.toggleAttribute('data-boss', !!active);
+    if (!active) { hud.hidden = true; clearTimeout(bossHintT); if ($('parryBtn')) $('parryBtn').hidden = true; return; }
     hideHint();
     hud.hidden = false;
     $('bossName').textContent = name;
     $('bossHpText').textContent = `${hp} / ${maxHp}`;
     $('bossBar').style.transform = `scaleX(${maxHp > 0 ? Math.max(0, hp / maxHp).toFixed(4) : 0})`;
-    $('bossHint').textContent = hint || '';
+    const hintElBoss = $('bossHint');
+    if (hintElBoss && hp === maxHp) {
+      hintElBoss.textContent = hint || '';
+      hintElBoss.hidden = !hint;
+      clearTimeout(bossHintT);
+      bossHintT = setTimeout(() => { hintElBoss.hidden = true; }, 3500);
+    }
     if (id && shouldShowBossGuide(id, seenBosses)) {
       seenBosses = markBossSeen(id);
       const guide = getBossGuide(id, { touch, winter: WINTER });
@@ -496,23 +521,28 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     runner.setGuidePause(false);
   }
   $('bossGuideGo')?.addEventListener('click', closeBossGuide);
-  runner.on('will', ({ pct, ready, active, left }) => {
+  runner.on('will', ({ pct, ready, active, left, lockout }) => {
     const btn = $('willBtn');
     if (!btn) return;
     btn.hidden = runner.state !== 'run';
-    const fill = active ? Math.max(0, left) : Math.max(0, pct / 100);
+    const fill = active ? Math.max(0, left) : lockout > 0 ? 0 : Math.max(0, pct / 100);
     btn.style.setProperty('--p', fill.toFixed(3));
     btn.toggleAttribute('data-ready', !!ready);
     btn.toggleAttribute('data-active', !!active);
-    $('willLabel').textContent = active ? 'ЗАЛІЗНИЙ РЕЖИМ!' : ready ? 'ЗАЛІЗНА ВОЛЯ!' : `ВОЛЯ ${pct}%`;
+    $('willLabel').textContent = active ? 'ЗАЛІЗНА БРОНЯ' : lockout > 0 ? `ПЕРЕЗАРЯД ${lockout}с` : ready ? 'ЗАЛІЗНА ВОЛЯ!' : `ВОЛЯ ${pct}%`;
   });
   runner.on('perks', (list) => {
     const box = $('perkPills');
     if (!box) return;
     box.hidden = !list.length;
-    box.innerHTML = list.map((id) => {
+    box.innerHTML = list.map((entry) => {
+      const id = typeof entry === 'string' ? entry : entry.id;
+      const lv = typeof entry === 'string' ? 1 : (entry.lv || 1);
       const pk = PERK_MAP[id];
-      return pk ? `<span class="perkpill">${pk.icon} ${pk.title}</span>` : '';
+      if (!pk) return '';
+      const ico = icons[pk.icon] || icons.bolt;
+      const br = pk.branch || 'strength';
+      return `<span class="perkpill perkpill--${br}" title="${pk.title} Lv.${lv}" aria-label="${pk.title} рівень ${lv}">${ico}${lv > 1 ? `<b>${lv}</b>` : ''}</span>`;
     }).join('');
   });
   runner.on('perkChoice', ({ options }) => {
@@ -526,7 +556,11 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     options.forEach((opt, i) => {
       const btn = $(`perkOpt${i}`);
       if (!btn) return;
-      btn.innerHTML = `<div class="perkcard__head"><span class="perkcard__title">${opt.icon} ${opt.title}</span><span class="perkcard__tag">${opt.tag}</span></div><span class="perkcard__desc">${opt.desc}</span>`;
+      const ico = icons[opt.icon] || icons.bolt;
+      const br = opt.branch || 'strength';
+      const lvTag = opt.nextLv ? `LV.${opt.nextLv}` : opt.tag;
+      btn.className = `perkcard perkcard--${br}`;
+      btn.innerHTML = `<div class="perkcard__head"><span class="perkcard__title"><span class="perkcard__ico">${ico}</span>${opt.title}</span><span class="perkcard__tag">${opt.isUpgrade ? `↑ ${lvTag}` : lvTag}</span></div><span class="perkcard__desc">${opt.desc}</span>`;
     });
     show('perkModal');
   });
@@ -667,9 +701,9 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if (!reduced) el.animate([{ transform: 'translate(-50%, 16px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
     clearTimeout(el._t);
     el._t = setTimeout(() => {
-      const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 360, easing: 'cubic-bezier(.83,0,.17,1)' });
+      const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'cubic-bezier(.83,0,.17,1)' });
       a.finished.then(() => { el.hidden = true; }, () => { el.hidden = true; });
-    }, SEG_IDS.includes(id) ? 2600 : 2000);
+    }, 2000);
   }
 
   // --- підказка керування на першому забігу
@@ -769,7 +803,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     runner.start(quick);
     if (streakNow.shieldBonus || shareShield) {
       runner.startRunShield(shareShield ? 7 : 5);
-      popup({ text: '🛡️ Стартовий щит!', kind: 'power', label: shareShield ? 'бонус за сторіс' : `серія ${streakNow.count} дні` });
+      popup({ text: 'Стартовий щит!', kind: 'power', label: shareShield ? 'бонус за сторіс' : `серія ${streakNow.count} дні` });
     } else if (tasksDone) {
       popup({ text: '+15% кг бонус!', kind: 'power', label: 'усі 3 завдання дня' });
     }
