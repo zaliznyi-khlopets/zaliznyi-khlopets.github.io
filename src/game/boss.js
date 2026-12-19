@@ -80,6 +80,7 @@ export class BossController {
     this.gateCd = 0.8;
     this.projectiles = [];
     this.gateWave = null;
+    this.lastParryActive = false;
 
     this.buildVisuals();
   }
@@ -213,6 +214,10 @@ export class BossController {
     this.gatesGroup.visible = false;
     this.parryCue.visible = false;
     this.parryHalo.visible = false;
+    if (this.lastParryActive) {
+      this.lastParryActive = false;
+      this.r.emit('parryWindow', { active: false });
+    }
     for (let i = 0; i < this.telegraphs.length; i++) this.telegraphs[i].visible = false;
     this.r.coach.object.rotation.y = 0;
   }
@@ -613,6 +618,11 @@ export class BossController {
     } else {
       this.parryCue.visible = false;
       this.parryHalo.visible = false;
+    }
+    const parryNow = Boolean(parryTarget);
+    if (parryNow !== this.lastParryActive) {
+      this.lastParryActive = parryNow;
+      this.r.emit('parryWindow', { active: parryNow });
     }
 
     if (this.t >= def.duration && this.hp > 0) this.retreat();

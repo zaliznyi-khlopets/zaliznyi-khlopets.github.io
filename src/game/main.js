@@ -22,6 +22,11 @@ import {
   ROOKIE_RUNS, resolveRookieEnabled, getBossGuide, shouldShowBossGuide,
   readRookiePref, writeRookiePref, readSeenBosses, markBossSeen,
 } from './rookie.js';
+import {
+  readStreak, touchStreak, grantShareBonus, hasShareBonusToday,
+  consumeShareBonus, allDailyDone, rankBadgeText,
+} from './retention.js';
+import { makeGhostGate } from './ghost.js';
 
 // Маршрут до фіналу: сума банки й пасажири — паралельно з моделями; без мережі гра йде як є.
 const routeP = getRoute().catch(() => null);
@@ -213,6 +218,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   let mode = 'day', runSeed = seed, firstRun = true, lastResult = null, lastAch = [], eventState = null;
   let dayEntries = [], dayMeKg = 0;
   let chaseLadder = [], chasePassed = 0, chaseKey = '', chaseFlashT = 0;
+  let lastChaseState = null, lastRank = null;
   const rival = readChallenge();
   const renderEvBox = () => {
     const box = $('evBox');
@@ -269,17 +275,56 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   measure();
   addEventListener('resize', () => { runner.resize(); measure(); });
 
+  const ghostGate = makeGhostGate(runner.scene);
   const rivalEl = $('rival'), rivalTagEl = $('rivalTag'), rivalNameEl = $('rivalName'), rivalKgEl = $('rivalKg'), rivalFillEl = $('rivalFill');
   let rivalBeaten = false;
+
+  function renderStreakUi() {
+    const bar = $('streakBar');
+    if (!bar) return;
+    const st = readStreak(daySeedV);
+    const tasks = dailyTasks(daySeedV);
+    const doneCount = tasks.filter((t) => t.done).length;
+    const bonusDone = allDailyDone(tasks);
+    const streakLabel = st.count > 0
+      ? `🔥 Серія ${st.count} ${st.count === 1 ? 'день' : st.count < 5 ? 'дні' : 'днів'}${st.shieldBonus ? ' · стартовий щит' : ''}`
+      : '🔥 Граємо щодня → щит з 2-го дня';
+    const taskLabel = bonusDone ? '✓ 3/3 → +15% кг' : `Завдання ${doneCount}/3 → +15% кг`;
+    bar.innerHTML = `<span class="${st.count >= 2 ? 'streakbar__fire' : ''}">${streakLabel}</span><span class="${bonusDone ? 'streakbar__bonus' : ''}">${taskLabel}</span>`;
+    bar.toggleAttribute('data-hot', st.shieldBonus || bonusDone);
+    bar.hidden = false;
+  }
+
+  function paintShareBonusTag() {
+    const btn = $('shareCard');
+    if (!btn) return;
+    let tag = btn.querySelector('.share-bonus-tag');
+    if (!hasShareBonusToday(daySeedV)) {
+      if (!tag) {
+        tag = document.createElement('span');
+        tag.className = 'share-bonus-tag';
+        tag.textContent = '+🛡️';
+        btn.append(tag);
+      }
+    } else {
+      tag?.remove();
+    }
+  }
 
   function updateChase(lost, celebrate = true) {
     if (!rivalEl) return;
     const st = evalChase(chaseLadder, lost, chasePassed);
-    if (!st.active) { rivalEl.hidden = true; return; }
+    lastChaseState = st.active ? st : null;
+    if (!st.active) { rivalEl.hidden = true; ghostGate.hide(); return; }
     rivalEl.hidden = false;
+
+    if (!st.isLeader && st.target && (st.target.kind === 'board' || st.target.kind === 'friend') && st.remaining <= 8) {
+      ghostGate.show(runner, st.target, st.remaining);
+    }
 
     if (celebrate && st.passedNow.length > 0) {
       chasePassed = st.passedCount;
+      ghostGate.pass(runner);
       const msg = overtakeMessage(st.passedNow, st);
       if (msg) {
         popup({ text: msg.text, kind: 'power' });
@@ -408,7 +453,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   runner.on('boss', ({ active, id, name, hp, maxHp, hint }) => {
     const hud = $('bossHud');
     if (!hud) return;
-    if (!active) { hud.hidden = true; return; }
+    if (!active) { hud.hidden = true; if ($('parryBtn')) $('parryBtn').hidden = true; return; }
     hideHint();
     hud.hidden = false;
     $('bossName').textContent = name;
@@ -478,6 +523,14 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   $('perkOpt1')?.addEventListener('click', () => runner.choosePerk(1));
   $('willBtn')?.addEventListener('pointerdown', (e) => e.stopPropagation());
   $('willBtn')?.addEventListener('click', (e) => { e.stopPropagation(); runner.action('ult'); });
+  $('parryBtn')?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    runner.action('down');
+  });
+  runner.on('parryWindow', ({ active }) => {
+    if ($('parryBtn')) $('parryBtn').hidden = !active;
+  });
   runner.on('saved', () => popup({ text: 'Кросівки врятували!', kind: 'power' }));
   runner.on('popup', popup);
   runner.on('shout', ({ text }) => shout(text));
@@ -655,6 +708,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const dt = Math.max(0, (t - last) / 1000); last = t;
     if (!warm) return;
     runner.frame(dt);
+    ghostGate.update(runner, Math.min(dt, 0.05));
     boards?.update(runner);
     followBubbles(Math.min(dt, 0.05));
   });
@@ -694,8 +748,20 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     }
     $('hud').hidden = false; measure();
     if ($('willBtn')) $('willBtn').hidden = false;
+    const streakNow = touchStreak(daySeedV);
+    const shareShield = consumeShareBonus(daySeedV);
+    const tasksDone = allDailyDone(dailyTasks(daySeedV));
+    runner.setDailyBonus(tasksDone);
+    renderStreakUi();
+    paintShareBonusTag();
     initChase();
     runner.start(quick);
+    if (streakNow.shieldBonus || shareShield) {
+      runner.startRunShield(shareShield ? 7 : 5);
+      popup({ text: '🛡️ Стартовий щит!', kind: 'power', label: shareShield ? 'бонус за сторіс' : `серія ${streakNow.count} дні` });
+    } else if (tasksDone) {
+      popup({ text: '+15% кг бонус!', kind: 'power', label: 'усі 3 завдання дня' });
+    }
     firstRun = false;
     track('game_start', { m: mode });
   }
@@ -721,6 +787,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     $('event').hidden = true; $('station').hidden = true; comboEl.hidden = true;
     $('coach').hidden = true; $('coach').removeAttribute('data-danger');
     if ($('bossHud')) $('bossHud').hidden = true;
+    if ($('parryBtn')) $('parryBtn').hidden = true;
+    ghostGate.hide();
     if ($('perkPills')) { $('perkPills').hidden = true; $('perkPills').innerHTML = ''; }
     if ($('willBtn')) { $('willBtn').hidden = true; $('willBtn').removeAttribute('data-ready'); $('willBtn').removeAttribute('data-active'); }
     if ($('perkModal')) $('perkModal').hidden = true;
@@ -742,6 +810,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   async function onEnd(result) {
     $('gta').hidden = true; $('gta').removeAttribute('data-on');
     lastResult = result;
+    lastRank = null;
     track('run_end', { dist: Math.round(result.distance), st: result.station, why: result.reason, kg: Math.round(result.kg) });
     if (result.reason === 'finish' && hooks.finale) {
       $('hud').hidden = true;
@@ -813,6 +882,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       }
     }
     paintTasks($('endTasks'), addToDaily(daySeedV, result));
+    renderStreakUi();
+    paintShareBonusTag();
     // рекорд — лише «Рейс дня»; якщо нік уже збережено — автозапис кращого результату без зайвого кліку
     const fresh = mode === 'day' && saveBest(runSeed, result);
     const form = $('record'), bar = $('recordBar'), msg = $('recordMsg'), input = $('nick'), btn = $('recordBtn'), editBtn = $('recordEdit');
@@ -859,21 +930,30 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if (!lastResult) return;
     const msg = $('shareMsg'); msg.removeAttribute('data-tone'); msg.textContent = 'Друкуємо квиток…';
     const antiBonus = Boolean(eventState?.active && lastResult.weight <= 190 && lastResult.kg >= 45);
-    const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { achievements: lastAch, daily: mode === 'day', antiBonus });
+    const rankLabel = rankBadgeText({ ...(lastRank || {}), bestRankBeaten: lastChaseState?.bestRankBeaten, isLeader: lastChaseState?.isLeader });
+    const blob = await renderCard({ ...lastResult, reason: lastResult.reason }, { achievements: lastAch, daily: mode === 'day', antiBonus, rankLabel });
     const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
     const r = await shareCard(blob, { text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Твоя черга!`, url });
-    if (r === 'shared' || r === 'downloaded') track('share', { k: 'card' });
+    let bonusNote = '';
+    if (r === 'shared' || r === 'downloaded') {
+      track('share', { k: 'card' });
+      if (grantShareBonus(daySeedV)) { bonusNote = ' · 🛡️ +щит на наступний забіг!'; paintShareBonusTag(); }
+    }
     if (r === 'downloaded' && touch) showCard(blob);
     msg.dataset.tone = 'ok';
-    msg.textContent = r === 'shared' ? 'Надіслано!' : r === 'downloaded' ? (touch ? 'Затисни картинку, щоб зберегти' : 'Картку збережено: кидай у сторіс') : '';
+    msg.textContent = r === 'shared' ? `Надіслано!${bonusNote}` : r === 'downloaded' ? `${touch ? 'Затисни картинку, щоб зберегти' : 'Картку збережено: кидай у сторіс'}${bonusNote}` : '';
   });
   $('shareLink').addEventListener('click', async () => {
     if (!lastResult) return;
     const url = challengeUrl({ kg: lastResult.kg, nick: nick.get(), seed: mode === 'day' ? runSeed : null });
     const r = await shareLink({ text: `Я скинув за Кирила ${fmtKg(lastResult.kg)} кг. Поб'єш?`, url });
-    if (r === 'shared' || r === 'copied') track('share', { k: 'link' });
+    let bonusNote = '';
+    if (r === 'shared' || r === 'copied') {
+      track('share', { k: 'link' });
+      if (grantShareBonus(daySeedV)) { bonusNote = ' · 🛡️ +щит на наступний забіг!'; paintShareBonusTag(); }
+    }
     const msg = $('shareMsg'); msg.dataset.tone = r === 'fail' ? 'err' : 'ok';
-    msg.textContent = r === 'copied' ? 'Посилання скопійовано: кидай другу' : r === 'shared' ? 'Надіслано!' : r === 'fail' ? 'Не вийшло скопіювати' : '';
+    msg.textContent = r === 'copied' ? `Посилання скопійовано: кидай другу${bonusNote}` : r === 'shared' ? `Надіслано!${bonusNote}` : r === 'fail' ? 'Не вийшло скопіювати' : '';
   });
   // у вбудованих браузерах Instagram/TikTok завантаження часто не працює — показуємо картинку на весь екран
   function showCard(blob) {
@@ -895,6 +975,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       const r = await submitRecord(run, name);
       if (lastResult !== run) return;
       nick.set(r.nick || name);
+      lastRank = { rankDay: r.rankDay, rankWeek: r.rankWeek };
       sayMsg(`У топі! №${r.rankDay} за сьогодні · №${r.rankWeek} за тиждень (${r.nick || name})`, 'ok');
       bar.hidden = true; editBtn.hidden = false;
       refreshBoard().catch(() => {});
@@ -980,6 +1061,8 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       rc.textContent = `${rival.nick ? `«${rival.nick}»` : 'Друг'} скинув за Кирила ${fmtKg(rival.kg)} кг. Твоя черга!`;
     }
     paintTasks($('tasks'), dailyTasks(daySeedV));
+    renderStreakUi();
+    paintShareBonusTag();
     boardP.then((board) => {
       const ep = board?.weighIns?.at(-1)?.episode;
       if (!ep) return;
