@@ -5,6 +5,9 @@ import {
   isSideBlockedByTop,
   resolveJunkCollision,
   resolveTunnelRoofCollision,
+  resolveBridgeWind,
+  resolvePowerSwitch,
+  resolveChoiceGate,
   expressHeartCap,
   ironWillTuning,
   MAX_RUN_KG,
@@ -55,6 +58,48 @@ test('підкат рятує на даху перед тунелем, а без
   assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF, boostT: 2 }), 'clear');
   assert.equal(resolveTunnelRoofCollision({ y: 0 }), 'clear');
   assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF }), 'crash');
+});
+
+test('боковий вітер на мостах: свайп назустріч або підкат дають попутний порив, захист імунітет', () => {
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, lastSwipeDir: -1, swipeAge: 0.4 }),
+    { outcome: 'slipstream', nextLane: 1, kgBonus: 2.5, willBonus: 12 },
+  );
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: -1, playerLane: 2, slideT: 0.3 }),
+    { outcome: 'slipstream', nextLane: 2, kgBonus: 2.5, willBonus: 12 },
+  );
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: 1, playerLane: 0, lastSwipeDir: 1, swipeAge: 0.2 }),
+    { outcome: 'pushed', nextLane: 1, kgBonus: 0, willBonus: 0 },
+  );
+  assert.equal(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, ironT: 2 }).outcome,
+    'immune',
+  );
+  assert.equal(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, boardT: 4 }).outcome,
+    'immune',
+  );
+});
+
+test('ідеальна стрілка і подвійні ворота вибору дають коректні нагороди', () => {
+  assert.equal(resolvePowerSwitch({ jumping: true }).outcome, 'perfect');
+  assert.equal(resolvePowerSwitch({ swipeAge: 0.2 }).outcome, 'perfect');
+  assert.equal(resolvePowerSwitch({ jumping: false, swipeAge: 1.5 }).outcome, 'switch');
+  assert.equal(resolvePowerSwitch({ jumping: true, boosted: true }).outcome, 'none');
+
+  const safe = resolveChoiceGate('safe');
+  assert.equal(safe.kgBonus, 3.0);
+  assert.equal(safe.willBonus, 20);
+  assert.equal(safe.grant, null);
+
+  const riskNoBoard = resolveChoiceGate('risk', { hasBoard: false });
+  assert.equal(riskNoBoard.kgBonus, 6.0);
+  assert.equal(riskNoBoard.grant, 'board');
+
+  const riskWithBoard = resolveChoiceGate('risk', { hasBoard: true });
+  assert.equal(riskWithBoard.grant, 'magnet');
 });
 
 test('анти-безсмертя: ліміт сердець і баланс Залізного режиму стискаються по колах', () => {

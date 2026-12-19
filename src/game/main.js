@@ -1,4 +1,5 @@
 // Гра «Залізний хлопець»: екрани, HUD, завантаження, рекорди, досягнення, карточка для сторіс. Тяжёлое (three.js, модели) грузится лениво за экраном прибытия поезда.
+import { initAutoUpdate } from '../version.js';
 import { setFlaps, fmtKg } from '../flap.js';
 import { icons } from '../icons.js';
 import { track, trackPageOpen } from '../analytics.js';
@@ -198,7 +199,29 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     triggerJetpack: () => runner.take({ kind: 'jetpack', lane: runner.p.lane, d: runner.d, y: 1, idx: 0, custom: true }),
     triggerBoard: () => runner.take({ kind: 'board', lane: runner.p.lane, d: runner.d, y: 1, idx: 0, custom: true }),
     triggerBiome: (lap) => { runner.express = true; runner.expressLap = Math.max(0, lap - 1); runner.appendExpressChunk(); },
+    triggerBridgeWind: (dir = 1) => runner.debugTriggerWind(dir),
+    triggerSpeedStrip: () => runner.debugSpawnSpeedStrip(),
+    triggerChoiceGate: () => runner.debugSpawnChoiceGate(),
   }; // для автотестів і консолі
+  const autoUpd = initAutoUpdate({
+    isBusy: () => runner?.state === 'run' || runner?.state === 'pause',
+    onPending: (remote) => {
+      const pill = $('updatePill');
+      if (!pill) return;
+      pill.textContent = `Оновлення ${remote?.version ? `v${remote.version} ` : ''}готове · Оновити`;
+      pill.hidden = false;
+    },
+  });
+  $('updatePill')?.addEventListener('click', () => autoUpd.applyPending());
+  runner.on('wind', (w) => {
+    const el = $('windCue');
+    if (!el) return;
+    if (!w) { el.hidden = true; el.removeAttribute('data-dir'); return; }
+    el.hidden = false;
+    el.setAttribute('data-dir', w.dir > 0 ? 'r' : 'l');
+    const txt = $('windCueTxt');
+    if (txt) txt.textContent = w.dir > 0 ? 'ВІТЕР → · СВАЙП ВЛІВО АБО ↓' : '← ВІТЕР · СВАЙП ВПРАВО АБО ↓';
+  });
   let depot = loadDepot();
   runner.setSkin(depot.skin);
   let rookiePref = readRookiePref();

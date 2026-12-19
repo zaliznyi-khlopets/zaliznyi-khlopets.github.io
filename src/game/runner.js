@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
   AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFShadowMap,
-  Mesh, PlaneGeometry, RingGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
+  Mesh, PlaneGeometry, RingGeometry, BoxGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
 } from 'three';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
@@ -13,6 +13,7 @@ import { Fxaa, GRADE } from './post.js';
 import {
   PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain,
   isSideBlockedByTop, resolveJunkCollision, resolveTunnelRoofCollision,
+  resolveBridgeWind, resolvePowerSwitch, resolveChoiceGate,
   MAX_RUN_KG, expressDifficulty, expressHeartCap, ironWillTuning,
 } from './patterns.js';
 import { makeProps } from './props.js';
@@ -132,6 +133,80 @@ export class Runner {
       ring.position.y = 0.04; pad.add(ring); pad.visible = false; this.scene.add(pad);
       return { mesh: pad, ring, active: false, lane: 1, d: 0, used: false };
     });
+    // Боковий вітер на мостах: напівпрозорі бірюзові смуги крізь усі 3 колії
+    this.windStreaks = new Group();
+    this.windStreakMat = new MeshBasicMaterial({
+      color: 0x7ce8ff, transparent: true, opacity: 0.72,
+      blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
+    });
+    this.windStreakGeo = new PlaneGeometry(5.6, 0.11);
+    for (let i = 0; i < 8; i++) {
+      const s = new Mesh(this.windStreakGeo, this.windStreakMat);
+      s.position.set((i % 3 - 1) * 2.4, 0.75 + (i % 4) * 0.78, -(6 + i * 1.6));
+      this.windStreaks.add(s);
+    }
+    this.windStreaks.visible = false;
+    this.scene.add(this.windStreaks);
+
+    // Турбо-рейки: світлові шевронні смуги прискорення на вільній колії
+    const stripBaseGeo = new PlaneGeometry(2.15, 5.2).rotateX(-Math.PI / 2);
+    const stripBaseMat = new MeshBasicMaterial({ color: 0x0b1530, transparent: true, opacity: 0.88, side: DoubleSide });
+    const chevGeo = new BoxGeometry(1.15, 0.05, 0.24);
+    const chevMatCyan = new MeshBasicMaterial({ color: 0x00f5d4, toneMapped: false });
+    const chevMatGold = new MeshBasicMaterial({ color: 0xffd23f, toneMapped: false });
+    this.speedStrips = Array.from({ length: 3 }, () => {
+      const g = new Group();
+      const base = new Mesh(stripBaseGeo, stripBaseMat);
+      base.position.y = 0.05;
+      g.add(base);
+      for (let k = 0; k < 3; k++) {
+        const mat = k % 2 === 0 ? chevMatCyan : chevMatGold;
+        const cz = -1.6 + k * 1.5;
+        const l = new Mesh(chevGeo, mat); l.position.set(-0.42, 0.09, cz); l.rotation.y = -0.55;
+        const r = new Mesh(chevGeo, mat); r.position.set(0.42, 0.09, cz); r.rotation.y = 0.55;
+        g.add(l, r);
+      }
+      g.visible = false;
+      this.scene.add(g);
+      return { mesh: g, active: false, lane: 1, d: 0, used: false };
+    });
+
+    // Подвійні «Ворота вибору»: смарагдові (безпечні) vs золоті (ризик + скейт)
+    const makeGateArch = (borderHex, bgRgba, title, sub) => {
+      const g = new Group();
+      const pillarMat = new MeshBasicMaterial({ color: borderHex, transparent: true, opacity: 0.85, toneMapped: false });
+      const pillarGeo = new BoxGeometry(0.18, 4.15, 0.18);
+      const pL = new Mesh(pillarGeo, pillarMat); pL.position.set(-1.36, 2.08, 0);
+      const pR = new Mesh(pillarGeo, pillarMat); pR.position.set(1.36, 2.08, 0);
+      const veil = new Mesh(
+        new PlaneGeometry(2.58, 3.8),
+        new MeshBasicMaterial({ color: borderHex, transparent: true, opacity: 0.14, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+      );
+      veil.position.set(0, 1.9, 0);
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 144;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = bgRgba;
+      ctx.beginPath(); ctx.roundRect(6, 6, 500, 132, 22); ctx.fill();
+      ctx.strokeStyle = borderHex; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.roundRect(10, 10, 492, 124, 20); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = borderHex; ctx.font = '800 54px "Fixel Display", sans-serif';
+      ctx.fillText(title, 256, 56);
+      ctx.fillStyle = '#EEF1FA'; ctx.font = '700 32px "Fixel Display", sans-serif';
+      ctx.fillText(sub, 256, 106);
+      const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace;
+      const sign = new Mesh(new PlaneGeometry(2.9, 0.82), new MeshBasicMaterial({ map: tex, transparent: true, side: DoubleSide, toneMapped: false }));
+      sign.position.set(0, 4.2, 0);
+      g.add(pL, pR, veil, sign);
+      g.visible = false;
+      this.scene.add(g);
+      return g;
+    };
+    this.choiceGates = Array.from({ length: 2 }, () => ({
+      safeMesh: makeGateArch('#35E08B', 'rgba(8, 28, 20, 0.92)', '−3 КГ', '+20 ВОЛЯ'),
+      riskMesh: makeGateArch('#FFD23F', 'rgba(32, 22, 6, 0.92)', '−6 КГ', '+СКЕЙТ · РИЗИК'),
+      active: false, d: 0, safeLane: 0, riskLane: 2, used: false,
+    }));
     // наклейки стрілок і вода під мостом — звичайні меші, по кілька
     this.decals = Array.from({ length: 4 }, () => { const m = this.props.switchDecal(); this.scene.add(m); return m; });
     this.water = this.props.water(); this.scene.add(this.water);
@@ -286,6 +361,11 @@ export class Runner {
     this.virtualDeaths = [];
     this.bossesTriggered = new Set(); this.nextExpressBossD = FINISH_AT + 480;
     this.nextGiftD = 320; this.nextJetpackD = 620; this.nextBoardD = 430; this.nextSpringD = 290;
+    this.lastSwipeDir = 0; this.lastSwipeAt = -9; this.surgeT = 0; this.surgeSpeed = 1;
+    this.activeWind = null; this.nextStripD = 230; this.nextChoiceD = 470;
+    this.windStreaks.visible = false; this.emit('wind', null);
+    for (const st of this.speedStrips) { st.active = false; st.mesh.visible = false; }
+    for (const cg of this.choiceGates) { cg.active = false; cg.safeMesh.visible = false; cg.riskMesh.visible = false; }
     this.expressHeartsGiven = 0; this.currentBiome = null;
     for (const sp of this.springPads) { sp.active = false; sp.mesh.visible = false; }
     for (const m of this.jetpackPickups) m.visible = false;
@@ -390,6 +470,26 @@ export class Runner {
   setTarpanSponsors(nicks = []) {
     this.tarpanSponsors = [...new Set((Array.isArray(nicks) ? nicks : []).filter(Boolean))];
   }
+  debugTriggerWind(dir = 1) {
+    this.activeWind = { dir: dir >= 0 ? 1 : -1, untilD: this.d + 36 };
+    this.windStreaks.visible = true;
+    this.windStreaks.position.set(0, 0, -this.d);
+    this.emit('wind', { dir: this.activeWind.dir });
+  }
+  debugSpawnSpeedStrip() {
+    const slot = this.speedStrips[0];
+    if (!slot) return;
+    slot.active = true; slot.used = false; slot.lane = this.p.lane; slot.d = this.d + 16;
+    slot.mesh.position.set(LANES[slot.lane], 0, -slot.d); slot.mesh.visible = true;
+  }
+  debugSpawnChoiceGate() {
+    const slot = this.choiceGates[0];
+    if (!slot) return;
+    slot.active = true; slot.used = false; slot.d = this.d + 22;
+    slot.safeLane = 0; slot.riskLane = 2;
+    slot.safeMesh.position.set(LANES[0], 0, -slot.d); slot.safeMesh.visible = true;
+    slot.riskMesh.position.set(LANES[2], 0, -slot.d); slot.riskMesh.visible = true;
+  }
 
   // ---------------------------------------------------------------- керування
   action(a) {
@@ -404,6 +504,7 @@ export class Runner {
       if (to < 0 || to > 2) { this.bump(dir, true); return; }
       if (p.boostT <= 0 && p.ironT <= 0 && this.blocked(to)) { this.bump(dir); return; }
       p.laneFrom = p.lane; p.lane = to;
+      this.lastSwipeDir = dir; this.lastSwipeAt = this.time;
       if (p.ground && p.slideT <= 0 && p.boostT <= 0) this.kirill.play(dir < 0 ? 'StrafeL' : 'StrafeR', { fade: 0.06, timeScale: 1.15 });
       sfx.lane(); vibrate(6);
     } else if (a === 'jump') {
@@ -546,6 +647,11 @@ export class Runner {
     } else if (o.kind === 'bridge') {
       a.solid = false;
       for (let z = 0; z <= o.len; z += 10) this.slot(a, 'bridge_truss', z);
+      const dir1 = (Math.floor(o.d) % 2 === 0) ? 1 : -1;
+      a.gusts = [
+        { d: o.d + 24, dir: dir1, warned: false, fired: false },
+        { d: o.d + Math.min(o.len - 16, 62), dir: -dir1, warned: false, fired: false },
+      ];
       this.water.visible = true; this.waterFor = a;
     }
     this.obstacles.push(a);
@@ -689,7 +795,11 @@ export class Runner {
     const rookieSpd = this.express ? this.rookieCfg.expressSpeedK : this.rookieCfg.speedK;
     const vNom = speedAt(this.d) * expDiff.speedDiffK * rookieSpd * (this.overdriveSpeed || 1);
     if (p.stumbleT > 0) p.stumbleT -= dt; else p.speedK += (1 - p.speedK) * Math.min(1, dt * 2.4);
-    const v = vNom * p.speedK * (boost ? BOOST_K : p.jetpackT > 0 ? 1.38 : p.ironT > 0 ? 1.15 : 1);
+    if (this.surgeT > 0) {
+      this.surgeT = Math.max(0, this.surgeT - dt);
+      if (this.surgeT === 0) this.surgeSpeed = 1;
+    }
+    const v = Math.min(48, vNom * p.speedK * (this.surgeSpeed || 1) * (boost ? BOOST_K : p.jetpackT > 0 ? 1.38 : p.ironT > 0 ? 1.15 : 1));
     this.speed = v;
     this.time += dt;
     const prevD = this.d;
@@ -860,6 +970,134 @@ export class Runner {
       }
     }
 
+    // Боковий вітер на мостах: попередження, візуальні смуги, попутний порив або зсув на сусідню колію
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (o.kind !== 'bridge' || !o.gusts) continue;
+      for (const g of o.gusts) {
+        if (!g.warned && d >= g.d - 24 && d <= g.d + 8) {
+          g.warned = true;
+          this.activeWind = { dir: g.dir, untilD: g.d + 10 };
+          this.emit('wind', { dir: g.dir });
+        }
+        if (!g.fired && d >= g.d) {
+          g.fired = true;
+          const res = resolveBridgeWind({
+            windDir: g.dir,
+            playerLane: p.lane,
+            lastSwipeDir: this.lastSwipeDir,
+            swipeAge: this.time - this.lastSwipeAt,
+            slideT: p.slideT,
+            ironT: p.ironT,
+            jetpackT: p.jetpackT,
+            boardT: p.boardT,
+            shieldT: p.shieldT,
+          });
+          if (res.outcome === 'slipstream') {
+            this.addKg(-res.kgBonus, true);
+            this.addWill(res.willBonus);
+            sfx.power();
+            this.burst(p.x, p.y + 1.1, -d, 0x00f5d4, 20, 4.5, 4);
+            this.emit('popup', { text: 'ПОПУТНИЙ ПОРИВ!', kind: 'power', label: '−2,5 кг · +12 Волі' });
+          } else if (res.outcome === 'pushed' && res.nextLane !== p.lane && !this.blocked(res.nextLane)) {
+            p.laneFrom = p.lane; p.lane = res.nextLane; p.vx += g.dir * 5.5;
+            this.shake = Math.max(this.shake, 0.25); vibrate(18);
+            this.emit('popup', { text: 'ПОРИВ ВІТРУ!', kind: 'bad', label: 'здуло на сусідню колію' });
+          }
+        }
+      }
+    }
+    if (this.activeWind) {
+      if (d > this.activeWind.untilD) {
+        this.activeWind = null;
+        this.windStreaks.visible = false;
+        this.emit('wind', null);
+      } else {
+        this.windStreaks.visible = true;
+        this.windStreaks.position.set(0, 0, -d);
+        const dir = this.activeWind.dir;
+        const ch = this.windStreaks.children;
+        for (let i = 0; i < ch.length; i++) {
+          const s = ch[i];
+          const phase = ((this.time * 24 + i * 2.3) % 14) - 7;
+          s.position.x = phase * dir;
+        }
+      }
+    }
+
+    // Турбо-рейки: світлові шеврони прискорення
+    if (!this.boss.active && d >= this.nextStripD - 80) {
+      const slot = this.speedStrips.find((s) => !s.active);
+      const targetD = this.nextStripD;
+      const inTun = this.obstacles.some((o) => o.kind === 'tunnel' && targetD >= o.dNear - 10 && targetD <= o.dFar + 10);
+      if (slot && !inTun) {
+        const lane = [1, 2, 0].find((l) => !this.obstacles.some((o) => o.solid && o.lane === l && o.dFar > targetD - 5 && o.dNear < targetD + 6)) ?? 1;
+        slot.active = true; slot.used = false; slot.lane = lane; slot.d = targetD;
+        slot.mesh.position.set(LANES[lane], 0, -targetD); slot.mesh.visible = true;
+      }
+      this.nextStripD += 390;
+    }
+    for (let i = 0; i < this.speedStrips.length; i++) {
+      const st = this.speedStrips[i];
+      if (!st.active) continue;
+      if (st.d < d - 12) { st.active = false; st.mesh.visible = false; continue; }
+      if (!st.used && p.jetpackT <= 0 && Math.abs(st.d - d) < 2.2 && Math.abs(LANES[st.lane] - p.x) < 1.25 && p.y < 1.0) {
+        st.used = true;
+        this.surgeT = Math.max(this.surgeT, 1.8);
+        this.surgeSpeed = Math.max(this.surgeSpeed, 1.28);
+        p.magnetT = Math.max(p.magnetT, 2.2);
+        this.addKg(-2.0, true); this.addWill(14);
+        sfx.power(); vibrate([14, 18]);
+        this.burst(LANES[st.lane], 0.3, -st.d, 0xffd23f, 22, 5, 4);
+        this.emit('popup', { text: 'ТУРБО-РЕЙКИ!', kind: 'power', label: '−2,0 кг · ривок' });
+      }
+    }
+
+    // Подвійні «Ворота вибору»: смарагдовий (безпечний) vs золотий (ризик + скейт)
+    if (!this.boss.active && d >= this.nextChoiceD - 90) {
+      const slot = this.choiceGates.find((g) => !g.active);
+      const targetD = this.nextChoiceD;
+      const busy = this.obstacles.some((o) => (o.kind === 'tunnel' || o.kind === 'bridge' || o.kind === 'train') && targetD >= o.dNear - 14 && targetD <= o.dFar + 14);
+      if (slot && !busy) {
+        const flip = Math.floor(targetD) % 2 === 0;
+        slot.active = true; slot.used = false; slot.d = targetD;
+        slot.safeLane = flip ? 0 : 2; slot.riskLane = flip ? 2 : 0;
+        slot.safeMesh.position.set(LANES[slot.safeLane], 0, -targetD); slot.safeMesh.visible = true;
+        slot.riskMesh.position.set(LANES[slot.riskLane], 0, -targetD); slot.riskMesh.visible = true;
+      }
+      this.nextChoiceD += 540;
+    }
+    for (let i = 0; i < this.choiceGates.length; i++) {
+      const cg = this.choiceGates[i];
+      if (!cg.active) continue;
+      if (cg.d < d - 12) { cg.active = false; cg.safeMesh.visible = false; cg.riskMesh.visible = false; continue; }
+      if (!cg.used && Math.abs(cg.d - d) < 1.8 && p.y < 3.6) {
+        const kind = p.lane === cg.riskLane ? 'risk' : p.lane === cg.safeLane ? 'safe' : null;
+        if (!kind) continue;
+        cg.used = true; cg.safeMesh.visible = false; cg.riskMesh.visible = false;
+        const res = resolveChoiceGate(kind, { hasBoard: p.boardT > 0 });
+        this.addKg(-res.kgBonus, true);
+        this.addWill(res.willBonus);
+        if (res.grant === 'board') {
+          p.boardT = Math.max(p.boardT, res.grantSec);
+          this.kirill.setHoverboard?.(true);
+        } else if (res.grant === 'magnet') {
+          p.magnetT = Math.max(p.magnetT, res.grantSec);
+        }
+        if (res.surgeSec > 0) {
+          this.surgeT = Math.max(this.surgeT, res.surgeSec);
+          this.surgeSpeed = Math.max(this.surgeSpeed, res.speedMult);
+        }
+        sfx.power(); vibrate([16, 24]);
+        this.burst(p.x, p.y + 1.4, -cg.d, kind === 'risk' ? 0xffd23f : 0x35e08b, 26, 5.2, 4.8);
+        this.emit('popup', {
+          text: kind === 'risk' ? 'ЗОЛОТИЙ РИЗИК!' : 'ЧИСТИЙ ШЛЯХ!',
+          kind: 'power',
+          label: kind === 'risk' ? `−6,0 кг · ${res.grant === 'board' ? 'скейт' : 'магніт'}` : '−3,0 кг · +20 Волі',
+        });
+      }
+    }
+
     // Боси на станціях і в Експресі (перемішаний порядок біомів!)
     for (let i = 0; i < BOSS_DEFS.length; i++) {
       const def = BOSS_DEFS[i];
@@ -933,7 +1171,22 @@ export class Runner {
       const o = this.obstacles[i];
       if (o.kind !== 'switch' || o.crossed || prevD > o.dNear || d < o.dNear) continue;
       o.crossed = true;
-      if (o.lane !== p.lane || !p.ground || p.y > 0.3 || Math.abs(p.x - LANES[o.lane]) > 0.9 || p.boostT > 0) continue;
+      if (o.lane !== p.lane || Math.abs(p.x - LANES[o.lane]) > 0.9 || p.boostT > 0) continue;
+      const ps = resolvePowerSwitch({
+        jumping: !p.ground && p.y > 0.25,
+        swipeAge: this.time - this.lastSwipeAt,
+        boosted: p.boostT > 0,
+      });
+      if (ps.outcome === 'perfect') {
+        this.addKg(-ps.kgBonus, true);
+        this.addWill(ps.willBonus);
+        this.surgeT = Math.max(this.surgeT, ps.surgeSec);
+        this.surgeSpeed = Math.max(this.surgeSpeed, 1.24);
+        sfx.power(); vibrate([12, 16]);
+        this.burst(p.x, p.y + 0.5, -o.dNear, 0x00f5d4, 18, 4, 4);
+        this.emit('popup', { text: 'ІДЕАЛЬНА СТРІЛКА!', kind: 'power', label: '−2,0 кг · +15 Волі' });
+        continue;
+      }
       if (this.blocked(o.to)) { this.bump(o.to > o.lane ? 1 : -1); continue; }
       p.laneFrom = p.lane; p.lane = o.to; p.vx += (o.to > o.lane ? 1 : -1) * 4;
       this.stats.switches++;
@@ -1066,6 +1319,12 @@ export class Runner {
         }
       }
       else if (p.y >= top - 0.45) { if (!o.counted && !p.ground) { o.counted = true; this.stats.hops++; } continue; }
+      if (this.surgeT > 0 && this.surgeSpeed >= 1.25 && o.kind !== 'train' && o.kind !== 'buffer') {
+        o.hit = true;
+        sfx.clank();
+        this.burst(p.x, p.y + 0.6, -d, 0xffd23f, 14, 3.6, 3.6);
+        continue;
+      }
       if (p.boardT > 0 && o.kind !== 'train' && o.kind !== 'buffer') {
         o.hit = true;
         this.addKg(-0.5, true);
