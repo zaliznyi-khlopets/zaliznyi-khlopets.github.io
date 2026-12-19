@@ -1,7 +1,7 @@
 // «Підтримати Кирила» — один блок для сайту й гри: авто-ідентифікація за ніком у 1 крок + оплата через PAY.url
 // або резервний переказ за номером картки банки «На нове життя». Код ЗХ-xxxx створюється автоматично й сам підставляється в Donatello.
 // Відкривається будь-якою кнопкою з data-card-open="<звідки>" (модуль вантажиться ліниво) або openCard().
-import { CARD, TIERS, PAY, myTicket, createTicket } from './donate.js';
+import { CARD, TIERS, PAY, JAR, myTicket, createTicket } from './donate.js';
 import { track } from './analytics.js';
 import { icons } from './icons.js';
 
@@ -69,6 +69,21 @@ function buildPayUrl(sum, ticket, liveNick) {
     }
     return u.toString();
   } catch { return PAY.url; }
+}
+
+function buildMonoUrl(sum, ticket, liveNick) {
+  if (!JAR?.url) return '';
+  try {
+    const u = new URL(JAR.url);
+    if (sum > 0) u.searchParams.set('a', String(sum));
+    const n = (liveNick || '').trim();
+    if (ticket?.code && (!n || ticket.nick?.toLowerCase() === n.toLowerCase())) {
+      u.searchParams.set('t', ticket.code);
+    } else if (n) {
+      u.searchParams.set('t', n);
+    }
+    return u.toString();
+  } catch { return JAR.url; }
 }
 
 function renderPresets() {
@@ -165,10 +180,14 @@ function build() {
       <p class="card-num__digits" data-card-num translate="no">${groups.replace(/ /g, '<i> </i>')}</p>
       <button class="btn ${hasDirect ? 'btn--secondary' : 'btn--primary'} btn--block" type="button" data-card-copy>${icons.ticket}<span data-card-copy-text>Скопіювати номер</span></button>
     </div>`;
+  const monoBtn = JAR?.url ? `<a class="btn btn--secondary btn--block card-direct__mono" href="${JAR.url}" target="_blank" rel="noopener" data-pay-mono>
+        <span aria-hidden="true">🐾</span><span data-mono-label>Монобанк · ${fmtSum(selectedSum)}${NB}₴ (відкриє додаток)</span>
+      </a>` : '';
   const directBox = hasDirect ? `<div class="card-direct">
       <a class="btn btn--primary btn--block card-direct__btn" href="${PAY.url}" target="_blank" rel="noopener" data-pay-direct>
         ${icons.heart}<span data-pay-label>Підтримати · ${fmtSum(selectedSum)}${NB}₴</span>
       </a>
+      ${monoBtn}
       <p class="sheet__hint card-direct__sub">Картка · Apple Pay · Google Pay · крипто</p>
     </div>` : '';
 
@@ -205,6 +224,18 @@ function build() {
         return;
       }
       track('cta_click', { id: 'pay_direct', sum: selectedSum });
+      const code = myTicket.get()?.code;
+      if (code) copyText(code); // про запас у буфер
+      return;
+    }
+    if (e.target.closest('[data-pay-mono]')) {
+      if (selectedSum > 0 && selectedSum < 10) {
+        e.preventDefault();
+        toast(`Мінімальна сума — 10${NB}₴`);
+        dlg.querySelector('[data-sum-custom]')?.focus();
+        return;
+      }
+      track('cta_click', { id: 'pay_mono', sum: selectedSum });
       const code = myTicket.get()?.code;
       if (code) copyText(code); // про запас у буфер
       return;
@@ -262,6 +293,12 @@ function syncDirectLink() {
   a.href = buildPayUrl(selectedSum, myTicket.get(), currentNickValue());
   const lbl = dlg.querySelector('[data-pay-label]');
   if (lbl) lbl.textContent = selectedSum > 0 ? `Підтримати · ${fmtSum(selectedSum)}${NB}₴` : 'Підтримати вільною сумою';
+  const mono = dlg.querySelector('[data-pay-mono]');
+  if (mono) {
+    mono.href = buildMonoUrl(selectedSum, myTicket.get(), currentNickValue());
+    const monoLbl = dlg.querySelector('[data-mono-label]');
+    if (monoLbl) monoLbl.textContent = selectedSum > 0 ? `Монобанк · ${fmtSum(selectedSum)}${NB}₴ (відкриє додаток)` : 'Монобанк · вільна сума';
+  }
 }
 
 function toast(text) {
