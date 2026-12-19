@@ -372,7 +372,7 @@ for i, (sz, sw, sy) in enumerate([
 tb.box((0.0, -0.044, 0.252), (0.210, 0.060, 0.042), M_STEEL, rot_euler=(0.24, 0.0, 0.0), bevel=0.009, seg=2, smooth=True)
 tb.box((0.0, -0.076, 0.248), (0.140, 0.018, 0.020), M_GOLD, rot_euler=(0.24, 0.0, 0.0), bevel=0.004, seg=1, smooth=True)
 for sx in (-1, 1):
-    tb.box((sx * 0.185, -0.012, 0.220), (0.145, 0.092, 0.052), M_CRIMSON, rot_euler=(0.06, sx * 0.34, sx * -0.10), bevel=0.010, seg=2, smooth=True)
+    tb.box((sx * 0.188, 0.032, 0.246), (0.155, 0.118, 0.056), M_CRIMSON, rot_euler=(0.08, sx * 0.28, sx * -0.08), bevel=0.012, seg=2, smooth=True)
 
 # Recessed glowing cyan Arc-Reactor ring + core on upper back (TRUE HOLLOW BEZEL — zero gold cover!)
 ARC_Y = -0.092
@@ -430,48 +430,59 @@ for i in range(6):
         smooth=False,
     )
 
-# Sleek layered sculpted shoulder pauldrons tucked snugly over Kirill's upperarm_l/r
+# Sleek layered sculpted shoulder pauldrons shifted forward & higher to cleanly cap 190 kg shoulders
 for sx in (-1, 1):
-    px = sx * 0.278
-    py = 0.028
-    pz = 0.172
-    rot_p = (0.06, sx * 0.62, sx * -0.08)
-    # Inner gunmetal shoulder hinge socket
-    tb.box((sx * 0.228, 0.008, 0.175), (0.085, 0.098, 0.078), M_STEEL, rot_euler=(0.0, sx * 0.30, 0.0), bevel=0.012, seg=2, smooth=True)
-    # Sculpted crimson upper pauldron shell (wider along shoulder, sleeker dome height)
+    px = sx * 0.288
+    py = 0.098
+    pz = 0.228
+    rot_p = (0.04, sx * 0.54, sx * -0.06)
+    # Inner gunmetal shoulder hinge socket connecting trapezius strut into pauldron
+    tb.box((sx * 0.232, 0.064, 0.222), (0.092, 0.112, 0.080), M_STEEL, rot_euler=(0.0, sx * 0.26, 0.0), bevel=0.012, seg=2, smooth=True)
+    # Sculpted crimson upper pauldron shell (wider front-to-back to fully cover heavy deltoids)
     tb.lathe(
         [
-            (0.014, 0.068),
-            (0.062, 0.060),
-            (0.104, 0.036),
-            (0.128, 0.002),
-            (0.122, -0.032),
-            (0.098, -0.052),
+            (0.014, 0.070),
+            (0.066, 0.062),
+            (0.110, 0.036),
+            (0.132, 0.002),
+            (0.125, -0.034),
+            (0.100, -0.054),
         ],
         (px, py, pz),
         M_CRIMSON,
-        segs=20,
+        segs=22,
         rot_euler=rot_p,
-        scale=(1.02, 1.12, 0.88),
+        scale=(1.04, 1.18, 0.90),
         cap_top=True,
         cap_bot=True,
         smooth=True,
     )
     # Overlapping hollow gold flange lip hugging bottom edge cleanly (zero clipping!)
     tb.hollow_ring(
-        0.106,
-        0.132,
-        0.022,
-        (px, py, pz - 0.026),
+        0.108,
+        0.136,
+        0.024,
+        (px, py, pz - 0.028),
         M_GOLD,
-        segs=20,
+        segs=22,
         rot_euler=rot_p,
-        scale=(1.03, 1.13, 1.0),
+        scale=(1.05, 1.19, 1.0),
         bevel_r=0.004,
         smooth=True,
     )
-    # Sleek cyan trim vent on rear slope of each pauldron
-    tb.box((px + sx * 0.018, py - 0.105, pz + 0.008), (0.044, 0.014, 0.016), M_ARC, rot_euler=(0.12, sx * 0.42, sx * -0.10), bevel=0.003, seg=1, smooth=False)
+    # Clean flush cyan rim accent seated cleanly just behind the rear edge of the gold flange (zero dome poke-through!)
+    tb.hollow_ring(
+        0.118,
+        0.138,
+        0.008,
+        (px, py, pz - 0.012),
+        M_ARC,
+        segs=22,
+        rot_euler=rot_p,
+        scale=(1.05, 1.19, 1.0),
+        bevel_r=0.001,
+        smooth=False,
+    )
 
 # Integrated sleek dorsal thruster vents tucked snugly into lower carapace flanks
 for sx in (-1, 1):

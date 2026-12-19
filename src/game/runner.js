@@ -443,17 +443,43 @@ export class Runner {
     this.shockRing.visible = false;
     this.shockT = 0;
     this.scene.add(this.shockRing);
-    // 3D-шлейф швидкості за Кирилом (0 алокацій у кадрі)
+    // 3D-шлейф швидкості за Кирилом (0 алокацій у кадрі, м'який градієнтний альфа-фейд)
     this.trailN = 14;
     this.trailPts = Array.from({ length: 14 }, () => new Vector3());
     this.trailPos = new Float32Array(14 * 2 * 3);
-    const tg = new BufferGeometry();
+    const trailUv = new Float32Array(14 * 2 * 2);
+    for (let i = 0; i < 14; i++) {
+      const v = i / 13;
+      trailUv[i * 4] = 0; trailUv[i * 4 + 1] = v;
+      trailUv[i * 4 + 2] = 1; trailUv[i * 4 + 3] = v;
+    }
+    const tg = new BufferGeometry(); // vfx-only
     tg.setAttribute('position', new BufferAttribute(this.trailPos, 3));
+    tg.setAttribute('uv', new BufferAttribute(trailUv, 2));
     const idx = [];
     for (let i = 0; i < 13; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, b, d, c); }
     tg.setIndex(idx);
-    this.trailMat = new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.42, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
-    this.trailMesh = new Mesh(tg, this.trailMat);
+    const trailCanvas = document.createElement('canvas'); // vfx-only
+    trailCanvas.width = 64; trailCanvas.height = 64;
+    const tctx = trailCanvas.getContext('2d');
+    const img = tctx.createImageData(64, 64);
+    for (let y = 0; y < 64; y++) {
+      const v = 1 - y / 63; // v=0 right behind hero, v=1 tail end
+      const fadeIn = Math.min(1, v / 0.14);
+      const fadeOut = (1 - v) * (1 - v);
+      const lv = fadeIn * fadeOut;
+      for (let x = 0; x < 64; x++) {
+        const u = x / 63;
+        const lu = Math.sin(u * Math.PI);
+        const a = Math.max(0, Math.min(255, Math.round(lu * lu * lv * 255)));
+        const k = (y * 64 + x) * 4;
+        img.data[k] = 255; img.data[k + 1] = 255; img.data[k + 2] = 255; img.data[k + 3] = a;
+      }
+    }
+    tctx.putImageData(img, 0, 0);
+    const trailTex = new CanvasTexture(trailCanvas); // vfx-only
+    this.trailMat = new MeshBasicMaterial({ color: 0xffd23f, map: trailTex, transparent: true, opacity: 0.30, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }); // vfx-only
+    this.trailMesh = new Mesh(tg, this.trailMat); // vfx-only
     this.trailMesh.frustumCulled = false;
     this.trailMesh.visible = false;
     this.scene.add(this.trailMesh);
@@ -2640,7 +2666,7 @@ export class Runner {
     this.trailPts[0].set(p.x, p.y + (p.slideT > 0 ? 0.35 : 0.72), -this.d + 0.15);
     const half = p.ironT > 0 ? 0.42 : p.boostT > 0 ? 0.55 : 0.22;
     this.trailMat.color.setHex(p.ironT > 0 || this.skin === 'gold' ? 0xffd23f : p.boostT > 0 ? 0xff9f43 : this.skin === 'christmas' ? 0xfff2c2 : 0x00f5d4);
-    this.trailMat.opacity = p.ironT > 0 ? 0.52 : p.boostT > 0 ? 0.48 : 0.28;
+    this.trailMat.opacity = p.ironT > 0 ? 0.34 : p.boostT > 0 ? 0.30 : 0.20;
     for (let i = 0; i < this.trailN; i++) {
       const k = 1 - i / (this.trailN - 1);
       const w = half * k;
