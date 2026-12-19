@@ -9,6 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLOW } from './world.js';
 import { PAINT_LIFT, RIM } from './kit.js';
 import { WINTER } from '../season.js';
+import { BASE_MODEL_YAW, computeSkatePose } from './skate.js';
 
 const ONCE = ['Jump', 'Slide', 'StrafeL', 'StrafeR', 'Fall', 'GetUp', 'Caught', 'Eat'];
 const CLOTH_MATS = new Set(['M_Shirt', 'M_Shorts', 'M_Sock', 'M_Shoe', 'M_Sole']);
@@ -176,21 +177,38 @@ function makeJetpack() {
   return jp;
 }
 
-function makeHoverboard() {
-  const hb = new Group();
-  const deckMat = new MeshStandardMaterial({ color: '#0B132B', metalness: 0.85, roughness: 0.2, emissive: '#00383a' });
-  const rimMat = new MeshBasicMaterial({ color: '#00F5D4', toneMapped: false });
-  const padMat = new MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-  const deck = new Mesh(new BoxGeometry(0.62, 0.08, 1.72), deckMat);
-  deck.position.set(0, 0.08, 0);
-  const edge = new Mesh(new BoxGeometry(0.68, 0.03, 1.76), rimMat);
-  edge.position.set(0, 0.08, 0);
-  const padF = new Mesh(new PlaneGeometry(0.55, 0.55), padMat); padF.rotation.x = Math.PI / 2; padF.position.set(0, 0.02, -0.58);
-  const padB = new Mesh(new PlaneGeometry(0.55, 0.55), padMat); padB.rotation.x = Math.PI / 2; padB.position.set(0, 0.02, 0.58);
-  hb.add(deck, edge, padF, padB);
-  hb.userData = { padF, padB };
-  hb.visible = false;
-  return hb;
+let railSkatePromise = null;
+
+function prepareSkateModel(root) {
+  const neonMats = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    const srcMats = Array.isArray(o.material) ? o.material : [o.material];
+    const cloned = srcMats.map((m) => {
+      if (!m) return m;
+      const cm = m.clone();
+      if (cm.name === 'M_SkateNeon') {
+        cm.toneMapped = false;
+        if (cm.emissive) cm.emissiveIntensity = 1.65;
+        neonMats.push(cm);
+      } else if (cm.name === 'M_SkateStripe') {
+        if (cm.emissive) cm.emissiveIntensity = 0.55;
+      }
+      return cm;
+    });
+    o.material = Array.isArray(o.material) ? cloned : cloned[0];
+  });
+  return { root, neonMats };
+}
+
+export function loadRailSkate(url = '/models/rail_skate.glb') {
+  if (!railSkatePromise) {
+    const loader = new GLTFLoader();
+    railSkatePromise = loader.loadAsync(url).then((gltf) => gltf.scene);
+  }
+  return railSkatePromise;
 }
 
 class Actor {
@@ -205,6 +223,8 @@ class Actor {
     this.ironOn = false;
     this.jetpackOn = false;
     this.boardOn = false;
+    this.boardNeonMats = [];
+    this.boardYawCurrent = BASE_MODEL_YAW;
     this.headBone = null;
     root.traverse((o) => {
       if (o.isBone && o.name === 'Head') this.headBone = o;
@@ -244,8 +264,15 @@ class Actor {
       this.object.add(this.ironArmor.userData.helmet);
       this.jetpack = makeJetpack();
       this.object.add(this.jetpack);
-      this.hoverboard = makeHoverboard();
+      this.hoverboard = new Group();
+      this.hoverboard.visible = false;
       this.object.add(this.hoverboard);
+      loadRailSkate().then((tpl) => {
+        if (!this.hoverboard) return;
+        const { root: skateScene, neonMats } = prepareSkateModel(tpl.clone(true));
+        this.boardNeonMats = neonMats;
+        this.hoverboard.add(skateScene);
+      }).catch((e) => console.warn('rail_skate load failed', e));
       this.primeAura = makePrimeAura();
       this.object.add(this.primeAura);
       this.vipHalo = new Mesh(
@@ -260,18 +287,19 @@ class Actor {
       const hv = new Vector3();
       this.updateProps = () => {
         this.headBone.getWorldPosition(hv); this.object.worldToLocal(hv);
+        const headYaw = this.boardOn ? this.model.rotation.y : BASE_MODEL_YAW;
         if (this.santaHat) {
           this.santaHat.position.set(hv.x, hv.y + 0.185, hv.z - 0.01);
-          this.santaHat.rotation.set(-0.08, Math.PI, 0);
+          this.santaHat.rotation.set(-0.08, headYaw, 0);
         }
         if (this.crown) {
           this.crown.position.set(hv.x, hv.y + 0.175, hv.z - 0.005);
-          this.crown.rotation.set(-0.04, Math.PI, 0);
+          this.crown.rotation.set(-0.04, headYaw, 0);
         }
         if (this.ironArmor?.userData?.helmet) {
           const hm = this.ironArmor.userData.helmet;
           hm.position.set(hv.x, hv.y + 0.08, hv.z);
-          hm.rotation.set(0, Math.PI, 0);
+          hm.rotation.set(0, headYaw, 0);
         }
       };
     }
@@ -340,7 +368,73 @@ class Actor {
   setSkin(skinId = 'default') { this.skinId = skinId || 'default'; this.applyClothingLook(); }
   setIronGlow(on) { this.ironOn = !!on; this.applyClothingLook(); }
   setJetpack(on) { this.jetpackOn = !!on; if (this.jetpack) this.jetpack.visible = this.jetpackOn; }
-  setHoverboard(on) { this.boardOn = !!on; if (this.hoverboard) this.hoverboard.visible = this.boardOn; }
+  playSkateStance({ fade = 0.1 } = {}) {
+    const squat = this.actions.Squat;
+    if (!squat) return this.play('Idle', { fade, timeScale: 0.4 });
+    squat.enabled = true;
+    squat.setEffectiveWeight(1);
+    squat.play();
+    squat.time = 0.24; // slight bent-knee athletic stance on grip tape
+    squat.timeScale = 0;
+    if (this.current && this.current !== squat) this.current.crossFadeTo(squat, fade, false);
+    this.current = squat;
+  }
+
+  applySkatePose(state, dt = 0.016) {
+    const pose = computeSkatePose({ boardOn: this.boardOn, ...state });
+    if (!this.boardOn) {
+      this.model.position.y = 0;
+      this.model.rotation.set(0, BASE_MODEL_YAW, 0);
+      this.boardYawCurrent = BASE_MODEL_YAW;
+      if (this.hoverboard) {
+        this.hoverboard.position.set(0, 0, 0);
+        this.hoverboard.rotation.set(0, 0, 0);
+      }
+      return pose;
+    }
+    const k = Math.min(1, dt * 14);
+    this.boardYawCurrent = MathUtils.lerp(this.boardYawCurrent, pose.modelYaw, k);
+    this.model.position.y = MathUtils.lerp(this.model.position.y, pose.modelY, k);
+    this.model.rotation.y = this.boardYawCurrent;
+    this.model.rotation.x = MathUtils.lerp(this.model.rotation.x, pose.modelPitch, k);
+    this.model.rotation.z = MathUtils.lerp(this.model.rotation.z, pose.modelRoll, k);
+    if (this.hoverboard) {
+      this.hoverboard.position.y = pose.boardY;
+      this.hoverboard.rotation.x = MathUtils.lerp(this.hoverboard.rotation.x, pose.boardPitch, k);
+      this.hoverboard.rotation.z = MathUtils.lerp(this.hoverboard.rotation.z, pose.boardRoll, k);
+    }
+    return pose;
+  }
+
+  setHoverboard(on) {
+    const next = !!on;
+    const changed = this.boardOn !== next;
+    this.boardOn = next;
+    if (this.hoverboard) this.hoverboard.visible = next;
+    if (next) {
+      if (changed) {
+        const pose = computeSkatePose({ boardOn: true, grounded: true });
+        this.boardYawCurrent = pose.modelYaw;
+        this.model.position.y = pose.modelY;
+        this.model.rotation.set(pose.modelPitch, pose.modelYaw, pose.modelRoll);
+        if (this.hoverboard) {
+          this.hoverboard.position.set(0, pose.boardY, 0);
+          this.hoverboard.rotation.set(pose.boardPitch, 0, pose.boardRoll);
+        }
+        this.playSkateStance({ fade: 0.08 });
+      }
+    } else {
+      // Full clean reset back to neutral running pose
+      this.model.position.y = 0;
+      this.model.rotation.set(0, BASE_MODEL_YAW, 0);
+      this.boardYawCurrent = BASE_MODEL_YAW;
+      if (this.hoverboard) {
+        this.hoverboard.position.set(0, 0, 0);
+        this.hoverboard.rotation.set(0, 0, 0);
+      }
+      if (this.actions.Squat) this.actions.Squat.timeScale = 1;
+    }
+  }
 
   /** Вес 90…190 кг → морф heavy на все 10 примитивов. */
   setWeight(kg) {
@@ -386,10 +480,11 @@ class Actor {
       fL.scale.set(1, fl, 1); fR.scale.set(1, fl, 1);
       iL.scale.set(1, fl * 0.95, 1); iR.scale.set(1, fl * 0.95, 1);
     }
-    if (this.hoverboard?.visible) {
-      const { padF, padB } = this.hoverboard.userData;
-      const p = 0.72 + Math.sin(this.auraT * 18) * 0.2;
-      padF.material.opacity = p; padB.material.opacity = p;
+    if (this.hoverboard?.visible && this.boardNeonMats.length > 0) {
+      const p = 1.45 + Math.sin(this.auraT * 10) * 0.35;
+      for (let i = 0; i < this.boardNeonMats.length; i++) {
+        if (this.boardNeonMats[i].emissive) this.boardNeonMats[i].emissiveIntensity = p;
+      }
     }
   }
 }

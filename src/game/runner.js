@@ -25,6 +25,8 @@ import { getExpressBiome, expressBossForLap } from './biomes.js';
 import { rookieConfig } from './rookie.js';
 import { capHearts } from './retention.js';
 import { WINTER } from '../season.js';
+import { loadRailSkate } from './hero.js';
+import { SKATE_PICKUP_PITCH, SKATE_SPARK_INTERVAL } from './skate.js';
 
 export { speedAt, canLandOnTrain, isSideBlockedByTop };
 export { bakeTextures } from './world.js';
@@ -124,11 +126,34 @@ export class Runner {
       const core = new Mesh(new PlaneGeometry(0.85, 0.85), new MeshBasicMaterial({ map: GLOW, color: 0xffd23f, side: DoubleSide, blending: AdditiveBlending, depthWrite: false }));
       m.add(core); m.visible = false; this.scene.add(m); return m;
     });
+    // Рейковий скейт: GLB-клони з Blender (public/models/rail_skate.glb) замість старих прямокутників
     this.boardPickups = Array.from({ length: 3 }, () => {
-      const m = new Mesh(new PlaneGeometry(0.9, 1.7).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x00f5d4, side: DoubleSide, transparent: true, opacity: 0.9, toneMapped: false }));
-      const strip = new Mesh(new PlaneGeometry(0.32, 1.2).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffd23f, side: DoubleSide, toneMapped: false }));
-      strip.position.y = 0.02; m.add(strip); m.visible = false; this.scene.add(m); return m;
+      const g = new Group();
+      g.visible = false;
+      this.scene.add(g);
+      return g;
     });
+    loadRailSkate().then((tpl) => {
+      for (const slot of this.boardPickups) {
+        const model = tpl.clone(true);
+        model.rotation.x = SKATE_PICKUP_PITCH;
+        model.scale.setScalar(1.18);
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = false;
+          o.receiveShadow = true;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            if (m && m.name === 'M_SkateNeon') {
+              m.toneMapped = false;
+              if (m.emissive) m.emissiveIntensity = 1.6;
+            }
+          }
+        });
+        slot.add(model);
+      }
+    }).catch((e) => console.warn('rail_skate pickup load failed', e));
+    this.boardSparkT = 0;
     this.springPads = Array.from({ length: 4 }, () => {
       const pad = new Mesh(new PlaneGeometry(2.1, 2.2).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.82, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
       const ring = new Mesh(new RingGeometry(0.5, 0.85, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
@@ -487,6 +512,7 @@ export class Runner {
     for (const m of this.jetpackPickups) m.visible = false;
     for (const m of this.boardPickups) m.visible = false;
     this.kirill.setJetpack?.(false); this.kirill.setHoverboard?.(false);
+    this.boardSparkT = 0;
     this.darkBannerShown = false; this.darkK = 0; this.forceDark = null; this.skinSparksT = 0;
     this.endSent = false; this.endT = 0; this.shake = 0; this.crashO = null; this.coachX = 0; this.speed = 0; this.endReason = '';
     this.coachCommanded = false; this.squatStarted = false; this.camEnd = 0;
@@ -672,6 +698,26 @@ export class Runner {
     this.roofKingOn = true;
     this.emit('popup', { text: 'КОРОЛЬ ДАХІВ!', kind: 'power', label: '×1,5 скидання на дахах' });
   }
+  debugTriggerBoard(secs = 15) {
+    const p = this.p;
+    const dur = Math.max(0, Number(secs) || 0);
+    p.boardT = dur;
+    if (dur > 0) {
+      this.kirill.setHoverboard?.(true);
+      if (p.ground && p.slideT <= 0 && p.boostT <= 0) this.kirill.playSkateStance?.({ fade: 0.08 });
+      this.emit('power', { kind: 'board', left: 1 });
+    } else {
+      this.kirill.setHoverboard?.(false);
+      if (p.ground && p.slideT <= 0 && p.boostT <= 0) {
+        this.kirill.play(this.speed > 17.5 ? 'Sprint' : 'Run', { fade: 0.14 });
+      }
+      this.emit('power', { kind: 'board', left: 0 });
+    }
+    return p.boardT;
+  }
+  debugSpawnBoardPickup(ahead = 14) {
+    this.pickup({ kind: 'board', lane: this.p.lane, d: this.d + ahead, y: 0.42 });
+  }
 
   // ---------------------------------------------------------------- керування
   action(a) {
@@ -687,7 +733,7 @@ export class Runner {
       if (p.boostT <= 0 && p.ironT <= 0 && this.blocked(to)) { this.bump(dir); return; }
       p.laneFrom = p.lane; p.lane = to;
       this.lastSwipeDir = dir; this.lastSwipeAt = this.time;
-      if (p.ground && p.slideT <= 0 && p.boostT <= 0) this.kirill.play(dir < 0 ? 'StrafeL' : 'StrafeR', { fade: 0.06, timeScale: 1.15 });
+      if (p.ground && p.slideT <= 0 && p.boostT <= 0 && p.boardT <= 0) this.kirill.play(dir < 0 ? 'StrafeL' : 'StrafeR', { fade: 0.06, timeScale: 1.15 });
       sfx.lane(); vibrate(6);
     } else if (a === 'jump') {
       if (p.boostT > 0) return;
@@ -1029,22 +1075,35 @@ export class Runner {
         if (p.airSlide && impact > 15) this.shockwave();
         if (p.jumpBuf > 0) this.doJump();
         else if (p.airSlide) this.startSlide();
-        else if (p.boostT <= 0) this.kirill.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.14 });
+        else if (p.boostT <= 0) {
+          if (p.boardT > 0) this.kirill.playSkateStance?.({ fade: 0.12 });
+          else this.kirill.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.14 });
+        }
       }
     } else if (p.ground && p.y > ground + 0.05) { p.ground = false; p.vy = 0; p.coyote = COYOTE; p.cut = false; p.takeoff = p.y; }
     if (p.coyote > 0) p.coyote -= dt;
     if (p.jumpBuf > 0) p.jumpBuf -= dt;
     if (p.landK > 0) p.landK = Math.max(0, p.landK - dt * 5);
-    if (p.slideT > 0) { p.slideT -= dt; if (p.slideT <= 0) this.kirill.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.18 }); }
+    if (p.slideT > 0) {
+      p.slideT -= dt;
+      if (p.slideT <= 0) {
+        if (p.boardT > 0) this.kirill.playSkateStance?.({ fade: 0.14 });
+        else this.kirill.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.18 });
+      }
+    }
     p.onRoof = p.ground && p.y > ROOF - 0.2;
     if (p.onRoof && !boost) this.stats.roofM += v * dt;
 
     const k = this.kirill;
-    if (p.ground && p.slideT <= 0 && !boost && (k.current === k.actions.Run || k.current === k.actions.Sprint)) {
-      k.play(v > 17.5 ? 'Sprint' : 'Run', { restart: false, fade: 0.3 });
-      if (k.current) k.current.timeScale = MathUtils.clamp(v / (v > 17.5 ? 19 : 12.5), 0.6, 1.25);
+    if (p.boardT <= 0) {
+      if (p.ground && p.slideT <= 0 && !boost && (k.current === k.actions.Run || k.current === k.actions.Sprint)) {
+        k.play(v > 17.5 ? 'Sprint' : 'Run', { restart: false, fade: 0.3 });
+        if (k.current) k.current.timeScale = MathUtils.clamp(v / (v > 17.5 ? 19 : 12.5), 0.6, 1.25);
+      }
+      if (p.ground && (k.current === k.actions.StrafeL || k.current === k.actions.StrafeR) && !k.current.isRunning()) k.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.12 });
+    } else if (p.ground && p.slideT <= 0 && !boost && (k.current === k.actions.Run || k.current === k.actions.Sprint || k.current === k.actions.StrafeL || k.current === k.actions.StrafeR)) {
+      k.playSkateStance?.({ fade: 0.1 });
     }
-    if (p.ground && (k.current === k.actions.StrafeL || k.current === k.actions.StrafeR) && !k.current.isRunning()) k.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.12 });
     if (p.invulnT > 0) p.invulnT -= dt;
     const pw = this.ev.power;
     if (p.shieldT > 0) { p.shieldT -= dt; pw.kind = 'shield'; pw.left = Math.max(0, p.shieldT / SHIELD_T); this.emit('power', pw); }
@@ -1062,9 +1121,20 @@ export class Runner {
     if (p.boardT > 0) {
       const maxBoard = BOARD_BASE_T + this.perkLv('hoverMaster') * 3;
       p.boardT -= dt; pw.kind = 'board'; pw.left = Math.max(0, p.boardT / maxBoard); this.emit('power', pw);
+      // Грайнд-іскри з-під задніх коліс рейкового скейту (~11 Гц для 60 fps на Intel HD 520)
+      if (!this.reduced && p.ground && this.state === 'run') {
+        this.boardSparkT = (this.boardSparkT || 0) - dt;
+        if (this.boardSparkT <= 0) {
+          this.boardSparkT = SKATE_SPARK_INTERVAL;
+          const side = Math.random() < 0.5 ? -0.22 : 0.22;
+          this.burst(p.x + side, p.y + 0.04, -d + 0.62, Math.random() < 0.55 ? 0xffd23f : 0x00f5d4, 2, 1.25, 1.35);
+        }
+      }
       if (p.boardT <= 0) {
         p.boardT = 0;
+        this.boardSparkT = 0;
         this.kirill.setHoverboard?.(false);
+        if (p.ground && p.slideT <= 0 && !boost) this.kirill.play(v > 17.5 ? 'Sprint' : 'Run', { fade: 0.14 });
         this.emit('power', { kind: 'board', left: 0 });
       }
     }
@@ -1698,7 +1768,9 @@ export class Runner {
   shatterBoard(o) {
     const p = this.p;
     p.boardT = 0; p.invulnT = 1.2;
+    this.boardSparkT = 0;
     this.kirill.setHoverboard?.(false);
+    if (p.ground && p.slideT <= 0 && p.boostT <= 0) this.kirill.play(this.speed > 17.5 ? 'Sprint' : 'Run', { fade: 0.12 });
     if (o) o.hit = true;
     this.clearAhead(36, false);
     this.shake = 0.42; sfx.shockwave(); vibrate([25, 35, 45]);
@@ -2058,7 +2130,7 @@ export class Runner {
         if (m) { m.position.set(x, y, z); m.rotation.y = p.spin; }
       } else if (p.kind === 'board') {
         const m = this.boardPickups[p.idx];
-        if (m) { m.position.set(x, y, z); m.rotation.y = p.spin * 0.4; }
+        if (m) { m.position.set(x, y + 0.18, z); m.rotation.y = p.spin * 0.55; }
       } else if (p.kind === 'tarpan') this.itemPools.tarpan.set(p.idx, x, y, z, p.spin, 0.085);
       else this.itemPools[p.kind].set(p.idx, x, y, z, p.spin, p.kind === 'sneakers' ? 1.25 : ITEMS[p.kind].prop ? 1.6 : 1.15);
       if (n < 140 && p.d - this.d < 90) {
@@ -2075,8 +2147,14 @@ export class Runner {
     const p = this.p, k = this.kirill;
     k.object.position.set(p.x, p.y, -this.d);
     // нахил від швидкості зміни колії (пружина дає інерцію), кивок уперед при спотиканні, присідання при приземленні
-    k.object.rotation.z = MathUtils.clamp(-p.vx * 0.014, -0.22, 0.22);
-    k.object.rotation.x = p.stumbleT > 0 ? -Math.sin((0.55 - p.stumbleT) / 0.55 * Math.PI) * 0.45 : 0;
+    if (p.boardT > 0 && k.boardOn) {
+      k.object.rotation.z = 0;
+      k.object.rotation.x = p.stumbleT > 0 ? -Math.sin((0.55 - p.stumbleT) / 0.55 * Math.PI) * 0.45 : 0;
+      k.applySkatePose?.({ grounded: p.ground, slideT: p.slideT, vx: p.vx, vy: p.vy }, dt);
+    } else {
+      k.object.rotation.z = MathUtils.clamp(-p.vx * 0.014, -0.22, 0.22);
+      k.object.rotation.x = p.stumbleT > 0 ? -Math.sin((0.55 - p.stumbleT) / 0.55 * Math.PI) * 0.45 : 0;
+    }
     k.object.scale.set(1 + p.landK * 0.08, 1 - p.landK * 0.1, 1 + p.landK * 0.08);
     const sy = this.shadowY(p);
     k.shadow.position.set(p.x, sy + 0.02, -this.d);
@@ -2266,7 +2344,7 @@ export class Runner {
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'crash'; this.crashO = o;
     this.coachCommanded = false; this.squatStarted = false;
-    this.p.slideT = 0; this.p.stumbleT = 0;
+    this.p.slideT = 0; this.p.stumbleT = 0; this.p.boardT = 0; this.kirill.setHoverboard?.(false);
     this.kirill.play('Fall', { fade: 0.08 });
     this.shake = 0.6; sfx.crash(); sfx.busted('crash'); vibrate([80, 40, 120]);
     sfx.rumble(0);
@@ -2293,7 +2371,7 @@ export class Runner {
     }
     this.state = 'dead'; this.endT = 0; this.endReason = 'coach';
     this.coachCommanded = false; this.squatStarted = false;
-    p.stumbleT = 0; p.slideT = 0;
+    p.stumbleT = 0; p.slideT = 0; p.boardT = 0; this.kirill.setHoverboard?.(false);
     this.kirill.play('Caught', { fade: 0.12 });
     this.shake = 0.32;
     sfx.busted('coach'); sfx.whistle(); vibrate([70, 40, 90]); sfx.rumble(0);
@@ -2308,6 +2386,7 @@ export class Runner {
 
   finish() {
     this.state = 'finish'; this.endT = 0;
+    this.p.boardT = 0; this.kirill.setHoverboard?.(false);
     this.kirill.play('Celebrate', { fade: 0.3 });
     sfx.finish(); sfx.rumble(0); vibrate([30, 60, 30, 60, 90]);
     this.emit('arrive', this.result);
