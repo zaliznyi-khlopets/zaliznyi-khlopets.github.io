@@ -64,7 +64,7 @@ function collectBucket(rows, campaign) {
     if (ev.name === 'game_start') b.gameStarts++;
     else if (ev.name === 'run_end') {
       b.runs++;
-      b.totalKg += Math.max(0, Math.min(5000, Number(ev.props?.kg) || 0));
+      b.totalKg += Math.max(0, Math.min(50000, Number(ev.props?.kg) || 0));
     } else if (ev.name === 'share') b.shares++;
     else if (ev.name === 'jar_open') b.jarOpens++;
     else if (ev.name === 'cta_click' && ev.props?.id === 'pay_direct') b.donateClicks++;

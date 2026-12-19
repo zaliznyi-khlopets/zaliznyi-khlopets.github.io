@@ -35,8 +35,8 @@ test('на «Тарпані» фастфуд і антибонуси не зав
   assert.equal(resolveJunkCollision({ boostT: 0, ironT: 0 }), 'harm');
 });
 
-test('потолок забігу 5000 кг і плавне ускладнення Експресу після 2-го кола', () => {
-  assert.equal(MAX_RUN_KG, 5000);
+test('потолок забігу 50000 кг і плавне ускладнення Експресу після 2-го кола', () => {
+  assert.equal(MAX_RUN_KG, 50000);
   const lap1 = expressDifficulty(1, 3000);
   const lap2 = expressDifficulty(2, 4500);
   const lap4 = expressDifficulty(4, 7000);

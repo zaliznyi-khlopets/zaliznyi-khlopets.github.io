@@ -1,12 +1,12 @@
 // «Рейс дня»: таблицы рекордов за сутки и неделю. Данные — RPC S2 (фильтр мата и отсев невозможного — на сервере).
 import { api } from './data.js';
 import { icons } from './icons.js';
-import { fmtKg } from './flap.js';
 import { errorNotice } from './board.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const cache = {};
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtBoardKg = (kg) => new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 }).format(Number(kg) || 0);
 
 let recordsInited = false;
 let recordsIo = null;
@@ -52,7 +52,7 @@ async function load(period) {
 }
 
 function skeleton() {
-  return `<table class="rtable" aria-busy="true"><tbody>${Array.from({ length: 5 }, (_, i) => `<tr><td class="c-rank"><span class="skel" style="width:18px"></span></td><td><span class="skel" style="width:${50 + ((i * 37) % 40)}%"></span></td><td class="c-kg"><span class="skel" style="width:52px;margin-left:auto"></span></td></tr>`).join('')}</tbody></table>`;
+  return `<div class="rboard" aria-busy="true"><ol class="rboard__list">${Array.from({ length: 5 }, (_, i) => `<li class="rrow rrow--skel"><span class="rrow__rank"><span class="skel" style="width:22px;height:22px;border-radius:50%"></span></span><div class="rrow__who"><span class="skel" style="width:${46 + ((i * 37) % 38)}%"></span><span class="skel" style="width:58px;height:10px;margin-top:4px"></span></div><span class="rrow__kg"><span class="skel" style="width:68px;height:18px"></span></span></li>`).join('')}</ol></div>`;
 }
 
 function tierBadge(r) {
@@ -72,11 +72,23 @@ function render(panel, rows, period) {
       <a class="btn btn--primary btn--sm" href="/game/">${icons.play}Сісти в потяг</a></div>`;
     return;
   }
-  panel.innerHTML = `<table class="rtable">
-    <thead><tr><th class="label c-rank" scope="col">№</th><th class="label" scope="col">Нік</th><th class="label c-dist" scope="col">Шлях</th><th class="label c-kg" scope="col">Скинув</th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr class="${i < 3 ? 'is-top' : ''}">
-      <td class="c-rank">${String(i + 1).padStart(2, '0')}</td>
-      <td title="${esc(r.nick)}${r.honor ? ' — Пасажир «Тарпана»' : ''}">${tierBadge(r)}${esc(r.nick)}</td>
-      <td class="c-dist">${(r.distanceM / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 })}&nbsp;км</td>
-      <td class="c-kg">−${fmtKg(r.kg)}</td></tr>`).join('')}</tbody></table>`;
+  panel.innerHTML = `<div class="rboard">
+    <div class="rboard__head" aria-hidden="true"><span>№</span><span>Гравець</span><span class="rboard__h-kg">Результат</span></div>
+    <ol class="rboard__list">${rows.map((r, i) => {
+      const rank = i + 1;
+      const topCls = rank <= 3 ? ` rrow--top${rank}` : '';
+      const rankHtml = rank <= 3
+        ? `<span class="rmedal rmedal--${rank}">${rank}</span>`
+        : String(rank).padStart(2, '0');
+      const distKm = (r.distanceM / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 });
+      return `<li class="rrow${topCls}">
+        <span class="rrow__rank">${rankHtml}</span>
+        <div class="rrow__who" title="${esc(r.nick)}${r.honor ? ' — Пасажир «Тарпана»' : ''}">
+          <span class="rrow__nick">${tierBadge(r)}<span class="rrow__name">${esc(r.nick)}</span></span>
+          <span class="rrow__meta">${distKm}&nbsp;км</span>
+        </div>
+        <span class="rrow__kg">−${fmtBoardKg(r.kg)}<span class="rrow__unit">кг</span></span>
+      </li>`;
+    }).join('')}</ol>
+  </div>`;
 }
