@@ -646,6 +646,8 @@ html[data-winter="1"] .topbar::after {
 .card-id-status[data-tone='ok'] { color: var(--signal-green); }
 .card-id-status[data-tone='err'] { color: #ff8a7d; }
 .card-direct { display: grid; gap: var(--s2); }
+.card-direct__mono { min-height: 46px; font-size: 14px; border-color: #ffffff26; background: linear-gradient(180deg, #161c32, #0d1326); color: var(--ink-100); transition: border-color var(--t-fast); }
+.card-direct__mono:hover, .card-direct__mono:focus-visible { border-color: #ffd23f66; }
 .card-direct__sub { margin: 0; }
 .card-alt { border-radius: var(--r-ctl); border: 1px solid var(--night-700); padding: var(--s3); background: #0a122888; }
 .card-alt summary { cursor: pointer; font: 600 var(--fs-small)/1.3 var(--font-text); color: var(--ink-300); list-style: none; display: flex; justify-content: space-between; align-items: center; }
