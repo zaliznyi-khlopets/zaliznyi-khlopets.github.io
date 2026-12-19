@@ -6,6 +6,7 @@ import {
   AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFShadowMap,
   Mesh, PlaneGeometry, RingGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
 import * as consists from './consists.js';
 import { sfx, vibrate } from './audio.js';
@@ -273,27 +274,49 @@ export class Runner {
     this.lightningRig.visible = false;
     this.scene.add(this.lightningRig);
 
-    // Гігантський неоновий портал зміни біому Експресу
+    // Гігантський індустріальний портал зміни біому Експресу (Blender GLB + енергетична завіса + табло)
     this.biomePortal = new Group();
-    this.portalPillarMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.9, toneMapped: false });
+    this.portalNeonMats = [];
+    this._portalHex = '#00F5D4';
     this.portalVeilMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.14, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
-    const pPillarGeo = new BoxGeometry(0.45, 7.2, 0.45);
-    const bpL = new Mesh(pPillarGeo, this.portalPillarMat); bpL.position.set(-5.7, 3.6, 0);
-    const bpR = new Mesh(pPillarGeo, this.portalPillarMat); bpR.position.set(5.7, 3.6, 0);
-    const bpTop = new Mesh(new BoxGeometry(11.8, 0.42, 0.45), this.portalPillarMat); bpTop.position.set(0, 7.1, 0);
-    const bpVeil = new Mesh(new PlaneGeometry(11.0, 6.8), this.portalVeilMat); bpVeil.position.set(0, 3.5, 0);
+    const bpVeil = new Mesh(new PlaneGeometry(9.7, 5.68), this.portalVeilMat); bpVeil.position.set(0, 2.84, 0); // vfx-only
     this.portalCanvas = document.createElement('canvas');
     this.portalCanvas.width = 1024; this.portalCanvas.height = 192;
     this.portalTex = new CanvasTexture(this.portalCanvas);
     this.portalTex.colorSpace = SRGBColorSpace;
     const bpSign = new Mesh(
-      new PlaneGeometry(8.8, 1.65),
+      new PlaneGeometry(7.92, 1.14),
       new MeshBasicMaterial({ map: this.portalTex, transparent: true, side: DoubleSide, toneMapped: false }),
     );
-    bpSign.position.set(0, 6.2, 0.28);
-    this.biomePortal.add(bpL, bpR, bpTop, bpVeil, bpSign);
+    bpSign.position.set(0, 6.42, 0.72);
+    this.biomePortal.add(bpVeil, bpSign);
     this.biomePortal.visible = false;
     this.scene.add(this.biomePortal);
+    new GLTFLoader().load(
+      new URL('/models/world/biome_portal.glb', location.href).href,
+      (gltf) => {
+        const root = gltf.scene;
+        root.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = false;
+          o.receiveShadow = true;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const mat of mats) {
+            if (!mat || mat.name !== 'M_PortalNeon') continue;
+            mat.toneMapped = false;
+            mat.color.set(this._portalHex);
+            if (mat.emissive) {
+              mat.emissive.set(this._portalHex);
+              mat.emissiveIntensity = 2.2;
+            }
+            if (!this.portalNeonMats.includes(mat)) this.portalNeonMats.push(mat);
+          }
+        });
+        this.biomePortal.add(root);
+      },
+      undefined,
+      (e) => console.warn('biome_portal.glb', e),
+    );
     // наклейки стрілок і вода під мостом — звичайні меші, по кілька
     this.decals = Array.from({ length: 4 }, () => { const m = this.props.switchDecal(); this.scene.add(m); return m; });
     this.water = this.props.water(); this.scene.add(this.water);
@@ -479,6 +502,7 @@ export class Runner {
     };
     this.boss.reset();
     this.world.setDarkness(0);
+    this.world.setBiome(null);
     this.world.setSnow?.(!this.reduced && !this.bloomOff);
     this.world.goTo(0, true);
     this.world.station(0, this.park);
@@ -585,9 +609,13 @@ export class Runner {
     slot.riskMesh.position.set(LANES[2], 0, -slot.d); slot.riskMesh.visible = true;
   }
   showBiomePortal(biome, atD) {
-    const hex = biome?.rim?.[0] || '#00F5D4';
+    const hex = biome?.lamp || biome?.rim?.[0] || '#00F5D4';
     const num = parseInt(hex.replace('#', ''), 16) || 0x00f5d4;
-    this.portalPillarMat.color.set(hex);
+    this._portalHex = hex;
+    for (const m of this.portalNeonMats) {
+      m.color.set(hex);
+      if (m.emissive) m.emissive.set(hex);
+    }
     this.portalVeilMat.color.set(hex);
     const g = this.portalCanvas.getContext('2d');
     g.clearRect(0, 0, 1024, 192);
@@ -620,8 +648,24 @@ export class Runner {
   debugSpawnBiomePortal(lap = 1) {
     this._debugPortalHold = true;
     this.expressLap = lap;
-    const b = getExpressBiome(lap) || { name: 'Неоновий Київ', mutator: 'Швидкі стрілки', rim: ['#00F5D4'] };
+    const b = getExpressBiome(lap) || { name: 'Неоновий Київ', mutator: 'Швидкі стрілки', rim: ['#00F5D4'], lamp: '#00F5D4' };
     this.showBiomePortal(b, this.d + 22);
+  }
+  debugTriggerBiome(lap = 1, { instant = false, showPortal = true } = {}) {
+    const targetLap = Math.max(1, Math.floor(Number(lap) || 1));
+    this.express = true;
+    this.expressLap = targetLap;
+    const biome = getExpressBiome(targetLap);
+    this.currentBiome = biome;
+    if (biome) {
+      this.world.setBiome(biome, { instant });
+      if (showPortal) {
+        this._debugPortalHold = true;
+        this.showBiomePortal(biome, this.d + 28);
+      }
+      this.emit('biome', biome);
+    }
+    return biome;
   }
   debugTriggerRoofKing() {
     this.roofStreak = 3;
@@ -1420,7 +1464,8 @@ export class Runner {
     if (next) {
       if (this.world.stationIdx !== this.stationNext && d > next.at - 230) this.world.station(this.stationNext, this.park);
       if (d >= next.at) {
-        this.world.goTo(this.stationNext); sfx.chime();
+        if (!this.world.biomeLock) this.world.goTo(this.stationNext);
+        sfx.chime();
         if (this.stats.stumbles === 0 && this.stats.bumps === 0) this.stats.cleanTo = this.stationNext;
         this.emit('station', { idx: this.stationNext, name: next.name });
         this.emit('say', { id: 'station', name: next.name });
@@ -1524,7 +1569,7 @@ export class Runner {
     const biome = getExpressBiome(this.expressLap);
     this.currentBiome = biome;
     if (biome) {
-      this.world.goTo(biome.paletteIdx);
+      this.world.setBiome(biome);
       this.showBiomePortal(biome, this.d + 42);
       this.emit('biome', biome);
     }

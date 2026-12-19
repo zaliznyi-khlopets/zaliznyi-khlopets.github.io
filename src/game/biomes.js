@@ -26,6 +26,21 @@ export const EXPRESS_BIOMES = [
     roofBonus: 1.0,
     kgBonus: 1.0,
     bossAggro: 1.0,
+    weather: {
+      snowOn: false,
+      snowColor: '#00f5d4',
+      snowSize: 0.24,
+      snowOpacity: 0.0,
+      snowSpeedY: 0,
+      snowDriftX: 0,
+      snowSwirl: 0,
+      dustColor: '#00f5d4',
+      dustAltColor: '#ff66c4',
+      dustSize: 0.42,
+      dustOpacity: 0.88,
+      dustSpeedY: 1.9,
+      dustDriftX: 0.25,
+    },
   },
   {
     id: 'crimson_steppe',
@@ -51,6 +66,21 @@ export const EXPRESS_BIOMES = [
     roofBonus: 1.25,
     kgBonus: 1.05,
     bossAggro: 1.08,
+    weather: {
+      snowOn: false,
+      snowColor: '#ff9b42',
+      snowSize: 0.24,
+      snowOpacity: 0.0,
+      snowSpeedY: 0,
+      snowDriftX: 0,
+      snowSwirl: 0,
+      dustColor: '#ff9b42',
+      dustAltColor: '#ff6e40',
+      dustSize: 0.38,
+      dustOpacity: 0.84,
+      dustSpeedY: 0.75,
+      dustDriftX: 3.4,
+    },
   },
   {
     id: 'arctic_aurora',
@@ -76,6 +106,21 @@ export const EXPRESS_BIOMES = [
     roofBonus: 1.05,
     kgBonus: 1.1,
     bossAggro: 1.12,
+    weather: {
+      snowOn: true,
+      snowColor: '#8affdf',
+      snowSize: 0.34,
+      snowOpacity: 0.92,
+      snowSpeedY: 1.85,
+      snowDriftX: 0.35,
+      snowSwirl: 1.65,
+      dustColor: '#35e08b',
+      dustAltColor: '#9ef8ff',
+      dustSize: 0.30,
+      dustOpacity: 0.58,
+      dustSpeedY: 0.35,
+      dustDriftX: 0.2,
+    },
   },
   {
     id: 'iron_storm',
@@ -94,13 +139,28 @@ export const EXPRESS_BIOMES = [
     stars: 0.35,
     sun: 0,
     rim: ['#ffd23f', 0.54],
-    fogNear: 38,
-    fogFar: 220,
+    fogNear: 34,
+    fogFar: 190,
     springBonus: 1.15,
     jetpackBonus: 1.15,
     roofBonus: 1.1,
     kgBonus: 1.18,
     bossAggro: 1.22,
+    weather: {
+      snowOn: true,
+      snowColor: '#a5c4ff',
+      snowSize: 0.28,
+      snowOpacity: 0.90,
+      snowSpeedY: 11.5,
+      snowDriftX: -4.2,
+      snowSwirl: 0.35,
+      dustColor: '#ffd23f',
+      dustAltColor: '#a5c4ff',
+      dustSize: 0.26,
+      dustOpacity: 0.44,
+      dustSpeedY: -1.4,
+      dustDriftX: -2.4,
+    },
   },
   {
     id: 'solar_eclipse',
@@ -126,8 +186,36 @@ export const EXPRESS_BIOMES = [
     roofBonus: 1.2,
     kgBonus: 1.28,
     bossAggro: 1.3,
+    weather: {
+      snowOn: false,
+      snowColor: '#ffd23f',
+      snowSize: 0.28,
+      snowOpacity: 0.0,
+      snowSpeedY: 0,
+      snowDriftX: 0,
+      snowSwirl: 0,
+      dustColor: '#ffd23f',
+      dustAltColor: '#ff9b2f',
+      dustSize: 0.46,
+      dustOpacity: 0.90,
+      dustSpeedY: 0.65,
+      dustDriftX: -0.9,
+    },
   },
 ];
+
+/**
+ * Повертає індекс палітри станції для позиції z, або null якщо активний біом Експресу (biomeLock).
+ * Єдине джерело правди: коли біом заблокований, станції маршруту НЕ перебивають його палітру.
+ */
+export function resolveRoutePalette(z, route, palLead = 220, biomeLock = null) {
+  if (biomeLock) return null;
+  let want = 0;
+  for (let i = 0; i < route.length; i++) {
+    if (-z >= route[i].at - palLead) want = i;
+  }
+  return want;
+}
 
 /** Повертає біом Експресу для кола lap >= 1 (для основного маршруту lap <= 0 -> null). */
 export function getExpressBiome(lap = 0) {

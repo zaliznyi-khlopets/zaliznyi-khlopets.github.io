@@ -12,7 +12,7 @@ import { Group, Mesh, InstancedMesh, BoxGeometry, PlaneGeometry, SphereGeometry,
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT_LIFT, RIM, loadKit, distantMaterials } from './kit.js';
 import { ROUTE, FINISH_AT } from './route.js';
-import { EXPRESS_BIOMES } from './biomes.js';
+import { EXPRESS_BIOMES, resolveRoutePalette } from './biomes.js';
 import { GRADE } from './post.js';
 import { WINTER } from '../season.js';
 
@@ -199,7 +199,8 @@ export class World {
   constructor(scene, park, { reduced = false } = {}) {
     this.scene = scene; this.park = park; this.reduced = reduced;
     this.root = new Group(); scene.add(this.root);
-    this.pal = 0; this.palFrom = 0; this.palTo = 0; this.palT = 1;
+    this.pal = 0; this.palFrom = 0; this.palTo = 0; this.palT = 1; this.palDur = 4.0;
+    this.biomeLock = null; this.weather = null;
     this.darkK = 0;
     this.baseHemi = 1.55; this.baseKey = 1.8; this.baseMoon = 1.1;
     this.baseFogNear = 40; this.baseFogFar = 240;
@@ -420,14 +421,29 @@ export class World {
     const coneMesh = new Mesh(mergeGeometries(cones), this.coneMat);
     coneMesh.frustumCulled = false;
     this.lampGroup.add(coneMesh);
-    // пилинки у повітрі під ліхтарями — глибина простору на 0,1 мс CPU
-    const dp = [], dr = prng(53);
-    for (let i = 0; i < 160; i++) dp.push((dr() - 0.5) * 26, 0.5 + dr() * 6.5, 40 - dr() * (VIEW + 80));
-    const dg = new BufferGeometry(); dg.setAttribute('position', new Float32BufferAttribute(dp, 3));
-    this.dustMat = new PointsMaterial({ map: GLOW, color: 0xffdca8, size: 0.22, transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending });
+    // пилинки у повітрі під ліхтарями — глибина простору на 0,1 мс CPU; у біомах перетворюються на іскри/жар/попіл
+    const DN = 160, dr = prng(53);
+    this.dustPos = new Float32Array(DN * 3);
+    this.dustCol = new Float32Array(DN * 3);
+    this.dustPhase = new Float32Array(DN);
+    const baseDust = new Color(0xffdca8);
+    for (let i = 0; i < DN; i++) {
+      const i3 = i * 3;
+      this.dustPos[i3] = (dr() - 0.5) * 26;
+      this.dustPos[i3 + 1] = 0.5 + dr() * 6.5;
+      this.dustPos[i3 + 2] = 40 - dr() * (VIEW + 80);
+      this.dustCol[i3] = baseDust.r;
+      this.dustCol[i3 + 1] = baseDust.g;
+      this.dustCol[i3 + 2] = baseDust.b;
+      this.dustPhase[i] = dr() * Math.PI * 2;
+    }
+    const dg = new BufferGeometry();
+    dg.setAttribute('position', new BufferAttribute(this.dustPos, 3));
+    dg.setAttribute('color', new BufferAttribute(this.dustCol, 3));
+    this.dustMat = new PointsMaterial({ map: GLOW, color: 0xffffff, vertexColors: true, size: 0.22, transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending });
     this.dust = new Points(dg, this.dustMat); this.dust.frustumCulled = false;
     this.root.add(this.lampGroup, this.dust);
-    if (WINTER && !this.reduced) {
+    if (!this.reduced) {
       const SN = 280, sr = prng(79);
       this.snowPos = new Float32Array(SN * 3);
       this.snowPhase = new Float32Array(SN);
@@ -441,12 +457,64 @@ export class World {
       sg.setAttribute('position', new BufferAttribute(this.snowPos, 3));
       this.snowMat = new PointsMaterial({ map: GLOW, color: 0xeef6ff, size: 0.28, transparent: true, opacity: 0.78, depthWrite: false, blending: AdditiveBlending });
       this.snow = new Points(sg, this.snowMat);
+      this.snow.visible = WINTER;
       this.snow.frustumCulled = false;
       this.scene.add(this.snow);
     }
   }
 
-  setSnow(on) { if (this.snow) this.snow.visible = !!on; }
+  setSnow(on) {
+    if (!this.snow) return;
+    if (this.biomeLock && this.weather) this.snow.visible = !!on && !this.reduced && !!this.weather.snowOn;
+    else this.snow.visible = !!on && !this.reduced;
+  }
+
+  /** Застосовує атмосферні частинки біому (іскри, жар, сяйво, злива, попіл) без нових алокацій. */
+  applyWeather(biome) {
+    const w = biome?.weather || null;
+    this.weather = w;
+    if (this.snow && this.snowMat) {
+      if (w) {
+        this.snowMat.color.set(w.snowColor || '#eef6ff');
+        this.snowMat.size = w.snowSize ?? 0.28;
+        this.snowMat.opacity = w.snowOpacity ?? 0.8;
+        this.snow.visible = !this.reduced && !!w.snowOn;
+      } else {
+        this.snowMat.color.set(0xeef6ff);
+        this.snowMat.size = 0.28;
+        this.snowMat.opacity = 0.78;
+        this.snow.visible = WINTER && !this.reduced;
+      }
+    }
+    if (this.dust && this.dustMat && this.dustCol) {
+      const cA = this.tmpA.set(w?.dustColor || 0xffdca8);
+      const cB = this.tmpB.set(w?.dustAltColor || w?.dustColor || 0xffdca8);
+      for (let i = 0; i < this.dustPhase.length; i++) {
+        const i3 = i * 3;
+        const c = (i & 1) === 0 ? cA : cB;
+        this.dustCol[i3] = c.r;
+        this.dustCol[i3 + 1] = c.g;
+        this.dustCol[i3 + 2] = c.b;
+      }
+      this.dust.geometry.attributes.color.needsUpdate = true;
+      this.dustMat.size = w?.dustSize ?? 0.22;
+      if (w) this.dustMat.opacity = w.dustOpacity ?? 0.7;
+    }
+  }
+
+  /** Блокує або знімає біом Експресу: станції маршруту не перебивають його палітру й погоду. */
+  setBiome(biome, { instant = false } = {}) {
+    if (biome) {
+      this.biomeLock = biome;
+      this.palDur = 2.0;
+      this.goTo(biome.paletteIdx, instant);
+      this.applyWeather(biome);
+    } else {
+      this.biomeLock = null;
+      this.palDur = 4.0;
+      this.applyWeather(null);
+    }
+  }
 
   // ---------------------------------------------------------------- коридор
   buildProps(kit) {
@@ -589,7 +657,7 @@ export class World {
     this.baseHaloOp = 0.85 * night; this.basePoolOp = 0.42 * night; this.baseConeOp = 0.24 * night;
     this.haloMat.opacity = this.baseHaloOp; this.poolMat.opacity = this.basePoolOp;
     if (this.coneMat) this.coneMat.opacity = this.baseConeOp;
-    if (this.dustMat) this.dustMat.opacity = 0.14 + 0.26 * night;
+    if (this.dustMat) this.dustMat.opacity = this.weather ? (this.weather.dustOpacity ?? 0.7) : (0.14 + 0.26 * night);
     this.starMat.opacity = L(A.stars, B.stars, t);
     this.wireMat.color.copy(c.skyTop).multiplyScalar(0.5);
     RIM.color.copy(c.rim).multiplyScalar(L(A.rim[1], B.rim[1], t));
@@ -646,26 +714,45 @@ export class World {
     if (this.snow && this.snow.visible) {
       const sp = this.snowPos, ph = this.snowPhase, cz = camera.position.z;
       const zMin = cz - 75, zMax = cz + 8;
+      const speedY = this.weather ? this.weather.snowSpeedY : 2.2;
+      const driftX = this.weather ? this.weather.snowDriftX : 0;
+      const swirl = this.weather ? this.weather.snowSwirl : 0.9;
       for (let i = 0; i < ph.length; i++) {
         const i3 = i * 3;
-        sp[i3] += Math.sin(ph[i] + z * 0.08) * dt * 0.9;
-        sp[i3 + 1] -= dt * (2.2 + (ph[i] % 1.4));
+        sp[i3] += (driftX + Math.sin(ph[i] + z * 0.08) * swirl) * dt;
+        if (sp[i3] < -14) sp[i3] += 28;
+        else if (sp[i3] > 14) sp[i3] -= 28;
+        sp[i3 + 1] -= dt * (speedY + (ph[i] % 1.4));
         if (sp[i3 + 1] < 0.2) sp[i3 + 1] = 12.0;
         if (sp[i3 + 2] > zMax) sp[i3 + 2] -= 83;
         else if (sp[i3 + 2] < zMin) sp[i3 + 2] += 83;
       }
       this.snow.geometry.attributes.position.needsUpdate = true;
     }
+    if (this.dust && this.weather && (this.weather.dustSpeedY || this.weather.dustDriftX)) {
+      const dp = this.dustPos, ph = this.dustPhase;
+      const dvy = this.weather.dustSpeedY || 0, dvx = this.weather.dustDriftX || 0;
+      for (let i = 0; i < ph.length; i++) {
+        const i3 = i * 3;
+        dp[i3] += (dvx + Math.sin(ph[i] + z * 0.06) * 0.45) * dt;
+        if (dp[i3] < -13) dp[i3] += 26;
+        else if (dp[i3] > 13) dp[i3] -= 26;
+        dp[i3 + 1] += (dvy + Math.cos(ph[i] * 1.3 + z * 0.04) * 0.2) * dt;
+        if (dp[i3 + 1] > 7.6) dp[i3 + 1] = 0.4;
+        else if (dp[i3 + 1] < 0.3) dp[i3 + 1] = 7.4;
+      }
+      this.dust.geometry.attributes.position.needsUpdate = true;
+    }
     this.key.position.set(11, 15, z + 6); this.key.target.position.set(0, 0, z - 12); this.key.target.updateMatrixWorld();
     this.moon.position.set(-8, 14, z + 8); this.moon.target.position.set(0, 0, z - 10); this.moon.target.updateMatrixWorld();
     // свет города включается заранее (PAL_LEAD до перрона), чтобы город встречал в своей палитре; телепорт — сразу
     const jump = Math.abs(z - this.lastZ) > 60;
-    let want = 0; for (let i = 0; i < ROUTE.length; i++) if (-z >= ROUTE[i].at - PAL_LEAD) want = i;
-    if (want !== this.palTo) this.goTo(want, jump);
+    const want = resolveRoutePalette(z, ROUTE, PAL_LEAD, this.biomeLock);
+    if (want !== null && want !== this.palTo) this.goTo(want, jump);
     this.updateCorridor(z);
     this.updateLandmarks(-z);
     if (this.palT < 1) {
-      this.palT = Math.min(1, this.palT + dt / 4);
+      this.palT = Math.min(1, this.palT + dt / this.palDur);
       const e = this.palT < 0.5 ? 4 * this.palT ** 3 : 1 - (-2 * this.palT + 2) ** 3 / 2;
       this.applyPalette(this.palFrom, this.palTo, e);
     }
