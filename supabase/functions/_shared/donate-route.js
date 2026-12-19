@@ -24,10 +24,10 @@ export const EVENT_STAGES = [
 ];
 
 export const JAR = {
-  sendId: '4TqAhs3AZQ',
+  sendId: '3JsupE3YcV',
   // Довгий id банки зі сторінки send.monobank.ua (extJarId): публічна сума без токена — GET api.monobank.ua/bank/jar/<extJarId>
-  extJarId: '4TZuij8UF63CCdU5hEZxXMH8MhYBMcmJ',
-  url: 'https://send.monobank.ua/jar/4TqAhs3AZQ',
+  extJarId: '34xCYE6pn6j141ZVfVpGTusuNp1HLqBg',
+  url: 'https://send.monobank.ua/jar/3JsupE3YcV',
 };
 
 /**
