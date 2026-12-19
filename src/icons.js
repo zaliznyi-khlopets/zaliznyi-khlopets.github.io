@@ -20,4 +20,10 @@ export const icons = {
   tiktok: p('<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3a5 5 0 0 0 5 5"/>'),
   telegram: p('<path d="m21 4-3 16-6.5-5.5L18 8l-9 5.5L3 11.5Z"/>'),
   youtube: p('<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9.5 5 2.5-5 2.5Z"/>'),
+  crown: p('<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4Z"/>'),
+  star: p('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z"/>'),
+  sparkles: p('<path d="m12 3 1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8Z"/>'),
+  bolt: p('<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>'),
+  phone: p('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'),
+  shield: p('<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z"/>'),
 };

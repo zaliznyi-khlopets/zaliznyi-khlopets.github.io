@@ -270,6 +270,7 @@ document.addEventListener('click', async (e) => {
     $('[data-sheet-share]').onclick = () => { if (kind === 'pass') track('ticket_share', { via: 'share' }); navigator.share({ files: [file], text }).catch(() => {}); };
     dl.onclick = () => { if (kind === 'pass') track('ticket_share', { via: 'png' }); };
     sheet.showModal();
+    sheet.querySelector('.sheet__inner')?.focus({ preventScroll: true });
   } catch {
     toast('Не вдалося намалювати картинку. Спробуй ще раз.');
   } finally { delete btn.dataset.loading; }

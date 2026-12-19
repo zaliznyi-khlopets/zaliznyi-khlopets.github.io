@@ -58,8 +58,8 @@ function skeleton() {
 function tierBadge(r) {
   const t = r.tier || (r.honor ? 'honor' : null);
   if (!t) return '';
-  if (t === 'legend') return `<span class="honor honor--legend" title="Головний спонсор рейсу">👑<span class="sr-only">Головний спонсор: </span></span>`;
-  if (t === 'vip') return `<span class="honor honor--vip" title="VIP-машиніст">★<span class="sr-only">VIP-машиніст: </span></span>`;
+  if (t === 'legend') return `<span class="honor honor--legend" title="Головний спонсор рейсу">${icons.crown}<span class="sr-only">Головний спонсор: </span></span>`;
+  if (t === 'vip') return `<span class="honor honor--vip" title="VIP-машиніст">${icons.star}<span class="sr-only">VIP-машиніст: </span></span>`;
   if (t === 'gold') return `<span class="honor honor--gold" title="Золотий вагон">${icons.ticket}<span class="sr-only">Золотий вагон: </span></span>`;
   return `<span class="honor">${icons.ticket}<span class="sr-only">Почесний пасажир: </span></span>`;
 }

@@ -71,7 +71,7 @@ export function renderBoard(b) {
   if (s.onlyStart) {
     note.textContent = 'Поки на табло лише старт. Перше зважування з’явиться тут після ефіру, заглядай у неділю ввечері.';
   } else if (isHomeStretch) {
-    note.innerHTML = `<div class="tablo__ep11"><span class="tablo__pill"><i class="lamp-dot lamp-dot--red"></i>Ефір ${s.last.episode} · −5&nbsp;кг і&nbsp;виліт через антибонус → Домашній рейс</span><p>«З&nbsp;шоу вибили, з&nbsp;колії&nbsp;— ні. До&nbsp;фіналу 3&nbsp;січня мене не&nbsp;покажуть по&nbsp;ТБ: тренуюсь удома сам. Скільки буде на&nbsp;вагах?»</p></div>`;
+    note.innerHTML = `<div class="tablo__ep11"><span class="tablo__pill">Ефір ${s.last.episode} · −5&nbsp;кг і&nbsp;виліт через антибонус → Домашній рейс</span><p>«З&nbsp;шоу вибили, з&nbsp;колії ні. До&nbsp;фіналу 3&nbsp;січня мене не&nbsp;покажуть по&nbsp;ТБ: тренуюсь удома сам. Скільки буде на&nbsp;вагах?»</p></div>`;
   } else if (s.week > 0) {
     note.textContent = 'Цього тижня стрілка пішла вгору. Буває. Залізо гартують і так: наступна станція все одно попереду.';
   } else {
@@ -145,7 +145,7 @@ function renderChart(b, s) {
   const darkStretch = s.last.episode >= 11 && !b.resultPublished;
   const W = Math.max(320, el.clientWidth || 1000), H = W < 600 ? 188 : 248, pl = 8, pr = darkStretch ? 22 : 8, pt = 28, pb = 36;
   const kgs = s.list.map((w) => w.kg);
-  const max = Math.max(b.startKg, ...kgs), min = Math.min(...kgs) - (darkStretch ? 22 : 6);
+  const max = Math.max(b.startKg, ...kgs), min = Math.min(...kgs) - (darkStretch ? 28 : 10);
   const cols = darkStretch ? s.list.length + 1 : s.list.length;
   const X = (i) => pl + (i / (cols - 1)) * (W - pl - pr);
   const Y = (kg) => pt + ((max - kg) / (max - min)) * (H - pt - pb);
@@ -157,7 +157,7 @@ function renderChart(b, s) {
   let darkSvg = '';
   if (darkStretch) {
     const xLast = X(lastIdx), xEnd = X(lastIdx + 1);
-    const yLast = Y(s.last.kg), mysteryKg = Math.max(min + 6, s.last.kg - 18), yEnd = Y(mysteryKg);
+    const yLast = Y(s.last.kg), mysteryKg = Math.max(min + 8, s.last.kg - 18), yEnd = Y(mysteryKg);
     darkSvg = `<rect x="${xLast}" y="${pt - 8}" width="${xEnd - xLast}" height="${H - pb - pt + 8}" fill="#ffd23f0a" rx="6"/>
       <text x="${(xLast + xEnd) / 2}" y="${pt + 8}" text-anchor="middle" class="rail__label">${W < 520 ? 'Тиша' : 'Темний перегін'}</text>
       <line x1="${xLast}" y1="${yLast}" x2="${xEnd}" y2="${yEnd}" stroke="#FFD23F" stroke-width="2.5" stroke-dasharray="6 6" opacity="0.88"/>
@@ -165,6 +165,7 @@ function renderChart(b, s) {
       <text x="${xEnd}" y="${yEnd - 18}" text-anchor="end" class="rail__label rail__label--goal">? кг</text>
       <text x="${xEnd}" y="${H - 10}" text-anchor="middle" class="rail__label rail__label--goal">3.01</text>`;
   }
+  const lastLabelY = Math.max(pt + 12, Y(s.last.kg) - 20);
   el.innerHTML = `<p class="label chart__title">Вага по ефірах</p>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Графік ваги по ефірах: ${s.list.map((w) => `${w.episode ? `ефір ${w.episode}` : 'старт'} — ${fmtKg(w.kg)} кг`).join(', ')}">
       <defs><linearGradient id="g-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD23F" stop-opacity=".22"/><stop offset="1" stop-color="#FFD23F" stop-opacity="0"/></linearGradient></defs>
@@ -173,7 +174,7 @@ function renderChart(b, s) {
       ${darkSvg}
       <polyline points="${pts}" fill="none" stroke="#FFD23F" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
       ${dots}
-      <text x="${X(lastIdx) - (darkStretch ? 4 : 10)}" y="${Y(s.last.kg) - 14}" text-anchor="end" class="rail__label rail__label--on">${fmtKg(s.last.kg)} кг</text>
+      <text x="${X(lastIdx)}" y="${lastLabelY}" text-anchor="end" paint-order="stroke" stroke="#0b0e18" stroke-width="5" stroke-linejoin="round" class="rail__label rail__label--on">${fmtKg(s.last.kg)} кг</text>
     </svg>`;
 }
 

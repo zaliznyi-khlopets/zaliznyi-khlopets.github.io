@@ -27,7 +27,7 @@ export async function initEvent() {
   const heroes = Math.max(0, Number(ev.heroes) || 0);
 
   if (kg >= goal) {
-    $('[data-ev-title]', card).textContent = `Ціль −${nf.format(goal)}${NBSP}кг пробита! Вагон скинуто, б’ємо рекорд далі`;
+    $('[data-ev-title]', card).textContent = `Ціль −${nf.format(goal)}${NBSP}кг пробита! Весь «Тарпан» зрушено, б’ємо рекорд далі`;
   }
   if (!ev.active) {
     $('[data-ev-badge]', card).textContent = 'Підсумок івенту · Проти антибонусу';

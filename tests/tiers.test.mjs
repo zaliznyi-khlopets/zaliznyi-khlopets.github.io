@@ -30,7 +30,7 @@ test('донатні скіни vip_gold і tarpan_prime відкривають�
   assert.equal(isSkinUnlocked('tarpan_prime', { ...base, donorTier: 'legend' }), true);
 });
 
-test('ціль колективного івенту піднята до 50 000 кг у 3 етапи', () => {
-  assert.equal(EVENT_GOAL_KG, 50000);
-  assert.deepEqual(EVENT_STAGES.map((s) => s.kg), [10000, 25000, 50000]);
+test('ціль колективного івенту піднята до 500 000 кг у 3 етапи', () => {
+  assert.equal(EVENT_GOAL_KG, 500000);
+  assert.deepEqual(EVENT_STAGES.map((s) => s.kg), [100000, 250000, 500000]);
 });

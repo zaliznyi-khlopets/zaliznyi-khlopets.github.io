@@ -87,7 +87,7 @@
         <div class="hero__cta">
           <a class="btn btn--primary" href="/game/" data-track="cta_play">Грати за&nbsp;Кирила <span data-icon="arrow"></span></a>
           <a class="btn btn--secondary" href="#prognoz" data-track="cta_forecast">Вгадати вагу <span data-icon="down"></span></a>
-          <button class="btn btn--secondary btn--support" type="button" data-card-open="hero"><span data-icon="heart"></span>Підтримати Кирила</button>
+          <button class="btn btn--secondary btn--support" type="button" data-card-open="hero"><span data-icon="heart"></span>Підтримати</button>
         </div>
       </div>
     </section>
@@ -97,7 +97,7 @@
       <div class="wrap">
         <div class="section__head reveal">
           <div class="section__title">
-            <span class="section__kicker">01 · ТАБЛО</span>
+            <span class="section__kicker">Табло</span>
             <h2 id="tablo-title" class="h2">Кожен ефір: нова станція</h2>
           </div>
           <p class="lead">Старт: 190&nbsp;кг у&nbsp;Лозовій. Кінцева: нове життя. Табло оновлюється щонеділі, щойно закінчиться ефір.</p>
@@ -129,7 +129,7 @@
       <div class="wrap forecast">
         <div class="section__head reveal">
           <div class="section__title">
-            <span class="section__kicker">02 · ПРОГНОЗ</span>
+            <span class="section__kicker">Прогноз</span>
             <h2 id="prognoz-title" class="h2">Скільки я&nbsp;важитиму у&nbsp;фіналі?</h2>
           </div>
           <p class="lead">Вгадай і&nbsp;закомпостуй квиток. Один прогноз на&nbsp;людину. На&nbsp;того, хто вгадає найточніше, чекає особистий сюрприз від Кирила. Усі ставки, середня вага й&nbsp;топ-10 відкриються після фіналу 3&nbsp;січня.</p>
@@ -195,10 +195,10 @@
       <div class="wrap troute">
         <div class="section__head reveal">
           <div class="section__title">
-            <span class="section__kicker">03 · МАРШРУТ</span>
+            <span class="section__kicker">Маршрут</span>
             <h2 id="marshrut-title" class="h2">Маршрут до&nbsp;фіналу</h2>
           </div>
-          <p class="lead"><b class="troute__name">Домашній рейс.</b> <span data-route-lost hidden>Із&nbsp;табору&nbsp;— додому: я&nbsp;вже скинув <b>0</b> і&nbsp;з&nbsp;колії не&nbsp;сходжу. </span>Тепер зал, харчування й&nbsp;новий одяг&nbsp;— повністю на&nbsp;мені. Кожна гривня штовхає «Тарпан» до&nbsp;фіналу 3&nbsp;січня і&nbsp;відкриває нове в&nbsp;грі для&nbsp;всіх.</p>
+          <p class="lead"><b class="troute__name">Домашній рейс.</b> <span data-route-lost hidden>Із&nbsp;табору додому: я&nbsp;вже скинув <b>0</b> і&nbsp;з&nbsp;колії не&nbsp;сходжу. </span>Тепер зал, харчування й&nbsp;новий одяг повністю на&nbsp;мені. Кожна гривня штовхає «Тарпан» до&nbsp;фіналу 3&nbsp;січня і&nbsp;відкриває нове в&nbsp;грі для&nbsp;всіх.</p>
         </div>
 
         <div class="troute__side" id="banka">
@@ -211,7 +211,14 @@
             <div class="tjar__bar" aria-hidden="true"><i data-route-bar></i></div>
             <p class="tjar__meta" data-route-meta>Ціль 50&nbsp;000&nbsp;₴ до&nbsp;фіналу</p>
             <button class="btn btn--primary btn--block" type="button" data-card-open="jar"><span data-icon="heart"></span>Поповнити банку й&nbsp;сісти на&nbsp;«Тарпан»</button>
-            <p class="tjar__tiers">Оплата в&nbsp;2&nbsp;кліки (картка, Apple Pay, Google Pay, крипто), нік підхоплюється автоматично. Від&nbsp;50&nbsp;₴: іменний квиток · 200&nbsp;₴: нік у&nbsp;3D-грі · 500&nbsp;₴: золотий вагон · 1&nbsp;000&nbsp;₴: скін «VIP Золото» · 2&nbsp;000&nbsp;₴: супер-скін «Прайм» + іменний «Тарпан» + Stories Кирила.</p>
+            <ul class="tjar__tiers-grid" aria-label="Рівні підтримки">
+              <li><b>50&nbsp;₴</b><span>квиток</span></li>
+              <li><b>200&nbsp;₴</b><span>нік у&nbsp;3D-грі</span></li>
+              <li><b>500&nbsp;₴</b><span>золотий вагон</span></li>
+              <li><b>1&nbsp;000&nbsp;₴</b><span>VIP-скін</span></li>
+              <li><b>2&nbsp;000&nbsp;₴</b><span>«Прайм» + Stories</span></li>
+            </ul>
+            <p class="tjar__tiers">Оплата в&nbsp;2&nbsp;кліки (картка, Apple Pay, Google Pay, monobank, крипто), нік підхоплюється автоматично.</p>
           </div>
           <div class="myticket reveal" data-myticket hidden aria-live="polite"></div>
         </div>
@@ -234,21 +241,21 @@
       <div class="wrap game-stack">
         <article class="evcard reveal" data-event hidden aria-labelledby="ev-title">
           <div class="evcard__head">
-            <span class="evcard__badge"><i class="lamp-dot lamp-dot--amber"></i><span data-ev-badge>❄ Різдвяний експрес · Проти антибонусу</span></span>
+            <span class="evcard__badge"><span data-ev-badge>Різдвяний експрес · Проти антибонусу</span></span>
             <span class="label evcard__timer" data-ev-timer></span>
           </div>
-          <h2 id="ev-title" class="h3 evcard__title" data-ev-title>Народні −50&nbsp;000&nbsp;кг · вага цілого вагона</h2>
-          <p class="evcard__lead">На&nbsp;11&nbsp;ефірі мені дали антибонус, але гра триває. Скиньмо вагу реального пасажирського вагона разом!</p>
+          <h2 id="ev-title" class="h3 evcard__title" data-ev-title>Народні −500&nbsp;000&nbsp;кг · вага цілого «Тарпана»</h2>
+          <p class="evcard__lead">На&nbsp;11&nbsp;ефірі мені дали антибонус, але гра триває. Скиньмо вагу цілого потяга «Тарпан» разом!</p>
           <div class="evcard__meter">
             <div class="evcard__nums">
               <strong data-ev-kg>−0&nbsp;кг</strong>
-              <span data-ev-goal>із 50&nbsp;000&nbsp;кг</span>
+              <span data-ev-goal>із 500&nbsp;000&nbsp;кг</span>
             </div>
             <div class="evcard__bar" aria-hidden="true"><i data-ev-bar></i></div>
             <div class="evcard__stages" data-ev-stages aria-hidden="true">
-              <span data-stage="10000">10 т · розгін</span>
-              <span data-stage="25000">25 т · пів вагона</span>
-              <span data-stage="50000">50 т · вагон</span>
+              <span data-stage="100000">100 т · локомотив</span>
+              <span data-stage="250000">250 т · пів складу</span>
+              <span data-stage="500000">500 т · «Тарпан»</span>
             </div>
             <p class="evcard__meta" data-ev-meta>Рахуємо забіги…</p>
           </div>
@@ -261,7 +268,7 @@
 
         <div class="game-teaser reveal">
           <div class="game-teaser__text">
-            <span class="section__kicker">04 · ПОЇЗД 102</span>
+            <span class="section__kicker">Поїзд 102</span>
             <h2 id="gra-title" class="h2">Тепер за&nbsp;мене можна пограти</h2>
             <p class="lead">Нічний перекус у&nbsp;депо і&nbsp;втеча від тренера по&nbsp;дахах потягів. Тут вага замість очок: що менше, то краще.</p>
             <ul class="stations" aria-label="Маршрут гри">
@@ -278,7 +285,7 @@
       <div class="wrap">
         <div class="section__head reveal">
           <div class="section__title">
-            <span class="section__kicker">05 · РЕЙС ДНЯ</span>
+            <span class="section__kicker">Рейс дня</span>
             <h2 id="rekordy-title" class="h2">Рейс дня: хто скинув найбільше</h2>
           </div>
           <p class="lead">Одна траса для всіх на&nbsp;добу. Опівночі новий рейс.</p>
@@ -301,7 +308,7 @@
       <div>
         <p class="h3">Пиши, підписуйся, ганяй мене далі</p>
         <ul class="socials" data-socials></ul>
-        <p class="footer__route"><a href="#banka" data-card-open="footer">Поповнити банку «На&nbsp;нове життя»</a></p>
+        <p class="footer__route"><a href="#banka" data-card-open="footer"><span data-icon="heart"></span>Поповнити банку «На&nbsp;нове життя»</a></p>
       </div>
     </div>
     <div class="wrap">
@@ -335,7 +342,7 @@
 
   <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
   <dialog class="sheet" data-sheet aria-labelledby="sheet-title">
-    <div class="sheet__inner">
+    <div class="sheet__inner" tabindex="-1">
       <div class="sheet__head">
         <p class="h3" id="sheet-title">Картинка для&nbsp;сторіс</p>
         <button class="icon-btn" type="button" data-sheet-close aria-label="Закрити"><span data-icon="close"></span></button>

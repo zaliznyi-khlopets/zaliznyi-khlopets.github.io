@@ -15,12 +15,12 @@ export function tierAtLeast(tier, min) {
   return (TIER_RANK[tier] || 0) >= (TIER_RANK[min] || 99);
 }
 
-/** Колективний івент «Вага цілого вагона»: 50 000 кг у 3 етапи. */
-export const EVENT_GOAL_KG = 50000;
+/** Колективний івент «Вага цілого „Тарпана“»: 500 000 кг у 3 етапи. */
+export const EVENT_GOAL_KG = 500000;
 export const EVENT_STAGES = [
-  { kg: 10000, label: '10 т · Розгін' },
-  { kg: 25000, label: '25 т · Пів вагона' },
-  { kg: 50000, label: '50 т · Цілий вагон' },
+  { kg: 100000, label: '100 т · Локомотив' },
+  { kg: 250000, label: '250 т · Пів складу' },
+  { kg: 500000, label: '500 т · Весь «Тарпан»' },
 ];
 
 export const JAR = {

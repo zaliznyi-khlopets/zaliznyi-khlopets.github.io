@@ -183,7 +183,7 @@ const mock = {
   getEvent: async () => ({
     ok: true, id: 'antibonus_ep11', active: true,
     starts_at: '2026-12-17T00:00:00+02:00', ends_at: '2026-12-21T23:59:59+02:00',
-    server_time: new Date().toISOString(), goal_kg: 50000, total_kg: 1842, runs: 47, players: 21, heroes: 8,
+    server_time: new Date().toISOString(), goal_kg: 500000, total_kg: 74567, runs: 337, players: 147, heroes: 127,
   }),
   checkNick: async (nick) => (/хуй|бля|пизд|fuck/i.test(nick) ? { error: 'nick_rejected' } : { nick: nick.trim().replace(/\s+/g, ' ') }),
 };
