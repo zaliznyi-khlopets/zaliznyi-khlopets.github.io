@@ -35,7 +35,7 @@ export function resolveJunkCollision({ boostT = 0, ironT = 0 } = {}) {
   return 'harm';
 }
 
-export const MAX_RUN_KG = 5000;
+export const MAX_RUN_KG = 50000;
 
 /** Плавне ускладнення Експресу після 2-го кола (швидкість, частота й сила босів, помірний ріст множника кг). */
 export function expressDifficulty(lap = 0, d = 0) {

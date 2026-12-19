@@ -192,6 +192,24 @@ export function validatePost(post, opts = {}) {
     }
   }
 
+  if (Array.isArray(post.platforms) && post.platforms.some((p) => p === 'threads' || p === 'instagram' || p === 'facebook')) {
+    const rapidLossRx = /(скинути|скинув|скидаємо|схуднути|схуд)\s+[\d\s.,]+\s*кг\s+за\s+(тиждень|день|добу|один\s+забіг|забіг)/iu;
+    for (const txt of textParts) {
+      if (rapidLossRx.test(txt)) {
+        errors.push('Meta weight-loss moderation risk: avoid rapid kg loss phrases');
+        break;
+      }
+    }
+    if (post.platforms.includes('threads')) {
+      for (const txt of textParts) {
+        if (/#схуднення(?![\p{L}\p{N}_])/iu.test(txt)) {
+          errors.push('Threads moderation risk: avoid #схуднення hashtag');
+          break;
+        }
+      }
+    }
+  }
+
   const nda = opts.ndaRegex;
   if (nda) {
     const rx = nda instanceof RegExp ? nda : new RegExp(String(nda), 'iu');

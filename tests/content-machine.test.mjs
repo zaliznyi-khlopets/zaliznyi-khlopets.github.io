@@ -14,7 +14,7 @@ const VALID_POST = {
   slug: 'ep11-wanted',
   platforms: ['instagram', 'threads', 'youtube'],
   title: 'Скинув 5 кг і вилетів через антибонус? 11 випуск Зважені та щасливі',
-  caption: 'Скинув 5 кг на зважуванні в 11 випуску.\n\n#зваженітащасливі #зваженітащасливі2026 #залізнийхлопець #стб #схуднення',
+  caption: 'Скинув 5 кг на зважуванні в 11 випуску.\n\n#зваженітащасливі #зваженітащасливі2026 #залізнийхлопець #стб #kyrylosite',
   first_comment: 'Гра і прогнози на фінал на kyrylo.site, посилання в шапці.',
   scheduled_at: '2026-12-18T17:00:00Z',
 };
@@ -327,4 +327,37 @@ test('publishInstagramReel не падає при помилці 400 на пер
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test('validatePost блокує тригери Meta по швидкому схудненню та #схуднення в Threads', () => {
+  const r1 = validatePost({
+    ...VALID_POST,
+    platforms: ['threads'],
+    caption: 'Скинути 5 кг за тиждень і вилетіти через антибонус',
+  });
+  assert.equal(r1.ok, false);
+  assert.match(r1.errors.join(' '), /weight-loss moderation risk/i);
+
+  const r2 = validatePost({
+    ...VALID_POST,
+    platforms: ['instagram'],
+    caption: 'Хто зможе скинути 45 кг за один забіг?',
+  });
+  assert.equal(r2.ok, false);
+  assert.match(r2.errors.join(' '), /weight-loss moderation risk/i);
+
+  const r3 = validatePost({
+    ...VALID_POST,
+    platforms: ['threads'],
+    caption: 'Новий рекорд у 3D-грі! #схуднення',
+  });
+  assert.equal(r3.ok, false);
+  assert.match(r3.errors.join(' '), /#схуднення/i);
+
+  const rClean = validatePost({
+    ...VALID_POST,
+    platforms: ['threads'],
+    caption: 'Dashuliazagika і Ліля пробігли 30+ км і вперлись у стелю 5 000! Нова планка 50 000.',
+  });
+  assert.equal(rClean.ok, true);
 });
