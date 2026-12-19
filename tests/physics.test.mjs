@@ -8,6 +8,9 @@ import {
   resolveBridgeWind,
   resolvePowerSwitch,
   resolveChoiceGate,
+  resolveBridgeGap,
+  resolveLightningStrike,
+  evalRoofKing,
   expressHeartCap,
   ironWillTuning,
   MAX_RUN_KG,
@@ -100,6 +103,27 @@ test('ідеальна стрілка і подвійні ворота вибо�
 
   const riskWithBoard = resolveChoiceGate('risk', { hasBoard: true });
   assert.equal(riskWithBoard.grant, 'magnet');
+});
+
+test('обрив мосту, блискавки (перевантаження броні) і Король дахів працюють коректно', () => {
+  assert.equal(resolveBridgeGap({ y: 2.2 }).outcome, 'cleared');
+  assert.equal(resolveBridgeGap({ jetpackT: 1 }).outcome, 'cleared');
+  assert.equal(resolveBridgeGap({ ironT: 1 }).outcome, 'iron_clear');
+  assert.equal(resolveBridgeGap({ boardT: 1 }).outcome, 'board_save');
+  assert.equal(resolveBridgeGap({ shieldT: 1 }).outcome, 'shield_save');
+  assert.equal(resolveBridgeGap({ y: 0 }).outcome, 'crash');
+
+  assert.deepEqual(
+    resolveLightningStrike({ playerLane: 1, strikeLane: 1, ironT: 2 }),
+    { outcome: 'overload', kgBonus: 5.0, willBonus: 0, ironExtend: 2.0 },
+  );
+  assert.equal(resolveLightningStrike({ playerLane: 0, strikeLane: 1 }).outcome, 'dodge');
+  assert.equal(resolveLightningStrike({ playerLane: 0, strikeLane: 2 }).outcome, 'safe');
+  assert.equal(resolveLightningStrike({ playerLane: 1, strikeLane: 1, boardT: 2 }).outcome, 'board_save');
+  assert.equal(resolveLightningStrike({ playerLane: 1, strikeLane: 1 }).outcome, 'zap');
+
+  assert.deepEqual(evalRoofKing(2), { active: false, streak: 2, kgBonusMult: 1.0 });
+  assert.deepEqual(evalRoofKing(3), { active: true, streak: 3, kgBonusMult: 1.5 });
 });
 
 test('анти-безсмертя: ліміт сердець і баланс Залізного режиму стискаються по колах', () => {

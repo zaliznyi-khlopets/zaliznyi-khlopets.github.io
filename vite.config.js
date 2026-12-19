@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 const SCHEMA_VERSION = 3;
 const stampUtc = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
 const BUILD_ID = process.env.BUILD_ID || `${APP_VERSION}-${stampUtc()}`;
