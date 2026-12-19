@@ -84,7 +84,7 @@
       <div class="powers" id="powers"></div>
       <div class="perkpills" id="perkPills" hidden aria-label="Активні перки"></div>
     </div>
-    <button class="parrybtn" id="parryBtn" type="button" hidden aria-label="Відбити атаку боса">⚡ ВІДБИТИ!</button>
+    <button class="parrybtn" id="parryBtn" type="button" hidden aria-label="Відбити атаку боса"><span data-icon="bolt"></span>ВІДБИТИ!</button>
     <button class="willbtn" id="willBtn" type="button" hidden aria-label="Залізна воля">
       <span class="willbtn__fill" id="willFill"></span>
       <span class="willbtn__txt" id="willLabel">ВОЛЯ 0%</span>
@@ -161,7 +161,7 @@
     <header class="topbar">
       <a class="brand" href="/" aria-label="Залізний хлопець — на головну"><img src="/mark.svg" width="32" height="32" alt=""><span>Залізний хлопець</span></a>
       <div class="topbar__actions">
-        <button class="topbar__pwa" type="button" id="installStartBtn" hidden><span aria-hidden="true">📲</span><span>Додаток</span></button>
+        <button class="topbar__pwa" type="button" id="installStartBtn" hidden><span data-icon="phone"></span><span>Додаток</span></button>
         <button class="icon-btn" type="button" data-sound aria-pressed="false" aria-label="Звук"><span data-icon="soundOff"></span></button>
       </div>
     </header>
@@ -177,7 +177,7 @@
         </div>
         <div class="rookie" id="rookieBox">
           <button class="rookie__btn" type="button" id="rookieToggle" aria-pressed="true">
-            <span class="rookie__lead"><b id="rookieTitle">🌱 Режим новачка</b><span id="rookieSub">+1 Друге дихання · спокійніший темп · підказки босів</span></span>
+            <span class="rookie__lead"><b id="rookieTitle"><span class="rookie__ico" data-icon="shield"></span>Режим новачка</b><span id="rookieSub">+1 Друге дихання · спокійніший темп · підказки босів</span></span>
             <span class="rookie__pill" id="rookiePill">УВІМК</span>
           </button>
         </div>
@@ -279,7 +279,7 @@
           <button class="btn btn--secondary btn--sm" type="button" id="shareLink"><span data-icon="ticket"></span>Кинути виклик</button>
         </div>
         <p class="record__msg" id="shareMsg" role="status"></p>
-        <button class="btn btn--secondary btn--sm btn--block endcard__install" type="button" id="installAppBtn" hidden>📲 Додати гру на&nbsp;головний екран</button>
+        <button class="btn btn--secondary btn--sm btn--block endcard__install" type="button" id="installAppBtn" hidden><span data-icon="phone"></span>Додати гру на&nbsp;головний екран</button>
         <p class="endcard__route" id="endRoute" hidden><span id="endRouteText"></span> <a href="/#banka" id="endRouteLink">Сісти на&nbsp;потяг</a></p>
       </div>
       <div class="endcard__ach" id="endAch" hidden></div>

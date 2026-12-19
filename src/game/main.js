@@ -197,7 +197,9 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if (!btn) return;
     btn.setAttribute('aria-pressed', rookieOn);
     if ($('rookiePill')) $('rookiePill').textContent = rookieOn ? 'УВІМК' : 'ВИМК';
-    if ($('rookieTitle')) $('rookieTitle').textContent = rookieOn ? '🌱 Режим новачка' : '🔥 Стандартний режим';
+    if ($('rookieTitle')) $('rookieTitle').innerHTML = rookieOn
+      ? `<span class="rookie__ico" aria-hidden="true">${icons.shield}</span>Режим новачка`
+      : `<span class="rookie__ico" aria-hidden="true">${icons.bolt}</span>Стандартний режим`;
     if ($('rookieSub')) {
       $('rookieSub').textContent = rookieOn
         ? (rookiePref === null && depot.runs < ROOKIE_RUNS
@@ -227,7 +229,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const goal = Math.max(1, Number(eventState.goal_kg) || EVENT_GOAL_KG);
     const kg = Math.max(0, Math.round(Number(eventState.total_kg) || 0));
     const pct = Math.min(100, (kg / goal) * 100);
-    const evTitle = WINTER ? '❄ Різдвяний експрес · Проти антибонусу' : 'Івент до 21.12 · Проти антибонусу';
+    const evTitle = WINTER ? 'Різдвяний експрес · Проти антибонусу' : 'Івент до 21.12 · Проти антибонусу';
     box.innerHTML = `<div class="evbox__top"><b>${evTitle}</b><span>−${nf.format(kg)} / ${nf.format(goal)} кг</span></div><div class="evbox__bar" aria-hidden="true"><i style="transform:scaleX(${(pct / 100).toFixed(4)})"></i></div><p class="evbox__hint">Скинь ≥ 45 кг → золотий штамп у сторіс · Топ-3 дня в Stories Кирила</p>`;
     box.hidden = false;
   };

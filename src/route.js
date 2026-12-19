@@ -134,8 +134,8 @@ function renderPax(r) {
       : x.tier === 'vip' ? ': VIP-машиніст у 3D-грі'
       : x.tier === 'gold' ? ': Золотий вагон у грі'
       : x.tier === 'wagon' ? ': нік на розтяжці над коліями в грі' : '';
-    const badge = x.tier === 'legend' ? `<span class="pax__role">👑 Головний спонсор</span>`
-      : x.tier === 'vip' ? `<span class="pax__tag" aria-hidden="true">★</span>`
+    const badge = x.tier === 'legend' ? `<span class="pax__role">${icons.crown} Головний спонсор</span>`
+      : x.tier === 'vip' ? `<span class="pax__tag" aria-hidden="true">${icons.star}</span>`
       : tierAtLeast(x.tier, 'wagon') ? `<span class="pax__tag">${icons.train}<span class="sr-only">нік на розтяжці в грі</span></span>` : '';
     return `<li class="pax__item${cls}" title="${esc(x.nick)}${title}">
       <span class="pax__seat">№${x.seat}</span><span class="pax__nick">${esc(x.nick)}</span>${badge}</li>`;
@@ -192,9 +192,9 @@ function renderMyTicket() {
       <p class="pass__nick" title="${esc(t.nick)}">${esc(t.nick)}</p>
       <dl class="pass__grid"><div><dt class="label">Вагон</dt><dd>${wagon}</dd></div><div><dt class="label">Місце</dt><dd>${place}</dd></div><div><dt class="label">Посадка</dt><dd>${esc(stationName(t.station))}</dd></div></dl>
       <p class="pass__tier">${icons.train}<span>${{
-        legend: `👑 Головний спонсор · супер-скін «Прайм» + іменний «Тарпан» у${NB}грі`,
-        vip: `★ VIP-машиніст · скін «VIP Золото» + золота розтяжка у${NB}грі`,
-        gold: `✨ Золотий вагон · золота розтяжка у${NB}3D-грі та золота картка`,
+        legend: `Головний спонсор · супер-скін «Прайм» + іменний «Тарпан» у${NB}грі`,
+        vip: `VIP-машиніст · скін «VIP Золото» + золота розтяжка у${NB}грі`,
+        gold: `Золотий вагон · золота розтяжка у${NB}3D-грі та золота картка`,
         wagon: `Почесний пасажир. Твій нік на${NB}розтяжці над коліями в${NB}грі`,
       }[t.tier] || 'Почесний пасажир'}</span></p>
       <div class="ticket__perf" aria-hidden="true"></div>

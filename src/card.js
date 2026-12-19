@@ -29,13 +29,14 @@ function readLocalNick() {
 }
 
 function perkPreview(sum) {
-  if (!sum) return `Обери суму або впиши свою · від${NB}${TIERS.wagon}${NB}₴ нік у${NB}грі, від${NB}${fmtSum(TIERS.legend)}${NB}₴ супер-скін «Прайм»`;
-  if (sum >= TIERS.legend) return '👑 Головний спонсор: супер-скін «Прайм» + іменний «Тарпан» + VIP у списку + Stories Кирила';
-  if (sum >= TIERS.vip) return '★ VIP-машиніст: ексклюзивний скін «VIP Золото» в Депо + золота розтяжка у 3D-грі';
-  if (sum >= TIERS.gold) return '✨ Золотий вагон: золота розтяжка над коліями + золота картка-квиток для Stories';
-  if (sum >= TIERS.wagon) return '🚆 Вагон підтримки: твій нік на розтяжках над коліями у 3D-грі';
-  if (sum >= TIERS.honor) return '🎫 Почесний пасажир: іменний квиток + значок біля ніку в рекордах';
-  return `💚 Додає кілометри у маршрут! Від${NB}${TIERS.honor}${NB}₴ — іменний квиток`;
+  const row = (ico, text) => `<span class="card-perk__ico">${ico}</span><span>${text}</span>`;
+  if (!sum) return row(icons.ticket, `Обери суму або впиши свою · від${NB}${TIERS.wagon}${NB}₴ нік у${NB}грі, від${NB}${fmtSum(TIERS.legend)}${NB}₴ супер-скін «Прайм»`);
+  if (sum >= TIERS.legend) return row(icons.crown, 'Головний спонсор: супер-скін «Прайм» + іменний «Тарпан» + VIP у списку + Stories Кирила');
+  if (sum >= TIERS.vip) return row(icons.star, 'VIP-машиніст: ексклюзивний скін «VIP Золото» в Депо + золота розтяжка у 3D-грі');
+  if (sum >= TIERS.gold) return row(icons.sparkles, 'Золотий вагон: золота розтяжка над коліями + золота картка-квиток для Stories');
+  if (sum >= TIERS.wagon) return row(icons.train, 'Вагон підтримки: твій нік на розтяжках над коліями у 3D-грі');
+  if (sum >= TIERS.honor) return row(icons.ticket, 'Почесний пасажир: іменний квиток + значок біля ніку в рекордах');
+  return row(icons.heart, `Додає кілометри у маршрут! Від${NB}${TIERS.honor}${NB}₴: іменний квиток`);
 }
 
 /** Скопіювати текст: Clipboard API, далі execCommand зі схованого поля (вбудовані браузери Instagram/TikTok). */
@@ -87,10 +88,13 @@ function buildMonoUrl(sum, ticket, liveNick) {
 }
 
 function renderPresets() {
-  return `<div class="card-sums" role="group" aria-label="Скільки переказати">${PRESETS.map((p) => `
-    <button class="card-sum${p.hot ? ' card-sums__hot' : ''}${p.vip ? ' card-sums__vip' : ''}" type="button" data-sum="${p.sum}" aria-pressed="${p.sum === selectedSum}">
-      <b>${fmtSum(p.sum)}${NB}₴</b><span>${p.note}</span>
-    </button>`).join('')}</div>
+  return `<div class="card-sums" role="group" aria-label="Скільки переказати">${PRESETS.map((p) => {
+    const body = p.vip
+      ? `<span class="card-sums__vip-txt"><b>${fmtSum(p.sum)}${NB}₴</b><span>${p.note}</span></span><span class="card-sums__vip-ico" aria-hidden="true">${icons.crown}</span>`
+      : `<b>${fmtSum(p.sum)}${NB}₴</b><span>${p.note}</span>`;
+    return `
+    <button class="card-sum${p.hot ? ' card-sums__hot' : ''}${p.vip ? ' card-sums__vip' : ''}" type="button" data-sum="${p.sum}" aria-pressed="${p.sum === selectedSum}">${body}</button>`;
+  }).join('')}</div>
     <label class="card-custom" data-sum-custom-wrap>
       <span class="card-custom__label">Своя сума</span>
       <input class="card-custom__input" type="number" inputmode="numeric" min="10" max="100000" step="10" placeholder="напр. 350" autocomplete="off" data-sum-custom>
@@ -116,7 +120,7 @@ async function ensureTicketForNick(rawNick) {
   }
   const existing = myTicket.get();
   if (existing?.code && existing.nick?.toLowerCase() === clean.toLowerCase()) {
-    setIdStatus(`✓ Код ${existing.code} підставиться в Donatello сам`, 'ok');
+    setIdStatus(`✓ Код ${existing.code} підставиться автоматично`, 'ok');
     syncDirectLink();
     return existing;
   }
@@ -137,7 +141,7 @@ async function ensureTicketForNick(rawNick) {
     myTicket.set(saved);
     window.dispatchEvent(new CustomEvent('zk:ticket-updated'));
     try { localStorage.setItem('zk:nick', JSON.stringify(t.nick)); } catch { /* приватний режим */ }
-    setIdStatus(`✓ Код ${t.code} підставиться в Donatello сам`, 'ok');
+    setIdStatus(`✓ Код ${t.code} підставиться автоматично`, 'ok');
     renderTicketBar();
     syncDirectLink();
     return saved;
@@ -147,7 +151,7 @@ async function ensureTicketForNick(rawNick) {
       nick_chars: 'У ніку є недозволені символи',
       nick_too_long: 'Нік до 20 символів',
       rate_limited: 'Можна донатити: нік все одно підхопиться автоматично',
-    }[e?.code] || 'Нік підхопиться в Donatello автоматично';
+    }[e?.code] || 'Нік підхопиться автоматично';
     setIdStatus(msg, e?.code === 'nick_rejected' || e?.code === 'nick_chars' || e?.code === 'nick_too_long' ? 'err' : '');
     syncDirectLink();
     return null;
@@ -180,33 +184,38 @@ function build() {
       <p class="card-num__digits" data-card-num translate="no">${groups.replace(/ /g, '<i> </i>')}</p>
       <button class="btn ${hasDirect ? 'btn--secondary' : 'btn--primary'} btn--block" type="button" data-card-copy>${icons.ticket}<span data-card-copy-text>Скопіювати номер</span></button>
     </div>`;
-  const monoBtn = JAR?.url ? `<a class="btn btn--secondary btn--block card-direct__mono" href="${JAR.url}" target="_blank" rel="noopener" data-pay-mono>
-        <span aria-hidden="true">🐾</span><span data-mono-label>Монобанк · ${fmtSum(selectedSum)}${NB}₴ (відкриє додаток)</span>
-      </a>` : '';
+  const monoBtn = JAR?.url ? `<a class="btn btn--block card-direct__mono" href="${JAR.url}" target="_blank" rel="noopener" data-pay-mono>
+      <span class="mono-lockup" translate="no">
+        <span class="mono-word">mono</span>
+        <span class="mono-pay-pill">Pay</span>
+      </span>
+      <span class="mono-sep" aria-hidden="true"></span>
+      <span class="mono-sum" data-mono-label>${fmtSum(selectedSum)}${NB}₴</span>
+    </a>` : '';
   const directBox = hasDirect ? `<div class="card-direct">
       <a class="btn btn--primary btn--block card-direct__btn" href="${PAY.url}" target="_blank" rel="noopener" data-pay-direct>
         ${icons.heart}<span data-pay-label>Підтримати · ${fmtSum(selectedSum)}${NB}₴</span>
       </a>
       ${monoBtn}
-      <p class="sheet__hint card-direct__sub">Картка · Apple Pay · Google Pay · крипто</p>
+      <p class="sheet__hint card-direct__sub">Apple Pay · Google Pay · monobank · крипто</p>
     </div>` : '';
 
-  dlg.innerHTML = `<div class="sheet__inner">
+  dlg.innerHTML = `<div class="sheet__inner" tabindex="-1">
     <div class="sheet__head">
       <p class="h3" id="card-title">Підтримати Кирила</p>
       <button class="icon-btn" type="button" data-card-close aria-label="Закрити">${icons.close}</button>
     </div>
     <p class="card-sheet__lead">Дякую за${NB}підтримку! Кожна гривня штовхає «Тарпан» і${NB}відкриває плюшки в${NB}грі.</p>
     ${renderPresets()}
-    ${directBox}
-    ${hasDirect ? '' : cardBox}
     <div class="card-nick">
       <label class="card-custom" data-card-nick-wrap>
         <span class="card-custom__label">Твій нік</span>
-        <input class="card-nick__input" type="text" maxlength="20" placeholder="у 3D-гру (необов’язково)" autocomplete="nickname" data-card-nick>
+        <input class="card-nick__input" type="text" maxlength="20" placeholder="у 3D-гру (необов’язково)" autocomplete="nickname" spellcheck="false" data-card-nick>
       </label>
       <p class="card-id-status" data-card-id-status role="status" aria-live="polite"></p>
     </div>
+    ${directBox}
+    ${hasDirect ? '' : cardBox}
     <div class="card-ticket-bar" data-card-step3 hidden></div>
     <p class="card-toast" data-card-toast role="status" aria-live="polite"></p>
   </div>`;
@@ -219,7 +228,7 @@ function build() {
     if (e.target.closest('[data-pay-direct]')) {
       if (selectedSum > 0 && selectedSum < 10) {
         e.preventDefault();
-        toast(`Мінімальна сума — 10${NB}₴`);
+        toast(`Мінімальна сума: 10${NB}₴`);
         dlg.querySelector('[data-sum-custom]')?.focus();
         return;
       }
@@ -231,7 +240,7 @@ function build() {
     if (e.target.closest('[data-pay-mono]')) {
       if (selectedSum > 0 && selectedSum < 10) {
         e.preventDefault();
-        toast(`Мінімальна сума — 10${NB}₴`);
+        toast(`Мінімальна сума: 10${NB}₴`);
         dlg.querySelector('[data-sum-custom]')?.focus();
         return;
       }
@@ -288,7 +297,7 @@ function selectSum(sum) {
 function syncDirectLink() {
   const a = dlg?.querySelector('[data-pay-direct]');
   const perk = dlg?.querySelector('[data-card-perk]');
-  if (perk) perk.textContent = perkPreview(selectedSum);
+  if (perk) perk.innerHTML = perkPreview(selectedSum);
   if (!a) return;
   a.href = buildPayUrl(selectedSum, myTicket.get(), currentNickValue());
   const lbl = dlg.querySelector('[data-pay-label]');
@@ -297,7 +306,7 @@ function syncDirectLink() {
   if (mono) {
     mono.href = buildMonoUrl(selectedSum, myTicket.get(), currentNickValue());
     const monoLbl = dlg.querySelector('[data-mono-label]');
-    if (monoLbl) monoLbl.textContent = selectedSum > 0 ? `Монобанк · ${fmtSum(selectedSum)}${NB}₴ (відкриє додаток)` : 'Монобанк · вільна сума';
+    if (monoLbl) monoLbl.textContent = selectedSum > 0 ? `${fmtSum(selectedSum)}${NB}₴` : 'вільна сума';
   }
 }
 
@@ -339,7 +348,7 @@ export function openCard({ from = 'site' } = {}) {
   syncDirectLink();
   if (initialNick) {
     if (t?.code && t.nick?.toLowerCase() === initialNick.toLowerCase()) {
-      setIdStatus(`✓ Код ${t.code} підставиться в Donatello сам`, 'ok');
+      setIdStatus(`✓ Код ${t.code} підставиться автоматично`, 'ok');
     } else {
       ensureTicketForNick(initialNick);
     }
@@ -347,7 +356,10 @@ export function openCard({ from = 'site' } = {}) {
     setIdStatus('Впиши нік, щоб потрапити у 3D-гру і список (можна й анонімно)');
   }
   dlg.querySelector('[data-card-toast]').removeAttribute('data-on');
-  if (!dlg.open) dlg.showModal();
+  if (!dlg.open) {
+    dlg.showModal();
+    dlg.querySelector('.sheet__inner')?.focus({ preventScroll: true });
+  }
   track('jar_open', { from });
   return dlg;
 }
