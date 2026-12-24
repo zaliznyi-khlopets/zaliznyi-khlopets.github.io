@@ -1,8 +1,8 @@
 // Кирилл (kirill.glb — по скану, S3b) и вымышленный тренер (coach.glb — прежняя мультяшная модель S3 с обычным лицом):
 // худой (heavy = 0), красный костюм, кепка, свисток. Скелет и клипы у обоих одинаковые.
 import {
-  AnimationMixer, LoopOnce, Mesh, Group, CylinderGeometry, SphereGeometry, BoxGeometry, ConeGeometry, TorusGeometry,
-  MeshStandardMaterial, PlaneGeometry, MeshBasicMaterial, AdditiveBlending, MathUtils, Color, Vector3,
+  AnimationMixer, LoopOnce, Mesh, Group, ConeGeometry, TorusGeometry,
+  PlaneGeometry, MeshBasicMaterial, AdditiveBlending, MathUtils, Color, Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -37,64 +37,60 @@ export async function loadHeroes(url, onProgress) {
   return { kirill: new Actor(gltf.scene, gltf.animations), coach: makeCoach(coach) };
 }
 
-function makeSantaHat(colorHex = 0xd92626) {
-  const hat = new Group();
-  const fur = new MeshStandardMaterial({ color: '#F4F7FF', roughness: 0.72 });
-  const fabric = new MeshStandardMaterial({ color: colorHex, roughness: 0.56 });
-  const rim = new Mesh(new TorusGeometry(0.165, 0.042, 8, 18), fur);
-  rim.rotation.x = Math.PI / 2;
-  const cone = new Mesh(new ConeGeometry(0.16, 0.36, 14), fabric);
-  cone.position.set(0, 0.17, -0.02);
-  cone.rotation.set(-0.24, 0, -0.18);
-  const pom = new Mesh(new SphereGeometry(0.055, 10, 8), fur);
-  pom.position.set(-0.06, 0.34, -0.10);
-  hat.add(rim, cone, pom);
-  return hat;
-}
-
-function makeCrown() {
-  const crown = new Group();
-  const gold = new MeshStandardMaterial({ color: '#FFD23F', metalness: 0.9, roughness: 0.14, emissive: '#664400' });
-  const gemMat = new MeshStandardMaterial({ color: '#00F5D4', metalness: 0.2, roughness: 0.1, emissive: '#00F5D4', emissiveIntensity: 1.5 });
-  const base = new Mesh(new TorusGeometry(0.155, 0.024, 8, 24), gold);
-  base.rotation.x = Math.PI / 2;
-  crown.add(base);
-  const spikeGeo = new ConeGeometry(0.042, 0.13, 6);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-    const sp = new Mesh(spikeGeo, gold);
-    sp.position.set(Math.cos(a) * 0.14, 0.065, Math.sin(a) * 0.14);
-    crown.add(sp);
-  }
-  const gem = new Mesh(new SphereGeometry(0.032, 10, 8), gemMat);
-  gem.position.set(0, 0.035, 0.155);
-  crown.add(gem);
-  crown.visible = false;
-  return crown;
-}
-
 function makePrimeAura() {
   const g = new Group();
   const r1 = new Mesh(
-    new TorusGeometry(0.72, 0.02, 8, 36),
-    new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }),
+    new TorusGeometry(0.70, 0.016, 8, 40), // vfx-only
+    new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.56, blending: AdditiveBlending, depthWrite: false }),
   );
-  r1.rotation.set(Math.PI * 0.42, 0.25, 0);
-  r1.position.y = 0.72;
+  r1.rotation.set(Math.PI * 0.40, 0.28, 0);
+  r1.position.y = 0.78;
   const r2 = new Mesh(
-    new TorusGeometry(0.84, 0.018, 8, 36),
-    new MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false }),
+    new TorusGeometry(0.84, 0.014, 8, 40), // vfx-only
+    new MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.52, blending: AdditiveBlending, depthWrite: false }),
   );
-  r2.rotation.set(-Math.PI * 0.38, -0.3, 0);
-  r2.position.y = 0.82;
+  r2.rotation.set(-Math.PI * 0.36, -0.32, 0);
+  r2.position.y = 0.88;
+  const baseRing = new Mesh(
+    new TorusGeometry(0.62, 0.011, 6, 40), // vfx-only
+    new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.42, blending: AdditiveBlending, depthWrite: false }),
+  );
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.y = 0.05;
   const disc = new Mesh(
-    new PlaneGeometry(2.7, 2.7),
-    new MeshBasicMaterial({ map: GLOW, color: '#00F5D4', transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false }),
+    new PlaneGeometry(2.35, 2.35), // vfx-only
+    new MeshBasicMaterial({ map: GLOW, color: '#00BFA6', transparent: true, opacity: 0.28, blending: AdditiveBlending, depthWrite: false }),
   );
   disc.rotation.x = -Math.PI / 2;
-  disc.position.y = 0.04;
-  g.add(r1, r2, disc);
-  g.userData = { r1, r2, disc };
+  disc.position.y = 0.035;
+  g.add(r1, r2, baseRing, disc);
+  g.userData = { r1, r2, baseRing, disc };
+  g.visible = false;
+  return g;
+}
+
+function makeVipHalo() {
+  const g = new Group();
+  const outer = new Mesh(
+    new TorusGeometry(0.66, 0.014, 8, 40), // vfx-only
+    new MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.62, blending: AdditiveBlending, depthWrite: false }),
+  );
+  outer.rotation.x = Math.PI / 2;
+  outer.position.y = 0.05;
+  const inner = new Mesh(
+    new TorusGeometry(0.56, 0.009, 6, 36), // vfx-only
+    new MeshBasicMaterial({ color: '#FFE999', transparent: true, opacity: 0.40, blending: AdditiveBlending, depthWrite: false }),
+  );
+  inner.rotation.set(Math.PI * 0.44, 0.18, 0);
+  inner.position.y = 0.72;
+  const disc = new Mesh(
+    new PlaneGeometry(2.05, 2.05), // vfx-only
+    new MeshBasicMaterial({ map: GLOW, color: '#E8A818', transparent: true, opacity: 0.26, blending: AdditiveBlending, depthWrite: false }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.035;
+  g.add(outer, inner, disc);
+  g.userData = { outer, inner, disc };
   g.visible = false;
   return g;
 }
@@ -140,6 +136,7 @@ function makeJetpackVfx() {
 let railSkatePromise = null;
 let jetpackPromise = null;
 let ironArmorPromise = null;
+let heroPropsPromise = null;
 
 function prepareGearModel(root, neonNames, accentNames = []) {
   const neonMats = [];
@@ -195,6 +192,14 @@ export function loadIronArmor(url = '/models/iron_armor.glb') {
   return ironArmorPromise;
 }
 
+export function loadHeroProps(url = '/models/hero_props.glb') {
+  if (!heroPropsPromise) {
+    const loader = new GLTFLoader();
+    heroPropsPromise = loader.loadAsync(url).then((gltf) => gltf.scene);
+  }
+  return heroPropsPromise;
+}
+
 class Actor {
   constructor(root, clips, { hat = true } = {}) {
     this.object = new Group();
@@ -241,11 +246,28 @@ class Actor {
     });
     if (hat && this.headBone) {
       if (WINTER) {
-        this.santaHat = makeSantaHat(0xd92626);
+        this.santaHat = new Group();
         this.object.add(this.santaHat);
       }
-      this.crown = makeCrown();
+      this.crown = new Group();
+      this.crown.visible = false;
       this.object.add(this.crown);
+      loadHeroProps().then((tpl) => {
+        if (this.santaHat) {
+          const node = tpl.getObjectByName('SantaHat');
+          if (node) {
+            const { root: sRoot } = prepareGearModel(node.clone(true), [], ['M_PropGold']);
+            this.santaHat.add(sRoot);
+          }
+        }
+        if (this.crown) {
+          const node = tpl.getObjectByName('PrimeCrown');
+          if (node) {
+            const { root: cRoot } = prepareGearModel(node.clone(true), ['M_PrimeCyan'], ['M_CrownGold', 'M_PrimeAmber']);
+            this.crown.add(cRoot);
+          }
+        }
+      }).catch((e) => console.warn('hero_props load failed', e));
       // gearRoot lives inside this.model rotated by PI so its +Z always points out Kirill's BACK (even during sideways skate stance & flight!)
       this.gearRoot = new Group();
       this.gearRoot.rotation.y = Math.PI;
@@ -304,13 +326,7 @@ class Actor {
       }).catch((e) => console.warn('rail_skate load failed', e));
       this.primeAura = makePrimeAura();
       this.object.add(this.primeAura);
-      this.vipHalo = new Mesh(
-        new PlaneGeometry(2.2, 2.2),
-        new MeshBasicMaterial({ map: GLOW, color: '#FFD23F', transparent: true, opacity: 0.65, blending: AdditiveBlending, depthWrite: false }),
-      );
-      this.vipHalo.rotation.x = -Math.PI / 2;
-      this.vipHalo.position.y = 0.04;
-      this.vipHalo.visible = false;
+      this.vipHalo = makeVipHalo();
       this.object.add(this.vipHalo);
       this.auraT = 0;
       const hv = new Vector3();
@@ -318,11 +334,11 @@ class Actor {
         this.headBone.getWorldPosition(hv); this.object.worldToLocal(hv);
         const headYaw = this.boardOn ? this.model.rotation.y : BASE_MODEL_YAW;
         if (this.santaHat) {
-          this.santaHat.position.set(hv.x, hv.y + 0.185, hv.z - 0.01);
-          this.santaHat.rotation.set(-0.08, headYaw, 0);
+          this.santaHat.position.set(hv.x, hv.y + 0.178, hv.z - 0.020);
+          this.santaHat.rotation.set(-0.06, headYaw, 0);
         }
         if (this.crown) {
-          this.crown.position.set(hv.x, hv.y + 0.175, hv.z - 0.005);
+          this.crown.position.set(hv.x, hv.y + 0.188, hv.z - 0.018);
           this.crown.rotation.set(-0.04, headYaw, 0);
         }
         if (this.ironHelmet) {
@@ -556,14 +572,27 @@ class Actor {
     this.mixer.update(dt);
     this.auraT = (this.auraT || 0) + dt;
     if (this.primeAura?.visible) {
-      const { r1, r2, disc } = this.primeAura.userData;
-      r1.rotation.z += dt * 1.9;
-      r2.rotation.z -= dt * 1.45;
-      const sc = 1 + 0.08 * Math.sin(this.auraT * 6);
+      const { r1, r2, baseRing, disc } = this.primeAura.userData;
+      r1.rotation.z += dt * 1.65;
+      r1.rotation.x = Math.PI * 0.40 + Math.sin(this.auraT * 1.4) * 0.06;
+      r2.rotation.z -= dt * 1.25;
+      r2.rotation.x = -Math.PI * 0.36 + Math.cos(this.auraT * 1.1) * 0.06;
+      const sc = 1 + 0.055 * Math.sin(this.auraT * 3.8);
+      if (baseRing) baseRing.scale.setScalar(1 + 0.04 * Math.sin(this.auraT * 3.2));
       disc.scale.setScalar(sc);
+      disc.material.opacity = 0.24 + 0.06 * Math.sin(this.auraT * 3.8);
     }
     if (this.vipHalo?.visible) {
-      this.vipHalo.scale.setScalar(1 + 0.06 * Math.sin(this.auraT * 4.5));
+      const { outer, inner, disc } = this.vipHalo.userData;
+      if (outer) outer.scale.setScalar(1 + 0.035 * Math.sin(this.auraT * 2.8));
+      if (inner) {
+        inner.rotation.z += dt * 1.1;
+        inner.rotation.x = Math.PI * 0.44 + Math.sin(this.auraT * 1.5) * 0.05;
+      }
+      if (disc) {
+        disc.scale.setScalar(1 + 0.05 * Math.sin(this.auraT * 2.8));
+        disc.material.opacity = 0.22 + 0.05 * Math.sin(this.auraT * 2.8);
+      }
     }
     if (this.ironArmor?.visible) {
       const { jetL, jetR, disc } = this.ironArmor.userData;
@@ -611,46 +640,49 @@ function makeCoach(gltf) {
   const coach = new Actor(root, gltf.animations, { hat: false });
   coach.setWeight(90);
   coach.model.scale.setScalar(0.97);
-  // кепка (або різдвяна шапка взимку) і свисток на костях
+  // кепка (або різдвяна шапка взимку) і свисток на костях із public/models/hero_props.glb
   let head = null, neck = null;
   root.traverse((o) => { if (o.isBone && o.name === 'Head') head = o; if (o.isBone && o.name === 'neck_01') neck = o; });
-  const red = new MeshStandardMaterial({ color: '#E2412F', roughness: 0.58 });
-  const navy = new MeshStandardMaterial({ color: '#1B2A57', roughness: 0.6 });
-  const accent = new MeshStandardMaterial({ color: '#FFD23F', roughness: 0.5 });
   if (head) {
-    if (WINTER) {
-      coach.cap = makeSantaHat(0xd92626);
-    } else {
-      const cap = new Group();
-      const dome = new Mesh(new SphereGeometry(0.175, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), red);
-      dome.scale.set(1.04, 0.82, 1.15);
-      const visor = new Mesh(new CylinderGeometry(0.172, 0.178, 0.018, 16, 1, false, -Math.PI / 2, Math.PI), navy);
-      visor.position.set(0, 0.0, 0.09); visor.scale.set(1.0, 1, 1.32); visor.rotation.x = 0.08;
-      const band = new Mesh(new CylinderGeometry(0.178, 0.178, 0.022, 16, 1, true), navy);
-      band.position.y = 0.006; band.scale.set(1.04, 1, 1.15);
-      const btn = new Mesh(new SphereGeometry(0.02, 8, 6), accent);
-      btn.position.set(0, 0.145, 0);
-      cap.add(dome, visor, band, btn);
-      coach.cap = cap;
-    }
+    coach.cap = new Group();
     coach.headBone = head;
+    coach.object.add(coach.cap);
   }
   if (neck) {
-    const whistle = new Mesh(new BoxGeometry(0.06, 0.035, 0.035), new MeshStandardMaterial({ color: '#C9CED6', metalness: 0.8, roughness: 0.25 }));
-    coach.whistle = whistle; coach.neckBone = neck;
+    coach.whistle = new Group();
+    coach.neckBone = neck;
+    coach.object.add(coach.whistle);
   }
+  loadHeroProps().then((tpl) => {
+    if (coach.cap) {
+      const nodeName = WINTER ? 'SantaHat' : 'CoachCap';
+      const node = tpl.getObjectByName(nodeName);
+      if (node) {
+        const { root: capRoot } = prepareGearModel(node.clone(true), [], ['M_PropGold']);
+        if (WINTER) capRoot.scale.setScalar(0.90);
+        coach.cap.add(capRoot);
+      }
+    }
+    if (coach.whistle) {
+      const node = tpl.getObjectByName('CoachWhistle');
+      if (node) {
+        const { root: wRoot } = prepareGearModel(node.clone(true), [], ['M_PropGold']);
+        coach.whistle.add(wRoot);
+      }
+    }
+  }).catch((e) => console.warn('coach hero_props load failed', e));
   // оси костей UE-скелета повёрнуты как попало — реквизит ставим по мировой позиции кости каждый кадр
   const v = new Vector3();
-  if (coach.cap) coach.object.add(coach.cap);
-  if (coach.whistle) coach.object.add(coach.whistle);
   coach.updateProps = () => {
     if (coach.cap) {
       coach.headBone.getWorldPosition(v); coach.object.worldToLocal(v);
-      coach.cap.position.set(v.x, v.y + 0.175, v.z - 0.005); coach.cap.rotation.set(-0.08, Math.PI, 0);
+      coach.cap.position.set(v.x, v.y + (WINTER ? 0.195 : 0.192), v.z + 0.004);
+      coach.cap.rotation.set(-0.06, Math.PI, 0);
     }
     if (coach.whistle) {
       coach.neckBone.getWorldPosition(v); coach.object.worldToLocal(v);
-      coach.whistle.position.set(v.x + 0.04, v.y - 0.12, v.z - 0.16);
+      coach.whistle.position.set(v.x + 0.03, v.y - 0.12, v.z - 0.16);
+      coach.whistle.rotation.set(0, Math.PI, 0);
     }
   };
   return coach;
