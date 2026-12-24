@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
   AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFShadowMap,
-  Mesh, PlaneGeometry, RingGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, RepeatWrapping, Sprite, SpriteMaterial, Color,
+  Mesh, PlaneGeometry, RingGeometry, CylinderGeometry, SphereGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, RepeatWrapping, Sprite, SpriteMaterial, Color,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
@@ -176,11 +176,14 @@ export class Runner {
       }
     }).catch((e) => console.warn('rail_skate pickup load failed', e));
     this.boardSparkT = 0;
+    // Гідравлічні пружини на коліях (Blender GLB з track_gates.glb)
+    this.springGlowMats = [];
+    this.springGoldMats = [];
     this.springPads = Array.from({ length: 4 }, () => {
-      const pad = new Mesh(new PlaneGeometry(2.1, 2.2).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.82, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
-      const ring = new Mesh(new RingGeometry(0.5, 0.85, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
-      ring.position.y = 0.04; pad.add(ring); pad.visible = false; this.scene.add(pad);
-      return { mesh: pad, ring, active: false, lane: 1, d: 0, used: false };
+      const pad = new Group();
+      pad.visible = false;
+      this.scene.add(pad);
+      return { mesh: pad, model: null, bounceT: 0, active: false, lane: 1, d: 0, used: false };
     });
     // Боковий вітер на мостах: м’які пір’ясті стрічки з альфа-градієнтом крізь усі 3 колії
     this.windStreaks = new Group();
@@ -222,41 +225,24 @@ export class Runner {
     this.windStreaks.visible = false;
     this.scene.add(this.windStreaks);
 
-    // Турбо-рейки: світлові шевронні смуги прискорення на вільній колії
-    const stripBaseGeo = new PlaneGeometry(2.15, 5.2).rotateX(-Math.PI / 2);
-    const stripBaseMat = new MeshBasicMaterial({ color: 0x0b1530, transparent: true, opacity: 0.88, side: DoubleSide });
-    const chevGeo = new BoxGeometry(1.15, 0.05, 0.24);
-    const chevMatCyan = new MeshBasicMaterial({ color: 0x00f5d4, toneMapped: false });
-    const chevMatGold = new MeshBasicMaterial({ color: 0xffd23f, toneMapped: false });
+    // Турбо-рейки: індукційні шевронні смуги прискорення (Blender GLB з track_gates.glb)
+    this.stripCyanMats = [];
+    this.stripGoldMats = [];
     this.speedStrips = Array.from({ length: 3 }, () => {
       const g = new Group();
-      const base = new Mesh(stripBaseGeo, stripBaseMat);
-      base.position.y = 0.05;
-      g.add(base);
-      for (let k = 0; k < 3; k++) {
-        const mat = k % 2 === 0 ? chevMatCyan : chevMatGold;
-        const cz = -1.6 + k * 1.5;
-        const l = new Mesh(chevGeo, mat); l.position.set(-0.42, 0.09, cz); l.rotation.y = -0.55;
-        const r = new Mesh(chevGeo, mat); r.position.set(0.42, 0.09, cz); r.rotation.y = 0.55;
-        g.add(l, r);
-      }
       g.visible = false;
       this.scene.add(g);
       return { mesh: g, active: false, lane: 1, d: 0, used: false };
     });
 
-    // Подвійні «Ворота вибору»: смарагдові (безпечні) vs золоті (ризик + скейт)
+    // Подвійні «Ворота вибору»: смарагдові (безпечні) vs золоті (ризик + скейт) (Blender GLB + табло)
     const makeGateArch = (borderHex, bgRgba, title, sub) => {
       const g = new Group();
-      const pillarMat = new MeshBasicMaterial({ color: borderHex, transparent: true, opacity: 0.85, toneMapped: false });
-      const pillarGeo = new BoxGeometry(0.18, 4.15, 0.18);
-      const pL = new Mesh(pillarGeo, pillarMat); pL.position.set(-1.36, 2.08, 0);
-      const pR = new Mesh(pillarGeo, pillarMat); pR.position.set(1.36, 2.08, 0);
       const veil = new Mesh(
-        new PlaneGeometry(2.58, 3.8),
-        new MeshBasicMaterial({ color: borderHex, transparent: true, opacity: 0.14, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+        new PlaneGeometry(2.36, 3.24), // vfx-only
+        new MeshBasicMaterial({ color: borderHex, transparent: true, opacity: 0.13, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
       );
-      veil.position.set(0, 1.9, 0);
+      veil.position.set(0, 1.62, 0);
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 144;
       const ctx = cv.getContext('2d');
       ctx.fillStyle = bgRgba;
@@ -269,9 +255,9 @@ export class Runner {
       ctx.fillStyle = '#EEF1FA'; ctx.font = '700 32px "Fixel Display", sans-serif';
       ctx.fillText(sub, 256, 106);
       const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace;
-      const sign = new Mesh(new PlaneGeometry(2.9, 0.82), new MeshBasicMaterial({ map: tex, transparent: true, side: DoubleSide, toneMapped: false }));
-      sign.position.set(0, 4.2, 0);
-      g.add(pL, pR, veil, sign);
+      const sign = new Mesh(new PlaneGeometry(2.9, 0.82), new MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
+      sign.position.set(0, 3.79, 0.105);
+      g.add(veil, sign);
       g.visible = false;
       this.scene.add(g);
       return g;
@@ -281,6 +267,98 @@ export class Runner {
       riskMesh: makeGateArch('#FFD23F', 'rgba(32, 22, 6, 0.92)', '−6 КГ', '+СКЕЙТ · РИЗИК'),
       active: false, d: 0, safeLane: 0, riskLane: 2, used: false,
     }));
+
+    // Єдине завантаження 3D-моделей колійних воріт, турбо-рейок і пружин (public/models/world/track_gates.glb)
+    new GLTFLoader().load(
+      new URL('/models/world/track_gates.glb', location.href).href,
+      (gltf) => {
+        const root = gltf.scene;
+        const gateTpl = root.getObjectByName('ChoiceGate');
+        const stripTpl = root.getObjectByName('TurboStrip');
+        const springTpl = root.getObjectByName('SpringPad');
+
+        const cloneGateWithTint = (tpl, hex) => {
+          const clone = tpl.clone(true);
+          clone.traverse((o) => {
+            if (!o.isMesh) return;
+            o.castShadow = false;
+            o.receiveShadow = true;
+            const applyTint = (m) => {
+              if (!m || m.name !== 'M_GateAccent') return m;
+              const cm = m.clone();
+              cm.toneMapped = false;
+              cm.color.set(hex);
+              if (cm.emissive) { cm.emissive.set(hex); cm.emissiveIntensity = 2.6; }
+              return cm;
+            };
+            o.material = Array.isArray(o.material) ? o.material.map(applyTint) : applyTint(o.material);
+          });
+          return clone;
+        };
+
+        if (gateTpl) {
+          for (const cg of this.choiceGates) {
+            cg.safeMesh.add(cloneGateWithTint(gateTpl, '#35E08B'));
+            cg.riskMesh.add(cloneGateWithTint(gateTpl, '#FFD23F'));
+          }
+        }
+
+        if (stripTpl) {
+          const sharedStripMats = new Map();
+          for (const st of this.speedStrips) {
+            const clone = stripTpl.clone(true);
+            clone.traverse((o) => {
+              if (!o.isMesh) return;
+              o.castShadow = false;
+              o.receiveShadow = true;
+              const bindPulse = (m) => {
+                if (!m || (m.name !== 'M_StripCyan' && m.name !== 'M_StripGold')) return m;
+                if (!sharedStripMats.has(m.name)) {
+                  const cm = m.clone();
+                  cm.toneMapped = false;
+                  if (cm.emissive) cm.emissiveIntensity = 2.2;
+                  sharedStripMats.set(m.name, cm);
+                  if (m.name === 'M_StripCyan') this.stripCyanMats.push(cm);
+                  else this.stripGoldMats.push(cm);
+                }
+                return sharedStripMats.get(m.name);
+              };
+              o.material = Array.isArray(o.material) ? o.material.map(bindPulse) : bindPulse(o.material);
+            });
+            st.mesh.add(clone);
+          }
+        }
+
+        if (springTpl) {
+          const sharedSpringMats = new Map();
+          for (const sp of this.springPads) {
+            const clone = springTpl.clone(true);
+            clone.traverse((o) => {
+              if (!o.isMesh) return;
+              o.castShadow = false;
+              o.receiveShadow = true;
+              const bindGlow = (m) => {
+                if (!m || (m.name !== 'M_SpringGlow' && m.name !== 'M_SpringGold')) return m;
+                if (!sharedSpringMats.has(m.name)) {
+                  const cm = m.clone();
+                  cm.toneMapped = false;
+                  if (cm.emissive) cm.emissiveIntensity = 2.3;
+                  sharedSpringMats.set(m.name, cm);
+                  if (m.name === 'M_SpringGlow') this.springGlowMats.push(cm);
+                  else this.springGoldMats.push(cm);
+                }
+                return sharedSpringMats.get(m.name);
+              };
+              o.material = Array.isArray(o.material) ? o.material.map(bindGlow) : bindGlow(o.material);
+            });
+            sp.model = clone;
+            sp.mesh.add(clone);
+          }
+        }
+      },
+      undefined,
+      (e) => console.warn('track_gates.glb', e),
+    );
 
     // Обрив мосту + сталевий трамплін (Blender GLB + легка анімована гладь води внизу)
     this.bridgeGapRig = new Group();
@@ -598,7 +676,7 @@ export class Runner {
     for (const st of this.speedStrips) { st.active = false; st.mesh.visible = false; }
     for (const cg of this.choiceGates) { cg.active = false; cg.safeMesh.visible = false; cg.riskMesh.visible = false; }
     this.expressHeartsGiven = 0; this.currentBiome = null;
-    for (const sp of this.springPads) { sp.active = false; sp.mesh.visible = false; }
+    for (const sp of this.springPads) { sp.active = false; sp.bounceT = 0; sp.mesh.visible = false; if (sp.model) sp.model.scale.set(1, 1, 1); }
     for (const m of this.jetpackPickups) m.visible = false;
     for (const m of this.boardPickups) m.visible = false;
     this.kirill.setJetpack?.(false); this.kirill.setHoverboard?.(false);
@@ -728,20 +806,30 @@ export class Runner {
     this.spawnObstacle({ kind: 'train', rake: tpl?.rake || 'erShort', cars, lane: l, d: dPos, len, top: PHYS.ROOF, runnable: false, s: 0 });
     return { lane: l, dNear: dPos, dFar: dPos + len };
   }
-  debugSpawnSpeedStrip() {
-    const slot = this.speedStrips[0];
+  spawnSpringPad(ahead = 16) {
+    const slot = this.springPads[0];
     if (!slot) return;
-    slot.active = true; slot.used = false; slot.lane = this.p.lane; slot.d = this.d + 16;
+    slot.active = true; slot.used = false; slot.bounceT = 0; slot.lane = this.p.lane; slot.d = this.d + ahead;
+    if (slot.model) slot.model.scale.set(1, 1, 1);
     slot.mesh.position.set(LANES[slot.lane], 0, -slot.d); slot.mesh.visible = true;
   }
-  debugSpawnChoiceGate() {
+  spawnSpeedStrip(ahead = 18) {
+    const slot = this.speedStrips[0];
+    if (!slot) return;
+    slot.active = true; slot.used = false; slot.lane = this.p.lane; slot.d = this.d + ahead;
+    slot.mesh.position.set(LANES[slot.lane], 0, -slot.d); slot.mesh.visible = true;
+  }
+  spawnChoiceGate(ahead = 22) {
     const slot = this.choiceGates[0];
     if (!slot) return;
-    slot.active = true; slot.used = false; slot.d = this.d + 22;
+    slot.active = true; slot.used = false; slot.d = this.d + ahead;
     slot.safeLane = 0; slot.riskLane = 2;
     slot.safeMesh.position.set(LANES[0], 0, -slot.d); slot.safeMesh.visible = true;
     slot.riskMesh.position.set(LANES[2], 0, -slot.d); slot.riskMesh.visible = true;
   }
+  debugSpawnSpringPad(ahead = 16) { return this.spawnSpringPad(ahead); }
+  debugSpawnSpeedStrip(ahead = 18) { return this.spawnSpeedStrip(ahead); }
+  debugSpawnChoiceGate(ahead = 22) { return this.spawnChoiceGate(ahead); }
   showBiomePortal(biome, atD) {
     const hex = biome?.lamp || biome?.rim?.[0] || '#00F5D4';
     const num = parseInt(hex.replace('#', ''), 16) || 0x00f5d4;
@@ -1371,25 +1459,44 @@ export class Runner {
       if (slot) {
         const targetD = this.nextSpringD;
         const lane = [1, 0, 2].find((l) => !this.obstacles.some((o) => o.solid && o.lane === l && o.dFar > targetD - 4 && o.dNear < targetD + 4)) ?? 1;
-        slot.active = true; slot.used = false; slot.lane = lane; slot.d = targetD;
-        slot.mesh.position.set(LANES[lane], 0.08, -targetD); slot.mesh.visible = true;
+        slot.active = true; slot.used = false; slot.bounceT = 0; slot.lane = lane; slot.d = targetD;
+        if (slot.model) slot.model.scale.set(1, 1, 1);
+        slot.mesh.position.set(LANES[lane], 0, -targetD); slot.mesh.visible = true;
       }
       const sb = this.currentBiome?.springBonus || 1;
       this.nextSpringD += Math.round(360 / sb);
     }
+    let springAnyActive = false;
     for (let i = 0; i < this.springPads.length; i++) {
       const sp = this.springPads[i];
       if (!sp.active) continue;
-      if (sp.d < d - 10) { sp.active = false; sp.mesh.visible = false; continue; }
-      if (!this.reduced) sp.ring.scale.setScalar(1 + Math.sin(this.time * 12 + i) * 0.14);
+      if (sp.d < d - 10) { sp.active = false; sp.bounceT = 0; sp.mesh.visible = false; if (sp.model) sp.model.scale.set(1, 1, 1); continue; }
+      springAnyActive = true;
+      if (sp.bounceT > 0) {
+        sp.bounceT = Math.max(0, sp.bounceT - dt);
+        if (sp.model && !this.reduced) {
+          const u = 1 - sp.bounceT / 0.55;
+          sp.model.scale.y = 1 + Math.sin(u * Math.PI * 2.5) * 0.65 * Math.exp(-u * 4.5);
+        } else if (sp.model) {
+          sp.model.scale.y = 1;
+        }
+      } else if (sp.model && sp.model.scale.y !== 1) {
+        sp.model.scale.y = 1;
+      }
       if (!sp.used && p.jetpackT <= 0 && p.boostT <= 0 && Math.abs(sp.d - d) < 1.35 && Math.abs(LANES[sp.lane] - p.x) < 1.25 && p.y < 1.15) {
-        sp.used = true; p.vy = 19.8; p.ground = false; p.airJumps = 0; p.slideT = 0; p.takeoff = p.y;
+        sp.used = true; sp.bounceT = 0.55; p.vy = 19.8; p.ground = false; p.airJumps = 0; p.slideT = 0; p.takeoff = p.y;
         sfx.jump(); vibrate([16, 22]);
         this.burst(LANES[sp.lane], 0.35, -sp.d, 0x00f5d4, 22, 4.6, 5.2);
         this.triggerRing(LANES[sp.lane], 0.12, -sp.d, 0xffd23f);
         this.addWill(8);
         this.emit('popup', { text: 'ПРУЖИНА!', kind: 'power', label: 'стрибок на дах' });
       }
+    }
+    if (springAnyActive && !this.reduced) {
+      const sPulse = 2.0 + Math.sin(this.time * 7.5) * 0.65;
+      const gPulse = 1.9 + Math.cos(this.time * 7.5) * 0.55;
+      for (const m of this.springGlowMats) if (m.emissive) m.emissiveIntensity = sPulse;
+      for (const m of this.springGoldMats) if (m.emissive) m.emissiveIntensity = gPulse;
     }
 
     // Боковий вітер на мостах: довге попередження (46 м), пір’ясті стрічки, чесний sway при зайнятій колії попереду
@@ -1485,10 +1592,12 @@ export class Runner {
       }
       this.nextStripD += 390;
     }
+    let stripAnyActive = false;
     for (let i = 0; i < this.speedStrips.length; i++) {
       const st = this.speedStrips[i];
       if (!st.active) continue;
       if (st.d < d - 12) { st.active = false; st.mesh.visible = false; continue; }
+      stripAnyActive = true;
       if (!st.used && p.jetpackT <= 0 && Math.abs(st.d - d) < 2.2 && Math.abs(LANES[st.lane] - p.x) < 1.25 && p.y < 1.0) {
         st.used = true;
         this.surgeT = Math.max(this.surgeT, 1.8);
@@ -1499,6 +1608,12 @@ export class Runner {
         this.burst(LANES[st.lane], 0.3, -st.d, 0xffd23f, 22, 5, 4);
         this.emit('popup', { text: 'ТУРБО-РЕЙКИ!', kind: 'power', label: '−2,0 кг · ривок' });
       }
+    }
+    if (stripAnyActive && !this.reduced) {
+      const cPulse = 2.0 + Math.sin(this.time * 8.5) * 0.7;
+      const gPulse = 2.0 + Math.sin(this.time * 8.5 + Math.PI) * 0.7;
+      for (const m of this.stripCyanMats) if (m.emissive) m.emissiveIntensity = cPulse;
+      for (const m of this.stripGoldMats) if (m.emissive) m.emissiveIntensity = gPulse;
     }
 
     // Подвійні «Ворота вибору»: смарагдовий (безпечний) vs золотий (ризик + скейт)
