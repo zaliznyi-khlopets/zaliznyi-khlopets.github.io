@@ -252,7 +252,7 @@ export class Runner {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = borderHex; ctx.font = '800 54px "Fixel Display", sans-serif';
       ctx.fillText(title, 256, 56);
-      ctx.fillStyle = '#EEF1FA'; ctx.font = '700 32px "Fixel Display", sans-serif';
+      ctx.fillStyle = '#EEF1FA'; ctx.font = '700 27px "Fixel Display", sans-serif';
       ctx.fillText(sub, 256, 106);
       const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace;
       const sign = new Mesh(new PlaneGeometry(2.9, 0.82), new MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
@@ -414,32 +414,55 @@ export class Runner {
       (e) => console.warn('bridge_chasm.glb', e),
     );
 
-    // Штормова блискавка: кільце-приціл на рейках + вертикальний розряд із неба
+    // Штормова блискавка: кільце-приціл на рейках + процедурний розгалужений розряд із неба (без циліндрів)
     this.lightningRig = new Group();
     this.lightningRing = new Mesh(
-      new RingGeometry(0.68, 1.18, 24).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.92, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+      new RingGeometry(0.72, 1.24, 36).rotateX(-Math.PI / 2), // vfx-only
+      new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.96, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
     );
-    this.lightningRing.position.y = 0.09;
+    this.lightningRing.position.y = 0.19;
+    this.lightningRingInner = new Mesh(
+      new RingGeometry(0.32, 0.44, 28).rotateX(-Math.PI / 2), // vfx-only
+      new MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+    );
+    this.lightningRingInner.position.y = 0.20;
     this.lightningDisc = new Mesh(
-      new PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ map: GLOW, color: '#9EF8FF', transparent: true, opacity: 0.72, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+      new PlaneGeometry(3.0, 3.0).rotateX(-Math.PI / 2), // vfx-only
+      new MeshBasicMaterial({ map: GLOW, color: '#6EF6FF', transparent: true, opacity: 0.82, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
     );
-    this.lightningDisc.position.y = 0.07;
+    this.lightningDisc.position.y = 0.16;
+    this.lightningImpactGlow = new Mesh(
+      new PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2), // vfx-only
+      new MeshBasicMaterial({ map: GLOW, color: '#FFFFFF', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+    );
+    this.lightningImpactGlow.position.y = 0.21;
+    this.lightningSkyGlow = new Mesh(
+      new PlaneGeometry(22, 10), // vfx-only
+      new MeshBasicMaterial({ map: GLOW, color: '#6EF6FF', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }),
+    );
+    this.lightningSkyGlow.position.set(0, 22.5, -0.35);
     this.lightningBolt = new Group();
-    const boltCoreMat = new MeshBasicMaterial({ color: '#EFFFFF', toneMapped: false });
-    const boltHaloMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-    for (const [ox, oy, rz] of [[0, 4.0, 0.08], [0.16, 10.8, -0.12], [-0.14, 17.6, 0.1]]) {
-      const seg = new Mesh(new CylinderGeometry(0.11, 0.18, 7.6, 8), boltCoreMat);
-      seg.position.set(ox, oy, 0); seg.rotation.z = rz;
-      const halo = new Mesh(new CylinderGeometry(0.36, 0.52, 7.6, 8), boltHaloMat);
-      halo.position.set(ox, oy, 0); halo.rotation.z = rz;
-      this.lightningBolt.add(seg, halo);
-    }
+    this._boltMaxSegs = 64;
+    this._boltCorePos = new Float32Array(this._boltMaxSegs * 6 * 3);
+    this._boltHaloPos = new Float32Array(this._boltMaxSegs * 6 * 3);
+    const boltCoreGeo = new BufferGeometry();
+    boltCoreGeo.setAttribute('position', new BufferAttribute(this._boltCorePos, 3));
+    boltCoreGeo.setDrawRange(0, 0);
+    const boltHaloGeo = new BufferGeometry();
+    boltHaloGeo.setAttribute('position', new BufferAttribute(this._boltHaloPos, 3));
+    boltHaloGeo.setDrawRange(0, 0);
+    this._boltCoreMat = new MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 1, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+    this._boltHaloMat = new MeshBasicMaterial({ color: '#00F5D4', transparent: true, opacity: 0.62, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+    this._boltCoreMesh = new Mesh(boltCoreGeo, this._boltCoreMat); // vfx-only
+    this._boltCoreMesh.frustumCulled = false;
+    this._boltHaloMesh = new Mesh(boltHaloGeo, this._boltHaloMat); // vfx-only
+    this._boltHaloMesh.frustumCulled = false;
+    this.lightningBolt.add(this._boltHaloMesh, this._boltCoreMesh, this.lightningSkyGlow);
     this.lightningBolt.visible = false;
-    this.lightningRig.add(this.lightningRing, this.lightningDisc, this.lightningBolt);
+    this.lightningRig.add(this.lightningRing, this.lightningRingInner, this.lightningDisc, this.lightningImpactGlow, this.lightningBolt);
     this.lightningRig.visible = false;
     this.scene.add(this.lightningRig);
+    this._lightningFlashT = 0;
 
     // Гігантський індустріальний портал зміни біому Експресу (Blender GLB + енергетична завіса + табло)
     this.biomePortal = new Group();
@@ -668,9 +691,10 @@ export class Runner {
     this.slowMoT = 0; this.slowMoScale = 1; this.camRoll = 0;
     this.roofCarId = null; this.roofStreak = 0; this.roofKingOn = false;
     this.activeWind = null; this.nextStripD = 230; this.nextChoiceD = 470;
-    this.lightning = null; this.nextLightningD = 1150; this.portalState = null;
-    this._debugGapHold = false; this.bridgeGapRig.visible = false;
+    this.lightning = null; this.nextLightningD = 1150; this.portalState = null; this._lightningFlashT = 0;
+    this._debugGapHold = false; this._debugLightHold = false; this.bridgeGapRig.visible = false;
     this.lightningRig.visible = false; this.lightningBolt.visible = false;
+    this.lightningImpactGlow.material.opacity = 0; this.lightningSkyGlow.material.opacity = 0;
     this.biomePortal.visible = false;
     this.windStreaks.visible = false; this.emit('wind', null);
     for (const st of this.speedStrips) { st.active = false; st.mesh.visible = false; }
@@ -861,11 +885,127 @@ export class Runner {
     this.bridgeGapRig.position.set(LANES[1], 0, -(this.d + 19));
   }
   debugTriggerBridgeGap() { return this.debugSpawnBridgeGap(); }
+  rebuildLightningBolt(seed = null) {
+    let s = seed != null ? (seed | 0) : ((Math.random() * 0x7fffffff) | 0);
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 0xffffffff; };
+    const cPos = this._boltCorePos;
+    const hPos = this._boltHaloPos;
+    let segIdx = 0;
+    const pushMiterQuad = (arr, x0, y0, z0, nx0, ny0, w0, x1, y1, z1, nx1, ny1, w1) => {
+      const o = segIdx * 18;
+      const ax = x0 - nx0 * w0, ay = y0 - ny0 * w0;
+      const bx = x0 + nx0 * w0, by = y0 + ny0 * w0;
+      const cx = x1 + nx1 * w1, cy = y1 + ny1 * w1;
+      const dxp = x1 - nx1 * w1, dyp = y1 - ny1 * w1;
+      arr[o] = ax; arr[o + 1] = ay; arr[o + 2] = z0;
+      arr[o + 3] = bx; arr[o + 4] = by; arr[o + 5] = z0;
+      arr[o + 6] = cx; arr[o + 7] = cy; arr[o + 8] = z1;
+      arr[o + 9] = ax; arr[o + 10] = ay; arr[o + 11] = z0;
+      arr[o + 12] = cx; arr[o + 13] = cy; arr[o + 14] = z1;
+      arr[o + 15] = dxp; arr[o + 16] = dyp; arr[o + 17] = z1;
+    };
+    const emitChain = (pts, baseCoreW, endCoreW, baseHaloW, endHaloW, zBias = 0) => {
+      const m = pts.length;
+      const norms = new Array(m);
+      for (let i = 0; i < m; i++) {
+        let tx = 0, ty = 0;
+        if (i > 0) {
+          const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+          const l = Math.hypot(dx, dy) || 1;
+          tx += dx / l; ty += dy / l;
+        }
+        if (i < m - 1) {
+          const dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1];
+          const l = Math.hypot(dx, dy) || 1;
+          tx += dx / l; ty += dy / l;
+        }
+        const tl = Math.hypot(tx, ty) || 1;
+        norms[i] = [-ty / tl, tx / tl];
+      }
+      const n = m - 1;
+      for (let i = 0; i < n && segIdx < this._boltMaxSegs; i++) {
+        const t0 = i / n, t1 = (i + 1) / n;
+        const p0 = pts[i], p1 = pts[i + 1];
+        const n0 = norms[i], n1 = norms[i + 1];
+        const cw0 = baseCoreW + (endCoreW - baseCoreW) * t0;
+        const cw1 = baseCoreW + (endCoreW - baseCoreW) * t1;
+        const hw0 = baseHaloW + (endHaloW - baseHaloW) * t0;
+        const hw1 = baseHaloW + (endHaloW - baseHaloW) * t1;
+        pushMiterQuad(cPos, p0[0], p0[1], p0[2] + zBias, n0[0], n0[1], cw0, p1[0], p1[1], p1[2] + zBias, n1[0], n1[1], cw1);
+        pushMiterQuad(hPos, p0[0], p0[1], p0[2] + zBias - 0.04, n0[0], n0[1], hw0, p1[0], p1[1], p1[2] + zBias - 0.04, n1[0], n1[1], hw1);
+        segIdx++;
+      }
+    };
+
+    // Main jagged trunk from y=24 down to exact impact point (0, 0.16, 0)
+    const trunkSteps = 18;
+    const trunk = [];
+    for (let i = 0; i <= trunkSteps; i++) {
+      const t = i / trunkSteps;
+      const y = 24 * (1 - t) + 0.16 * t;
+      const envelope = Math.sin(t * Math.PI);
+      const x = i === trunkSteps ? 0 : (rnd() * 2 - 1) * (0.28 + 1.15 * envelope) + (i === 0 ? (rnd() * 2 - 1) * 1.4 : 0);
+      const z = i === trunkSteps ? 0 : (rnd() * 2 - 1) * 0.22 * envelope;
+      trunk.push([x, y, z]);
+    }
+    emitChain(trunk, 0.068, 0.034, 0.28, 0.14, 0.02);
+
+    // 3 thinner jagged side branches splitting off downward at varied angles
+    const branchIndices = [3, 7, 11];
+    for (let b = 0; b < branchIndices.length; b++) {
+      const start = trunk[branchIndices[b]];
+      if (!start) continue;
+      const dir = (b % 2 === 0 ? 1 : -1) * (0.65 + rnd() * 0.65);
+      const bSteps = 6 + Math.floor(rnd() * 3);
+      const bLen = 4.2 + rnd() * 3.8;
+      const bPts = [start];
+      let bx = start[0], by = start[1], bz = start[2];
+      for (let j = 1; j <= bSteps; j++) {
+        bx += dir * (0.35 + rnd() * 0.45) + (rnd() * 2 - 1) * 0.22;
+        by -= (bLen / bSteps) * (0.8 + rnd() * 0.45);
+        if (by < 0.3) by = 0.3;
+        bz += (rnd() * 2 - 1) * 0.12;
+        bPts.push([bx, by, bz]);
+      }
+      emitChain(bPts, 0.028, 0.008, 0.13, 0.032, -0.01);
+    }
+
+    const verts = segIdx * 6;
+    this._boltCoreMesh.geometry.attributes.position.needsUpdate = true;
+    this._boltCoreMesh.geometry.setDrawRange(0, verts);
+    this._boltHaloMesh.geometry.attributes.position.needsUpdate = true;
+    this._boltHaloMesh.geometry.setDrawRange(0, verts);
+    this.lightningSkyGlow.position.set(trunk[0][0] * 0.6, 22.8, -0.35);
+  }
   debugTriggerLightning(struck = true) {
     this._debugLightHold = true;
     this.lightningRig.visible = true;
     this.lightningRig.position.set(LANES[1], 0, -(this.d + 16));
     this.lightningBolt.visible = !!struck;
+    if (struck) {
+      this.rebuildLightningBolt(1337);
+      this._lightningFlashT = 10;
+      this.lightningRing.scale.setScalar(1.38);
+      this.lightningRing.material.opacity = 1.0;
+      this.lightningRingInner.scale.setScalar(1.5);
+      this.lightningRingInner.material.opacity = 0.95;
+      this.lightningDisc.scale.setScalar(1.55);
+      this.lightningDisc.material.opacity = 0.95;
+      this.lightningImpactGlow.material.opacity = 0.92;
+      this.lightningSkyGlow.material.opacity = 0.72;
+      this._boltCoreMat.opacity = 1.0;
+      this._boltHaloMat.opacity = 0.65;
+    } else {
+      this._lightningFlashT = 0;
+      this.lightningRing.scale.setScalar(1.12);
+      this.lightningRing.material.opacity = 1.0;
+      this.lightningRingInner.scale.setScalar(0.95);
+      this.lightningRingInner.material.opacity = 0.9;
+      this.lightningDisc.scale.setScalar(1.22);
+      this.lightningDisc.material.opacity = 0.85;
+      this.lightningImpactGlow.material.opacity = 0.0;
+      this.lightningSkyGlow.material.opacity = 0.0;
+    }
     this.lightning = { lane: 1, d: this.d + 16, struck: !!struck, flashT: 10 };
   }
   debugSpawnBiomePortal(lap = 1) {
@@ -1758,14 +1898,31 @@ export class Runner {
       this.lightningRig.position.set(LANES[L.lane], 0, -L.d);
       if (!L.struck) {
         this.lightningBolt.visible = false;
-        this.lightningRing.scale.setScalar(1 + Math.sin(this.time * 22) * 0.16);
-        if (d >= L.d - 1.5) {
-          L.struck = true; L.flashT = 0.28;
+        const pulse = Math.sin(this.time * 22);
+        this.lightningRing.scale.setScalar(1.05 + pulse * 0.16);
+        this.lightningRing.material.opacity = 0.78 + Math.abs(pulse) * 0.22;
+        this.lightningRingInner.scale.setScalar(0.95 - pulse * 0.14);
+        this.lightningRingInner.material.opacity = 0.72 + Math.abs(pulse) * 0.26;
+        this.lightningDisc.scale.setScalar(1.05 + (pulse + 1) * 0.16);
+        this.lightningDisc.material.opacity = 0.56 + Math.abs(pulse) * 0.28;
+        this.lightningImpactGlow.material.opacity = 0;
+        if (!this._debugLightHold && d >= L.d - 1.5) {
+          L.struck = true; L.flashT = 0.32;
+          this.rebuildLightningBolt();
           this.lightningBolt.visible = true;
+          this._lightningFlashT = 0.32;
+          this.lightningRing.scale.setScalar(1.42);
+          this.lightningRing.material.opacity = 1;
+          this.lightningDisc.scale.setScalar(1.65);
+          this.lightningDisc.material.opacity = 0.96;
+          this.lightningImpactGlow.material.opacity = 0.95;
+          this.lightningSkyGlow.material.opacity = 0.78;
+          this._boltCoreMat.opacity = 1;
+          this._boltHaloMat.opacity = 0.72;
           sfx.thunder();
           this.actionLight.color.set('#9EF8FF');
           this.actionLight.position.set(LANES[L.lane], 4.5, -L.d);
-          this.actionLight.intensity = 6.5;
+          this.actionLight.intensity = 9.0;
           const res = resolveLightningStrike({
             playerLane: p.lane, strikeLane: L.lane,
             ironT: p.ironT, jetpackT: p.jetpackT, boostT: p.boostT, boardT: p.boardT, shieldT: p.shieldT,
@@ -1790,11 +1947,25 @@ export class Runner {
           }
         }
       } else {
-        L.flashT -= dt;
-        if (L.flashT <= 0 && !this._debugLightHold) {
-          this.lightning = null;
-          this.lightningRig.visible = false;
-          this.lightningBolt.visible = false;
+        if (!this._debugLightHold) {
+          L.flashT -= dt;
+          this._lightningFlashT = Math.max(0, this._lightningFlashT - dt);
+          const k = MathUtils.clamp(L.flashT / 0.32, 0, 1);
+          const flicker = 0.75 + Math.sin(this.time * 90) * 0.25;
+          this._boltCoreMat.opacity = k * flicker;
+          this._boltHaloMat.opacity = 0.72 * k;
+          this.lightningImpactGlow.material.opacity = 0.95 * k * k;
+          this.lightningSkyGlow.material.opacity = 0.78 * k;
+          this.lightningDisc.material.opacity = 0.9 * k;
+          this.lightningRing.material.opacity = k;
+          this.lightningRing.scale.setScalar(1.4 + (1 - k) * 0.8);
+          if (L.flashT <= 0) {
+            this.lightning = null;
+            this.lightningRig.visible = false;
+            this.lightningBolt.visible = false;
+            this.lightningImpactGlow.material.opacity = 0;
+            this.lightningSkyGlow.material.opacity = 0;
+          }
         }
       }
     }
@@ -2485,7 +2656,7 @@ export class Runner {
     const sh = MathUtils.clamp(1 - (p.y - sy) / 4, 0.3, 1); k.shadow.scale.setScalar(sh * (0.8 + (this.shownKg - 90) / 250));
     this.shownKg += (this.kg - this.shownKg) * Math.min(1, dt * 3);
     k.setWeight(this.shownKg);
-    k.object.visible = !(p.invulnT > 0 && p.shieldT <= 0 && this.state === 'run' && Math.floor(p.invulnT * 14) % 2 === 0);
+    k.object.visible = !(p.invulnT > 0 && p.shieldT <= 0 && p.ironT <= 0 && this.state === 'run' && Math.floor(p.invulnT * 14) % 2 === 0);
     if (this.boostTrain.visible) {
       if (p.boostT > 0) {
         this.boostIn = Math.min(1, (this.boostIn || 0) + dt * 2.2);
@@ -2931,7 +3102,14 @@ export class Runner {
       this.heroLight.intensity = 0;
     }
 
-    // 3. Світло боса або зустрічного потяга
+    // 3. Світло блискавки, боса або зустрічного потяга
+    if (this.lightning && this.lightning.struck && this._lightningFlashT > 0) {
+      const fk = this._debugLightHold ? 1 : MathUtils.clamp(this._lightningFlashT / 0.32, 0, 1);
+      this.actionLight.color.setHex(0x9ef8ff);
+      this.actionLight.intensity = 9.0 * fk;
+      this.actionLight.position.set(LANES[this.lightning.lane], 5.0, -this.lightning.d);
+      return;
+    }
     const bLight = this.boss.getLightSpec();
     if (bLight) {
       this.actionLight.color.setHex(bLight.color);
