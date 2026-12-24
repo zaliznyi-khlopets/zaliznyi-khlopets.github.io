@@ -26,6 +26,12 @@ export const heavyK = (kg) => Math.min(1.04, Math.max(0.9, 1.04 - (kg - 150) * 0
 export function canLandOnTrain(top, y, prevY = y, margin = 0.85) {
   return top <= Math.max(y, prevY) + margin;
 }
+/** Перевіряє, чи відрізок [prevD, d] перетинає зону тригера [targetD - halfBack, targetD + halfFront]. */
+export function didCrossTrigger(prevD, d, targetD, halfBack = 1.6, halfFront = 0.8) {
+  const a = Math.min(prevD, d);
+  const b = Math.max(prevD, d);
+  return b >= targetD - halfBack && a <= targetD + halfFront;
+}
 export function isSideBlockedByTop(top, y, margin = 0.75) {
   return y < top - margin;
 }

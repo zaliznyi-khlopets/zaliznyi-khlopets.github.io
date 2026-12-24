@@ -13,7 +13,7 @@ import { sfx, vibrate } from './audio.js';
 import { Fxaa, GRADE } from './post.js';
 import {
   PHYS, speedAt, heavyK, buildTrack, CAR_LEN, adoptRakes, canLandOnTrain,
-  isSideBlockedByTop, resolveJunkCollision, resolveTunnelRoofCollision,
+  didCrossTrigger, isSideBlockedByTop, resolveJunkCollision, resolveTunnelRoofCollision,
   resolveBridgeWind, resolvePowerSwitch, resolveChoiceGate,
   resolveBridgeGap, resolveLightningStrike, evalRoofKing,
   MAX_RUN_KG, expressDifficulty, expressHeartCap, ironWillTuning,
@@ -1483,8 +1483,11 @@ export class Runner {
       } else if (sp.model && sp.model.scale.y !== 1) {
         sp.model.scale.y = 1;
       }
-      if (!sp.used && p.jetpackT <= 0 && p.boostT <= 0 && Math.abs(sp.d - d) < 1.35 && Math.abs(LANES[sp.lane] - p.x) < 1.25 && p.y < 1.15) {
-        sp.used = true; sp.bounceT = 0.55; p.vy = 19.8; p.ground = false; p.airJumps = 0; p.slideT = 0; p.takeoff = p.y;
+      if (!sp.used && p.jetpackT <= 0 && p.boostT <= 0 && didCrossTrigger(prevD, d, sp.d, 1.55, 1.0) && Math.abs(LANES[sp.lane] - p.x) < 1.25 && p.y < 1.15) {
+        sp.used = true; sp.bounceT = 0.55;
+        p.y = Math.max(p.y, ground + 0.16);
+        p.vy = 19.8; p.ground = false; p.airJumps = 0; p.slideT = 0; p.airSlide = false; p.coyote = 0; p.jumpBuf = 0; p.cut = false; p.takeoff = p.y;
+        this.kirill.play('Jump', { fade: 0.06, timeScale: 1.43 / 0.8 });
         sfx.jump(); vibrate([16, 22]);
         this.burst(LANES[sp.lane], 0.35, -sp.d, 0x00f5d4, 22, 4.6, 5.2);
         this.triggerRing(LANES[sp.lane], 0.12, -sp.d, 0xffd23f);
@@ -1598,7 +1601,7 @@ export class Runner {
       if (!st.active) continue;
       if (st.d < d - 12) { st.active = false; st.mesh.visible = false; continue; }
       stripAnyActive = true;
-      if (!st.used && p.jetpackT <= 0 && Math.abs(st.d - d) < 2.2 && Math.abs(LANES[st.lane] - p.x) < 1.25 && p.y < 1.0) {
+      if (!st.used && p.jetpackT <= 0 && didCrossTrigger(prevD, d, st.d, 2.6, 1.4) && Math.abs(LANES[st.lane] - p.x) < 1.25 && p.y < 1.0) {
         st.used = true;
         this.surgeT = Math.max(this.surgeT, 1.8);
         this.surgeSpeed = Math.max(this.surgeSpeed, 1.28);
@@ -1634,7 +1637,7 @@ export class Runner {
       const cg = this.choiceGates[i];
       if (!cg.active) continue;
       if (cg.d < d - 12) { cg.active = false; cg.safeMesh.visible = false; cg.riskMesh.visible = false; continue; }
-      if (!cg.used && Math.abs(cg.d - d) < 1.8 && p.y < 3.6) {
+      if (!cg.used && didCrossTrigger(prevD, d, cg.d, 2.0, 1.2) && p.y < 3.6) {
         const kind = p.lane === cg.riskLane ? 'risk' : p.lane === cg.safeLane ? 'safe' : null;
         if (!kind) continue;
         cg.used = true; cg.safeMesh.visible = false; cg.riskMesh.visible = false;
@@ -1697,14 +1700,16 @@ export class Runner {
         gapVisible = true;
         this.bridgeGapRig.visible = true;
         this.bridgeGapRig.position.set(LANES[gp.lane], 0, -gp.d);
-        if (!gp.rampUsed && p.jetpackT <= 0 && p.boostT <= 0 && Math.abs(d - (gp.d - 7.5)) < 2.4 && Math.abs(p.x - LANES[gp.lane]) < 1.35 && p.y < 1.6) {
+        if (!gp.rampUsed && p.jetpackT <= 0 && p.boostT <= 0 && didCrossTrigger(prevD, d, gp.d - 7.5, 2.8, 1.2) && Math.abs(p.x - LANES[gp.lane]) < 1.35 && p.y < 1.6) {
           gp.rampUsed = true;
-          p.vy = 18.2; p.ground = false; p.airJumps = 0; p.slideT = 0; p.takeoff = p.y;
+          p.y = Math.max(p.y, ground + 0.18);
+          p.vy = 18.2; p.ground = false; p.airJumps = 0; p.slideT = 0; p.airSlide = false; p.coyote = 0; p.jumpBuf = 0; p.cut = false; p.takeoff = p.y;
+          this.kirill.play('Jump', { fade: 0.06, timeScale: 1.43 / 0.8 });
           this.slowMoT = 0.35; this.slowMoScale = 0.52;
           sfx.jump(); sfx.whoosh(); vibrate([18, 28]);
           this.burst(LANES[gp.lane], 0.8, -(gp.d - 7.5), 0xffd23f, 22, 4.8, 5.2);
         }
-        if (!gp.resolved && Math.abs(d - gp.d) < 2.2 && Math.abs(p.x - LANES[gp.lane]) < 1.25) {
+        if (!gp.resolved && didCrossTrigger(prevD, d, gp.d, 2.2, 1.6) && Math.abs(p.x - LANES[gp.lane]) < 1.25) {
           gp.resolved = true;
           const res = resolveBridgeGap({ y: p.y, ironT: p.ironT, jetpackT: p.jetpackT, boostT: p.boostT, boardT: p.boardT, shieldT: p.shieldT });
           if (res.outcome === 'cleared') {

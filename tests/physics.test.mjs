@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canLandOnTrain,
+  didCrossTrigger,
   isSideBlockedByTop,
   resolveJunkCollision,
   resolveTunnelRoofCollision,
@@ -214,4 +215,18 @@ test('потолок забігу 50000 кг і плавне ускладнен�
   assert.equal(lap8.bossHpBonus, 6);
   assert.ok(lap8.bossAttackMinCd >= 0.72);
   assert.ok(lap8.bossProjSpeed <= 38);
+});
+
+test('swept trigger didCrossTrigger ловить перетин на високій швидкості й низькому FPS', () => {
+  // v = 48 м/с, dt = 0.05 с -> крок 2.4 м: вузька точкова перевірка |target - d| < 1.35 пропустила б
+  assert.equal(Math.abs(297.0 - 298.4) < 1.35, false);
+  assert.equal(didCrossTrigger(296.0, 298.4, 297.0, 1.55, 1.0), true);
+  // Прямий дотик до переднього краю та переліт крізь увесь трамплін
+  assert.equal(didCrossTrigger(294.0, 295.45, 297.0, 1.55, 1.0), true);
+  assert.equal(didCrossTrigger(290.0, 305.0, 297.0, 1.55, 1.0), true);
+  // Відрізок далеко до або після зони тригера відхиляється
+  assert.equal(didCrossTrigger(290.0, 295.4, 297.0, 1.55, 1.0), false);
+  assert.equal(didCrossTrigger(298.1, 302.0, 297.0, 1.55, 1.0), false);
+  // Короткий крок точно по центру і зворотний порядок аргументів
+  assert.equal(didCrossTrigger(298.4, 296.0, 297.0, 1.55, 1.0), true);
 });
