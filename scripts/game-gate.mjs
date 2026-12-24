@@ -20,7 +20,7 @@ const liveMode = hasFlag('--live');
 const reviewName = getArg('--review');
 
 const PRIMITIVE_RE = /\bnew\s+(?:THREE\.)?(BoxGeometry|SphereGeometry|CylinderGeometry|ConeGeometry|TorusGeometry)\s*\(/;
-const GUARDED_FILES = ['src/game/hero.js', 'src/game/runner.js'];
+const GUARDED_FILES = ['src/game/hero.js', 'src/game/runner.js', 'src/game/boss.js'];
 const MAX_GAME_ADDED_LINES = 450;
 
 function run(cmd, cmdArgs, opts = {}) {
@@ -199,7 +199,7 @@ async function main() {
     for (const v of violations) console.error(`  - ${v.file}: ${v.line}`);
     failed = true;
   } else {
-    console.log('[gate] OK: новых немаркированных примитивов в hero.js/runner.js нет.');
+    console.log('[gate] OK: новых немаркированных примитивов в hero.js/runner.js/boss.js нет.');
   }
 
   if (gameAdded > MAX_GAME_ADDED_LINES) {

@@ -1,9 +1,10 @@
-// Боси на станціях (Харків, Полтава, Київ) та у Експресі: 3D-арена без алокацій у кадрі, парі, телеграфи, ворота вибору.
+// Боси на станціях (Харків, Полтава, Київ) та у Експресі: Blender GLB 3D-арена без алокацій у кадрі, парі, телеграфи, ворота вибору.
 import {
-  Group, Mesh, BoxGeometry, PlaneGeometry, RingGeometry,
-  MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending, DoubleSide,
+  Group, Mesh, PlaneGeometry, RingGeometry,
+  MeshBasicMaterial, ShaderMaterial, AdditiveBlending, DoubleSide,
   CanvasTexture, SRGBColorSpace, RepeatWrapping, MathUtils,
 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LANES, GLOW } from './world.js';
 import { sfx, vibrate } from './audio.js';
 import { expressDifficulty } from './patterns.js';
@@ -24,24 +25,57 @@ export const BOSS_DEFS = [
 
 const DEF_BY_ID = Object.fromEntries(BOSS_DEFS.map((d) => [d.id, d]));
 const fmtDelta = (kg) => `${kg < 0 ? '−' : '+'}${Math.abs(kg).toFixed(1).replace('.', ',')} кг`;
+const PARRY_MIN_DZ = 0.25;
+const PARRY_MAX_DZ = 8.8;
+const PARRY_MAX_DX = 2.2;
+const BOSS_ASSETS_URL = () => new URL('/models/world/boss_assets.glb', location.href).href;
 
+// Модульно-кешована текстура шевронів смуги небезпеки (м'який край + чіткі стрілки до гравця)
 function chevronTexture() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 128;
   const g = c.getContext('2d');
   g.clearRect(0, 0, 128, 128);
-  const grad = g.createLinearGradient(0, 0, 128, 0);
-  grad.addColorStop(0, 'rgba(255,59,48,0.08)');
-  grad.addColorStop(0.5, 'rgba(255,59,48,0.42)');
-  grad.addColorStop(1, 'rgba(255,59,48,0.08)');
-  g.fillStyle = grad; g.fillRect(10, 0, 108, 128);
-  g.strokeStyle = '#ff9f43'; g.lineWidth = 10; g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const y of [36, 98]) {
-    g.beginPath(); g.moveTo(28, y - 22); g.lineTo(64, y + 10); g.lineTo(100, y - 22); g.stroke();
+  const wash = g.createLinearGradient(0, 0, 128, 0);
+  wash.addColorStop(0.0, 'rgba(255,48,38,0.0)');
+  wash.addColorStop(0.22, 'rgba(255,48,38,0.36)');
+  wash.addColorStop(0.5, 'rgba(255,64,40,0.52)');
+  wash.addColorStop(0.78, 'rgba(255,48,38,0.36)');
+  wash.addColorStop(1.0, 'rgba(255,48,38,0.0)');
+  g.fillStyle = wash; g.fillRect(0, 0, 128, 128);
+
+  // Тонкі бічні напрямні рейки лазерної проєкції
+  g.fillStyle = 'rgba(255,130,68,0.35)';
+  g.fillRect(14, 0, 4, 128);
+  g.fillRect(110, 0, 4, 128);
+
+  // Подвійні шеврони з м'яким золотисто-помаранчевим свіченням
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const y of [38, 102]) {
+    g.strokeStyle = 'rgba(255,105,52,0.55)'; g.lineWidth = 14;
+    g.beginPath(); g.moveTo(28, y - 24); g.lineTo(64, y + 8); g.lineTo(100, y - 24); g.stroke();
+    g.strokeStyle = '#ffbe55'; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(28, y - 24); g.lineTo(64, y + 8); g.lineTo(100, y - 24); g.stroke();
   }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(1, 7);
+  return t;
+}
+
+function gateFieldTex() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  const vg = g.createLinearGradient(0, 0, 0, 128);
+  vg.addColorStop(0.0, 'rgba(255,255,255,0.48)');
+  vg.addColorStop(0.18, 'rgba(255,255,255,0.12)');
+  vg.addColorStop(0.55, 'rgba(255,255,255,0.16)');
+  vg.addColorStop(0.92, 'rgba(255,255,255,0.52)');
+  vg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  g.fillStyle = vg; g.fillRect(0, 0, 64, 128);
+  // Легкі горизонтальні скан-лінії силового поля
+  g.fillStyle = 'rgba(255,255,255,0.14)';
+  for (let y = 8; y < 120; y += 12) g.fillRect(4, y, 56, 2);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
   return t;
 }
 
@@ -49,15 +83,57 @@ function gateBannerTex(text, sub, bg, fg, border) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 160;
   const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, 512, 160);
+  const glow = g.createLinearGradient(0, 0, 0, 160);
+  glow.addColorStop(0, 'rgba(255,255,255,0.06)');
+  glow.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+  glow.addColorStop(1, 'rgba(0,0,0,0.28)');
+  g.fillStyle = glow; g.fillRect(0, 0, 512, 160);
   g.strokeStyle = border; g.lineWidth = 10; g.strokeRect(6, 6, 500, 148);
   g.fillStyle = fg; g.textAlign = 'center';
-  g.font = '800 44px "Fixel Display", Arial, sans-serif';
+  g.font = '800 50px "Fixel Display", Arial, sans-serif';
   g.fillText(text, 256, 74);
-  g.font = '700 32px "Fixel Text", Arial, sans-serif';
+  g.font = '700 36px "Fixel Text", Arial, sans-serif';
   g.fillStyle = '#EEF1FA';
-  g.fillText(sub, 256, 126);
+  g.fillText(sub, 256, 128);
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
   return t;
+}
+
+function createTelegraphMaterial(map) {
+  return new ShaderMaterial({
+    uniforms: {
+      uMap: { value: map },
+      uScroll: { value: 0 },
+      uOpacity: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uScroll;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        vec2 suv = vec2(vUv.x, fract(vUv.y * 7.0 + uScroll));
+        vec4 tex = texture2D(uMap, suv);
+        float edgeX = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
+        float fadeFar = smoothstep(1.0, 0.64, vUv.y);
+        float fadeNear = smoothstep(0.0, 0.12, vUv.y);
+        float a = tex.a * edgeX * fadeFar * fadeNear * uOpacity;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(tex.rgb, a);
+      }
+    `,
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
 }
 
 export class BossController {
@@ -74,6 +150,7 @@ export class BossController {
     this.targetLane = 1;
     this.bossX = 0;
     this.telegraphT = 0;
+    this.telegraphScroll = 0;
     this.telegraphLanes = [];
     this.attackCd = 1.2;
     this.ammoCd = 2.0;
@@ -81,119 +158,238 @@ export class BossController {
     this.projectiles = [];
     this.gateWave = null;
     this.lastParryActive = false;
+    this.beaconRedMats = [];
+    this.beaconAmberMats = [];
+    this.locks = [];
+    this.assetsLoaded = false;
 
     this.buildVisuals();
+    this.loadBossAssets();
   }
 
   buildVisuals() {
-    // 1. Телеграф-смуги попередження на коліях з рухомими шевронами >>>
-    const beamGeo = new PlaneGeometry(2.45, 42);
+    // 1. Телеграф-смуги попередження на коліях із м'якими шевронами >>> (ShaderMaterial + feathering)
+    const beamGeo = new PlaneGeometry(2.45, 42); // vfx-only
     beamGeo.rotateX(-Math.PI / 2);
     this.chevronTex = chevronTexture();
     this.telegraphs = LANES.map((x) => {
-      const m = new Mesh(beamGeo, new MeshBasicMaterial({
-        map: this.chevronTex, color: 0xffffff, transparent: true, opacity: 0,
-        blending: AdditiveBlending, depthWrite: false, toneMapped: false,
-      }));
-      m.position.set(x, 0.045, 0);
+      const m = new Mesh(beamGeo, createTelegraphMaterial(this.chevronTex));
+      m.position.set(x, 0.048, 0);
       m.visible = false;
       this.scene.add(m);
       return m;
     });
 
-    // 2. Кільце-підказка вікна парі (ВІДБИВ!)
+    // 2. Подвійне кільце-підказка вікна парі (ціан зовні + стискаюче золото всередині)
     this.parryCue = new Mesh(
-      new RingGeometry(0.75, 1.08, 24),
+      new RingGeometry(0.84, 1.06, 32), // vfx-only
       new MeshBasicMaterial({
-        color: 0x00f5d4, transparent: true, opacity: 0.9,
-        side: DoubleSide, blending: AdditiveBlending, depthWrite: false,
+        color: 0x00f5d4, transparent: true, opacity: 0.92,
+        side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
       }),
     );
     this.parryCue.visible = false;
     this.scene.add(this.parryCue);
 
-    this.parryHalo = new Mesh(
-      new PlaneGeometry(2.8, 2.8),
+    this.parryInnerCue = new Mesh(
+      new RingGeometry(0.56, 0.72, 32), // vfx-only
       new MeshBasicMaterial({
-        map: GLOW, color: 0xffd23f, transparent: true, opacity: 0.7,
-        side: DoubleSide, blending: AdditiveBlending, depthWrite: false,
+        color: 0xffd23f, transparent: true, opacity: 0.95,
+        side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
+      }),
+    );
+    this.parryInnerCue.visible = false;
+    this.scene.add(this.parryInnerCue);
+
+    this.parryHalo = new Mesh(
+      new PlaneGeometry(2.6, 2.6), // vfx-only
+      new MeshBasicMaterial({
+        map: GLOW, color: 0x00f5d4, transparent: true, opacity: 0.55,
+        side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
       }),
     );
     this.parryHalo.visible = false;
     this.scene.add(this.parryHalo);
 
-    // 3. Бос 2: Броньований Потяг-Буфет (вагон + мигалка + неонові замки)
+    // 3. Контейнер маяка-сирени тренера (Бос 1 / Бос 3; модель BossBeacon з boss_assets.glb)
+    this.coachBeaconGroup = new Group();
+    this.coachBeaconGroup.visible = false;
+    this.scene.add(this.coachBeaconGroup);
+
+    // 4. Бос 2: Броньований Потяг-Буфет (вагон + 2x BossBeacon + BossLockBar + зимова гірлянда)
     this.buffetGroup = new Group();
     const models = this.r.park.models || {};
     const carName = models.kupe ? 'kupe' : models.boxcar ? 'boxcar' : Object.keys(models)[0];
-    this.buffetLen = this.r.lens?.[carName] ?? 18;
+    this.buffetLen = this.r.lens?.[carName] ?? 16;
     if (carName) {
       const car = this.r.park.mesh(carName);
       car.position.set(0, 0, -this.buffetLen / 2);
       this.buffetGroup.add(car);
     }
-    const beaconGeo = new BoxGeometry(0.45, 0.35, 0.35);
-    this.beaconMat = new MeshBasicMaterial({ color: 0xff3b30, toneMapped: false });
-    const rearZ = 0.08;
-    for (const sx of [-0.95, 0.95]) {
-      const b = new Mesh(beaconGeo, this.beaconMat);
-      b.position.set(sx, 3.65, rearZ);
-      this.buffetGroup.add(b);
-    }
-    const bar = new Mesh(new BoxGeometry(1.85, 0.14, 0.2), new MeshBasicMaterial({ color: 0xff5544, toneMapped: false }));
-    bar.position.set(0, 3.62, rearZ);
-    this.buffetGroup.add(bar);
-    const lockGeo = new BoxGeometry(0.44, 0.52, 0.24);
-    const lockMat = new MeshStandardMaterial({ color: 0xffd23f, emissive: 0x996600, metalness: 0.78, roughness: 0.2 });
-    this.locks = [-0.9, -0.3, 0.3, 0.9].map((lx, i) => {
-      const lock = new Mesh(lockGeo, lockMat);
-      lock.position.set(lx, 1.55 + (i % 2) * 0.45, rearZ + 0.14);
-      this.buffetGroup.add(lock);
-      return lock;
-    });
-    if (WINTER) {
-      const bGeo = new BoxGeometry(0.22, 0.22, 0.22);
-      const bCols = [0xffd23f, 0xff5544, 0x35e08b, 0x00f5d4];
-      for (let i = 0; i < 8; i++) {
-        const bx = MathUtils.lerp(-1.32, 1.32, i / 7);
-        const by = 4.18 - Math.sin((i / 7) * Math.PI) * 0.28;
-        const bulb = new Mesh(bGeo, new MeshBasicMaterial({ color: bCols[i % bCols.length], toneMapped: false }));
-        bulb.position.set(bx, by, rearZ + 0.12);
-        this.buffetGroup.add(bulb);
-      }
-    }
+    this.buffetMountGroup = new Group();
+    this.buffetGroup.add(this.buffetMountGroup);
     this.buffetGroup.visible = false;
     this.scene.add(this.buffetGroup);
 
-    // 4. Бос 3: Неонові ворота вибору «Антибонус vs Зелений коридор»
+    // 5. Бос 3: Контрольно-пропускні ворота вибору (BossGate з boss_assets.glb + табличка + силове поле)
     this.gatesGroup = new Group();
     this.redTex = gateBannerTex('АНТИБОНУС', '+4,0 КГ', '#2b0908', '#ff5544', '#ff5544');
     this.greenTex = gateBannerTex('ЧИСТИЙ ПРОХІД', '−3 КГ + УДАР', '#082419', '#35e08b', '#35e08b');
-    const pillarGeo = new BoxGeometry(0.24, 3.85, 0.24);
-    const beamTopGeo = new BoxGeometry(2.64, 0.16, 0.22);
-    const signGeo = new PlaneGeometry(2.6, 0.85);
-    const fieldGeo = new PlaneGeometry(2.3, 2.8);
+    this.fieldTex = gateFieldTex();
+    const signGeo = new PlaneGeometry(2.6, 0.85); // vfx-only
+    const fieldGeo = new PlaneGeometry(2.24, 2.82); // vfx-only
     this.gateLanes = LANES.map((x) => {
       const g = new Group();
       g.position.set(x, 0, 0);
-      const pillarMat = new MeshStandardMaterial({ color: 0xff5544, emissive: 0x551200, metalness: 0.5, roughness: 0.35 });
-      const tubeMat = new MeshBasicMaterial({ color: 0xff5544, toneMapped: false });
-      const pL = new Mesh(pillarGeo, pillarMat); pL.position.set(-1.2, 1.92, 0); pL.castShadow = true;
-      const pR = new Mesh(pillarGeo, pillarMat); pR.position.set(1.2, 1.92, 0); pR.castShadow = true;
-      const topTube = new Mesh(beamTopGeo, tubeMat); topTube.position.set(0, 3.85, 0);
+      const modelSlot = new Group();
       const signMat = new MeshBasicMaterial({ map: this.redTex, side: DoubleSide, toneMapped: false });
-      const sign = new Mesh(signGeo, signMat); sign.position.set(0, 3.35, 0);
+      const sign = new Mesh(signGeo, signMat);
+      sign.position.set(0, 3.35, 0.105);
       const fieldMat = new MeshBasicMaterial({
-        color: 0xff4433, transparent: true, opacity: 0.28,
+        map: this.fieldTex, color: 0xff3b30, transparent: true, opacity: 0.34,
         side: DoubleSide, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
       });
-      const field = new Mesh(fieldGeo, fieldMat); field.position.set(0, 1.45, 0);
-      g.add(pL, pR, topTube, sign, field);
+      const field = new Mesh(fieldGeo, fieldMat);
+      field.position.set(0, 1.43, 0);
+      g.add(modelSlot, sign, field);
       this.gatesGroup.add(g);
-      return { g, pillarMat, tubeMat, signMat, fieldMat };
+      return { g, modelSlot, signMat, fieldMat, accentMats: [], good: false };
     });
     this.gatesGroup.visible = false;
     this.scene.add(this.gatesGroup);
+  }
+
+  registerBeaconMaterials(root) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = false;
+      o.receiveShadow = true;
+      const cloneEmissive = (m) => {
+        if (!m) return m;
+        if (m.name === 'M_BossRed') {
+          const cm = m.clone();
+          cm.toneMapped = false;
+          this.beaconRedMats.push(cm);
+          return cm;
+        }
+        if (m.name === 'M_BossAmber') {
+          const cm = m.clone();
+          cm.toneMapped = false;
+          this.beaconAmberMats.push(cm);
+          return cm;
+        }
+        return m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(cloneEmissive) : cloneEmissive(o.material);
+    });
+  }
+
+  loadBossAssets() {
+    new GLTFLoader().load(
+      BOSS_ASSETS_URL(),
+      (gltf) => {
+        const root = gltf.scene;
+        const beaconTpl = root.getObjectByName('BossBeacon');
+        const lockBarTpl = root.getObjectByName('BossLockBar');
+        const gateTpl = root.getObjectByName('BossGate');
+        const garlandTpl = root.getObjectByName('BossWinterGarland');
+
+        // 1. Маяк-сирена для Боса 1/3 (над/біля плеча тренера) та пара маяків на даху Боса 2
+        if (beaconTpl) {
+          const cb = beaconTpl.clone(true);
+          cb.scale.setScalar(0.85);
+          this.registerBeaconMaterials(cb);
+          this.coachBeaconGroup.add(cb);
+
+          for (const sx of [-0.96, 0.96]) {
+            const rb = beaconTpl.clone(true);
+            rb.position.set(sx, 3.69, -0.15);
+            rb.scale.setScalar(0.88);
+            this.registerBeaconMaterials(rb);
+            this.buffetMountGroup.add(rb);
+          }
+        }
+
+        // 2. Броньована балка з 4 знімними замками на задній стінці вагона купе (rearZ = 0.28)
+        if (lockBarTpl) {
+          const bar = lockBarTpl.clone(true);
+          bar.position.set(0, 2.02, 0.28);
+          this.registerBeaconMaterials(bar);
+          this.buffetMountGroup.add(bar);
+          this.locks = [];
+          for (let i = 0; i < 4; i++) {
+            const unit = bar.getObjectByName(`BossLockUnit_${i}`);
+            if (unit) this.locks.push(unit);
+          }
+          if (this.active && this.id === 2) this.syncLocks();
+        }
+
+        // 3. Святкова гірлянда з об'ємними лампами (тільки взимку)
+        if (WINTER && garlandTpl) {
+          const gar = garlandTpl.clone(true);
+          gar.position.set(0, 3.66, 0.24);
+          gar.traverse((o) => {
+            if (!o.isMesh || !o.material) return;
+            o.castShadow = false;
+            o.receiveShadow = false;
+            const lift = (m) => {
+              if (!m?.name?.startsWith('M_Winter')) return m;
+              const cm = m.clone();
+              cm.toneMapped = false;
+              return cm;
+            };
+            o.material = Array.isArray(o.material) ? o.material.map(lift) : lift(o.material);
+          });
+          this.buffetMountGroup.add(gar);
+        }
+
+        // 4. Клони BossGate з ізольованим M_BossGateAccent на кожну з 3 колій
+        if (gateTpl) {
+          for (let i = 0; i < this.gateLanes.length; i++) {
+            const gl = this.gateLanes[i];
+            const clone = gateTpl.clone(true);
+            gl.accentMats = [];
+            clone.traverse((o) => {
+              if (!o.isMesh) return;
+              o.castShadow = false;
+              o.receiveShadow = true;
+              const isolate = (m) => {
+                if (!m || m.name !== 'M_BossGateAccent') return m;
+                const cm = m.clone();
+                cm.toneMapped = false;
+                gl.accentMats.push(cm);
+                return cm;
+              };
+              o.material = Array.isArray(o.material) ? o.material.map(isolate) : isolate(o.material);
+            });
+            gl.modelSlot.add(clone);
+            this.applyGateAppearance(i, gl.good);
+          }
+        }
+
+        this.assetsLoaded = true;
+      },
+      undefined,
+      (e) => console.warn('boss_assets.glb', e),
+    );
+  }
+
+  applyGateAppearance(i, good) {
+    const gl = this.gateLanes[i];
+    if (!gl) return;
+    gl.good = !!good;
+    const hex = good ? 0x35e08b : 0xff453a;
+    gl.signMat.map = good ? this.greenTex : this.redTex;
+    gl.signMat.needsUpdate = true;
+    gl.fieldMat.color.setHex(good ? 0x35e08b : 0xff3b30);
+    for (let k = 0; k < gl.accentMats.length; k++) {
+      const m = gl.accentMats[k];
+      m.color.setHex(hex);
+      if (m.emissive) {
+        m.emissive.setHex(hex);
+        m.emissiveIntensity = good ? 2.5 : 2.3;
+      }
+    }
   }
 
   controlsCoach() {
@@ -207,12 +403,15 @@ export class BossController {
     this.hp = 0;
     this.maxHp = 0;
     this.t = 0;
+    this.bossX = LANES[1];
     this.telegraphT = 0;
     this.telegraphLanes.length = 0;
     this.gateWave = null;
     this.buffetGroup.visible = false;
     this.gatesGroup.visible = false;
+    this.coachBeaconGroup.visible = false;
     this.parryCue.visible = false;
+    this.parryInnerCue.visible = false;
     this.parryHalo.visible = false;
     if (this.lastParryActive) {
       this.lastParryActive = false;
@@ -229,6 +428,7 @@ export class BossController {
     }
     this.projectiles.length = 0;
     this.parryCue.visible = false;
+    this.parryInnerCue.visible = false;
     this.parryHalo.visible = false;
   }
 
@@ -262,10 +462,12 @@ export class BossController {
       c.shadow.visible = true;
       c.object.rotation.set(0, Math.PI, 0);
       c.play(id === 3 ? 'Wave' : 'Run', { fade: 0.1 });
+      this.coachBeaconGroup.visible = true;
       if (id === 3) this.spawnGateWave();
     } else if (id === 2) {
       this.r.coach.object.visible = false;
       this.r.coach.shadow.visible = false;
+      this.coachBeaconGroup.visible = false;
       this.buffetGroup.visible = true;
       this.syncLocks();
     }
@@ -295,9 +497,26 @@ export class BossController {
   }
 
   syncLocks() {
+    if (!this.locks.length) return;
     const ratio = this.maxHp > 0 ? this.hp / this.maxHp : 0;
     const shown = Math.ceil(ratio * this.locks.length);
     for (let i = 0; i < this.locks.length; i++) this.locks[i].visible = i < shown;
+  }
+
+  updateBeaconStrobe() {
+    const blink = Math.floor(this.t * 7.5) % 2 === 0;
+    const redInt = blink ? 4.0 : 0.7;
+    const ambInt = blink ? 0.7 : 3.6;
+    for (let i = 0; i < this.beaconRedMats.length; i++) {
+      const m = this.beaconRedMats[i];
+      if (m.emissive) m.emissiveIntensity = redInt;
+      m.color.setHex(blink ? 0xff3b30 : 0x5c100d);
+    }
+    for (let i = 0; i < this.beaconAmberMats.length; i++) {
+      const m = this.beaconAmberMats[i];
+      if (m.emissive) m.emissiveIntensity = ambInt;
+      m.color.setHex(blink ? 0x6b3a08 : 0xffb82e);
+    }
   }
 
   spawnProjectile(kind, lane, distAhead, speed, isAmmo = false) {
@@ -310,6 +529,7 @@ export class BossController {
       kind,
       lane,
       d: this.r.d + distAhead,
+      prevDz: distAhead,
       y: isAmmo ? 1.15 : 1.25,
       speed,
       isAmmo,
@@ -319,25 +539,35 @@ export class BossController {
     });
   }
 
-  spawnGateWave() {
-    const goodLane = Math.floor(Math.random() * 3);
-    this.gateWave = { d: this.r.d + 44, goodLane, crossed: false };
+  spawnGateWave(goodLane = Math.floor(Math.random() * 3), distAhead = 44) {
+    this.gateWave = { d: this.r.d + distAhead, goodLane, crossed: false };
     this.gatesGroup.visible = true;
     this.gatesGroup.position.set(0, 0, -this.gateWave.d);
-    for (let i = 0; i < 3; i++) {
-      const good = i === goodLane;
-      const gl = this.gateLanes[i];
-      gl.pillarMat.color.setHex(good ? 0x35e08b : 0xff5544);
-      gl.pillarMat.emissive.setHex(good ? 0x0b5430 : 0x551200);
-      gl.tubeMat.color.setHex(good ? 0x35e08b : 0xff5544);
-      gl.signMat.map = good ? this.greenTex : this.redTex;
-      gl.signMat.needsUpdate = true;
-      gl.fieldMat.color.setHex(good ? 0x35e08b : 0xff3b30);
-    }
+    for (let i = 0; i < 3; i++) this.applyGateAppearance(i, i === goodLane);
     this.setTelegraph([0, 1, 2].filter((l) => l !== goodLane), 0.9);
     // Тренер стає в червону колію і махає руками — намагається збити з пантелику!
     const bait = [0, 1, 2].filter((l) => l !== goodLane);
     this.targetLane = bait[Math.floor(Math.random() * bait.length)];
+  }
+
+  debugTriggerAttack(projDist = 6.2) {
+    if (!this.active) return;
+    const lane = this.r.p.lane;
+    const other = (lane + 1) % 3;
+    this.setTelegraph([lane, other], 1.6);
+    this.clearProjectiles();
+    this.spawnProjectile('burger', lane, projDist, 4, false);
+    this.spawnProjectile('hotdog', other, Math.min(18, projDist + 6.5), 4, false);
+    this.attackCd = 3.0;
+    this.update(0.016);
+  }
+
+  debugTriggerGate(goodLane = 1, distAhead = 20) {
+    if (!this.active || this.id !== 3) return;
+    this.spawnGateWave(goodLane, distAhead);
+    this.setTelegraph([0, 1, 2].filter((l) => l !== goodLane), 1.8);
+    this.gateCd = 3.0;
+    this.update(0.016);
   }
 
   setTelegraph(lanes, dur = 0.75) {
@@ -368,8 +598,8 @@ export class BossController {
       const pr = this.projectiles[i];
       if (pr.isAmmo || pr.reflected) continue;
       const dz = pr.d - d;
-      if (dz < 0.25 || dz > 8.8) continue;
-      if (Math.abs(LANES[pr.lane] - px) > 2.2) continue;
+      if (dz < PARRY_MIN_DZ || dz > PARRY_MAX_DZ) continue;
+      if (Math.abs(LANES[pr.lane] - px) > PARRY_MAX_DX) continue;
       if (dz < bestDz) { bestDz = dz; best = pr; }
     }
     if (!best) return false;
@@ -438,6 +668,11 @@ export class BossController {
     c.object.position.set(this.bossX, 0, cz);
     c.object.rotation.y = Math.PI;
     c.shadow.position.set(this.bossX, 0.02, cz);
+    this.coachBeaconGroup.visible = this.active && (this.id === 1 || this.id === 3);
+    if (this.coachBeaconGroup.visible) {
+      const bob = Math.sin(this.t * 4.6) * 0.08;
+      this.coachBeaconGroup.position.set(this.bossX + 0.56, 1.98 + bob, cz + 0.16);
+    }
   }
 
   update(dt) {
@@ -446,24 +681,27 @@ export class BossController {
     const r = this.r, p = r.p;
     this.t += dt;
 
-    // 1. Позиція боса
+    // 1. Позиція боса та строб маяків
+    this.updateBeaconStrobe();
     if (this.id === 2) {
       this.bossX = MathUtils.lerp(this.bossX, LANES[this.targetLane], Math.min(1, dt * 4.5));
       this.buffetGroup.position.set(this.bossX, 0, -r.d - 19.5);
-      const blink = Math.floor(this.t * 8) % 2 === 0;
-      this.beaconMat.color.setHex(blink ? 0xff3b30 : 0xffd23f);
     }
 
-    // 2. Телеграфи попереджень на коліях (з анімованими шевронами)
+    // 2. Телеграфи попереджень на коліях (з анімованими шевронами й плавним згасанням)
     if (this.telegraphT > 0) {
       this.telegraphT = Math.max(0, this.telegraphT - dt);
-      if (this.chevronTex) this.chevronTex.offset.y -= dt * 3.8;
-      const pulse = 0.55 + Math.abs(Math.sin(this.t * 16)) * 0.4;
+      this.telegraphScroll += dt * 3.8;
+      const pulse = 0.42 + Math.abs(Math.sin(this.t * 14)) * 0.24;
       for (let i = 0; i < 3; i++) {
         const m = this.telegraphs[i];
         const on = this.telegraphLanes.includes(i) && this.telegraphT > 0;
         m.visible = on;
-        if (on) { m.position.z = -r.d - 22; m.material.opacity = pulse; }
+        if (on) {
+          m.position.z = -r.d - 22;
+          m.material.uniforms.uScroll.value = this.telegraphScroll;
+          m.material.uniforms.uOpacity.value = pulse;
+        }
       }
     } else {
       for (let i = 0; i < 3; i++) this.telegraphs[i].visible = false;
@@ -541,15 +779,20 @@ export class BossController {
       }
     }
 
-    // 4. Оновлення снарядів боса + індикатор парі + колізії
+    // 4. Оновлення снарядів боса + чесний індикатор парі + swept-колізії (без пропусків на лагах)
     let parryTarget = null, parryBestDz = 99;
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
+      const prevDz = typeof pr.prevDz === 'number' ? pr.prevDz : (pr.d - r.d);
       pr.spin += dt * (pr.reflected ? 10 : 4);
       if (pr.reflected) pr.d += pr.speed * dt;
       else pr.d += (r.speed - pr.speed) * dt;
 
       const dz = pr.d - r.d;
+      pr.prevDz = dz;
+      const dzMin = Math.min(prevDz, dz);
+      const dzMax = Math.max(prevDz, dz);
+
       if (pr.reflected) {
         if (dz >= 15.5) {
           r.itemPools[pr.kind]?.release(pr.idx);
@@ -567,7 +810,7 @@ export class BossController {
         }
         const dx = Math.abs(LANES[pr.lane] - p.x);
         if (pr.isAmmo) {
-          if (dz >= -1.2 && dz <= 1.6 && dx < 1.4) {
+          if (dzMin <= 1.6 && dzMax >= -1.2 && dx < 1.4) {
             r.itemPools[pr.kind]?.release(pr.idx);
             this.projectiles.splice(i, 1);
             const tdLv = r.perkLv?.('turboDumbbell') || 0;
@@ -584,11 +827,11 @@ export class BossController {
             continue;
           }
         } else {
-          if (dz >= 0.3 && dz <= 8.5 && dz < parryBestDz) {
+          if (dz >= PARRY_MIN_DZ && dz <= PARRY_MAX_DZ && dx <= PARRY_MAX_DX && dz < parryBestDz) {
             parryBestDz = dz;
             parryTarget = pr;
           }
-          if (dz >= -0.8 && dz <= 1.15 && dx < 1.15 && p.y < 2.2) {
+          if (dzMin <= 1.15 && dzMax >= -0.8 && dx < 1.15 && p.y < 2.2) {
             if (p.ironT > 0 || p.boostT > 0) {
               pr.reflected = true; pr.speed = 62;
               r.hitStop = 0.045; sfx.parry();
@@ -621,15 +864,22 @@ export class BossController {
 
     if (parryTarget) {
       this.parryCue.visible = true;
+      this.parryInnerCue.visible = true;
       this.parryHalo.visible = true;
       const x = LANES[parryTarget.lane], y = parryTarget.y, z = -parryTarget.d;
-      const pulse = 1 + Math.sin(this.t * 22) * 0.16;
-      this.parryCue.position.set(x, y, z + 0.2);
+      const pulse = 1 + Math.sin(this.t * 20) * 0.12;
+      const approach = MathUtils.clamp((parryBestDz - PARRY_MIN_DZ) / (PARRY_MAX_DZ - PARRY_MIN_DZ), 0, 1);
+      const innerScale = 0.85 + approach * 0.45;
+      this.parryCue.position.set(x, y, z + 0.24);
       this.parryCue.scale.setScalar(pulse);
-      this.parryHalo.position.set(x, y, z + 0.1);
-      this.parryHalo.scale.setScalar(pulse);
+      this.parryInnerCue.position.set(x, y, z + 0.28);
+      this.parryInnerCue.scale.setScalar(innerScale);
+      this.parryHalo.position.set(x, y, z + 0.12);
+      this.parryHalo.scale.setScalar(pulse * 1.05);
+      this.parryHalo.material.opacity = 0.42 + (1 - approach) * 0.26;
     } else {
       this.parryCue.visible = false;
+      this.parryInnerCue.visible = false;
       this.parryHalo.visible = false;
     }
     const parryNow = Boolean(parryTarget);

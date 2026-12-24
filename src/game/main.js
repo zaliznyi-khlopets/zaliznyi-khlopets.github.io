@@ -189,6 +189,12 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       runner.boss.reset();
       runner.boss.start(id, lap);
     },
+    stopBoss: () => {
+      runner.boss.reset();
+      runner.emit('boss', { active: false });
+    },
+    triggerBossAttack: (projDist = 6.2) => runner.boss.debugTriggerAttack(projDist),
+    triggerBossGate: (goodLane = 1, distAhead = 20) => runner.boss.debugTriggerGate(goodLane, distAhead),
     triggerPerkChoice: (bossId = 1) => runner.openPerkChoice(bossId),
     triggerIronMode: () => { runner.will = 100; runner.activateIronWill(); },
     setDarkStretch: (v) => { runner.forceDark = v === null ? null : !!v; },
