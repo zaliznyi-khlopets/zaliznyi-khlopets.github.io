@@ -64,7 +64,7 @@ export function ironWillTuning(lap = 0, ironCoreLv = 0) {
   };
 }
 
-/** Боковий вітер на мостах: свайп назустріч або підкат дає попутний порив, інакше здуває на сусідню колію. */
+/** Боковий вітер на мостах: свайп назустріч або підкат дає попутний порив, інакше здуває в безпечну сусідню колію або лише хитає (sway). */
 export function resolveBridgeWind({
   windDir = 1,
   playerLane = 1,
@@ -75,16 +75,20 @@ export function resolveBridgeWind({
   jetpackT = 0,
   boardT = 0,
   shieldT = 0,
+  nextLaneSafe = true,
 } = {}) {
   const dir = windDir >= 0 ? 1 : -1;
   if (ironT > 0 || jetpackT > 0 || boardT > 0 || shieldT > 0) {
     return { outcome: 'immune', nextLane: playerLane, kgBonus: 0, willBonus: 0 };
   }
-  if (slideT > 0 || (lastSwipeDir === -dir && swipeAge <= 1.25)) {
+  if (slideT > 0 || (lastSwipeDir === -dir && swipeAge <= 1.5)) {
     return { outcome: 'slipstream', nextLane: playerLane, kgBonus: 2.5, willBonus: 12 };
   }
-  const nextLane = Math.max(0, Math.min(2, playerLane + dir));
-  return { outcome: 'pushed', nextLane, kgBonus: 0, willBonus: 0 };
+  const targetLane = Math.max(0, Math.min(2, playerLane + dir));
+  if (targetLane !== playerLane && nextLaneSafe) {
+    return { outcome: 'pushed', nextLane: targetLane, kgBonus: 0, willBonus: 0 };
+  }
+  return { outcome: 'sway', nextLane: playerLane, kgBonus: 0, willBonus: 0 };
 }
 
 /** «Ідеальна стрілка»: вчасний стрибок або свіжий свайп на стрілці дає ривок і бонус. */

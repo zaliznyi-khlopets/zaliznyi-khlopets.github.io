@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Group, BufferGeometry, BufferAttribute, Points, PointsMaterial,
   AdditiveBlending, SRGBColorSpace, ACESFilmicToneMapping, MathUtils, DirectionalLight, PointLight, PCFShadowMap,
-  Mesh, PlaneGeometry, RingGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, Sprite, SpriteMaterial, Color,
+  Mesh, PlaneGeometry, RingGeometry, BoxGeometry, CylinderGeometry, SphereGeometry, DoubleSide, MeshBasicMaterial, CanvasTexture, RepeatWrapping, Sprite, SpriteMaterial, Color,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { World, LANES, LANE, STATIONS, FINISH_AT, GLOW } from './world.js';
@@ -182,17 +182,42 @@ export class Runner {
       ring.position.y = 0.04; pad.add(ring); pad.visible = false; this.scene.add(pad);
       return { mesh: pad, ring, active: false, lane: 1, d: 0, used: false };
     });
-    // Боковий вітер на мостах: напівпрозорі бірюзові смуги крізь усі 3 колії
+    // Боковий вітер на мостах: м’які пір’ясті стрічки з альфа-градієнтом крізь усі 3 колії
     this.windStreaks = new Group();
-    this.windStreakMat = new MeshBasicMaterial({
-      color: 0x7ce8ff, transparent: true, opacity: 0.72,
-      blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
-    });
-    this.windStreakGeo = new PlaneGeometry(5.6, 0.11);
-    for (let i = 0; i < 8; i++) {
-      const s = new Mesh(this.windStreakGeo, this.windStreakMat);
-      s.position.set((i % 3 - 1) * 2.4, 0.75 + (i % 4) * 0.78, -(6 + i * 1.6));
+    const windCv = document.createElement('canvas'); // vfx-only
+    windCv.width = 256; windCv.height = 32;
+    const wctx = windCv.getContext('2d');
+    const wimg = wctx.createImageData(256, 32);
+    for (let y = 0; y < 32; y++) {
+      const ny = (y / 31) * 2 - 1;
+      const vy = Math.exp(-ny * ny * 3.8);
+      for (let x = 0; x < 256; x++) {
+        const u = x / 255;
+        const fade = Math.pow(Math.sin(u * Math.PI), 1.35) * (0.72 + 0.28 * u);
+        const a = Math.max(0, Math.min(255, Math.round(vy * fade * 255)));
+        const k = (y * 256 + x) * 4;
+        wimg.data[k] = 225; wimg.data[k + 1] = 248; wimg.data[k + 2] = 255; wimg.data[k + 3] = a;
+      }
+    }
+    wctx.putImageData(wimg, 0, 0);
+    this.windStreakTex = new CanvasTexture(windCv); // vfx-only
+    const windColors = [0x8ef0ff, 0xd8faff, 0x3ae6ff];
+    this.windRibbonMeta = [];
+    for (let i = 0; i < 14; i++) {
+      const len = 4.2 + ((i * 1.37) % 4.8);
+      const h = 0.14 + ((i * 0.071) % 0.24);
+      const baseOp = 0.36 + ((i * 0.13) % 0.36);
+      const mat = new MeshBasicMaterial({ // vfx-only
+        color: windColors[i % windColors.length], map: this.windStreakTex,
+        transparent: true, opacity: 0, blending: AdditiveBlending,
+        depthWrite: false, side: DoubleSide, toneMapped: false,
+      });
+      const s = new Mesh(new PlaneGeometry(len, h), mat); // vfx-only
+      const baseY = 0.55 + ((i * 0.67) % 3.1);
+      const baseZ = -(4.0 + i * 1.65);
+      s.position.set(((i * 3.7) % 18) - 9, baseY, baseZ);
       this.windStreaks.add(s);
+      this.windRibbonMeta.push({ mat, baseOp, baseY, speed: 20 + (i % 5) * 4.2, offset: i * 1.9, tilt: ((i % 3) - 1) * 0.03 });
     }
     this.windStreaks.visible = false;
     this.scene.add(this.windStreaks);
@@ -257,42 +282,59 @@ export class Runner {
       active: false, d: 0, safeLane: 0, riskLane: 2, used: false,
     }));
 
-    // Обрив мосту + трамплін із слоу-мо
+    // Обрив мосту + сталевий трамплін (Blender GLB + легка анімована гладь води внизу)
     this.bridgeGapRig = new Group();
-    const pit = new Mesh(
-      new PlaneGeometry(3.2, 13.0).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ color: '#041022', side: DoubleSide }),
-    );
-    pit.position.set(0, 0.03, 0);
-    const waterGlint = new Mesh(
-      new PlaneGeometry(2.6, 11.4).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ color: '#0B4B6B', transparent: true, opacity: 0.72, side: DoubleSide }),
-    );
-    waterGlint.position.set(0, 0.045, 0);
-    this.bridgeGapRig.add(pit, waterGlint);
-    const beaconPostGeo = new BoxGeometry(0.18, 0.95, 0.18);
-    const beaconPostMat = new MeshBasicMaterial({ color: '#22283A' });
-    const beaconBulbGeo = new SphereGeometry(0.17, 10, 8);
-    const beaconBulbMat = new MeshBasicMaterial({ color: '#FF4455', toneMapped: false });
-    for (const [bx, bz] of [[-1.42, -5.8], [1.42, -5.8], [-1.42, 5.8], [1.42, 5.8]]) {
-      const post = new Mesh(beaconPostGeo, beaconPostMat); post.position.set(bx, 0.48, bz);
-      const bulb = new Mesh(beaconBulbGeo, beaconBulbMat); bulb.position.set(bx, 1.02, bz);
-      this.bridgeGapRig.add(post, bulb);
+    this.chasmBeaconMats = [];
+    const wgCv = document.createElement('canvas'); // vfx-only
+    wgCv.width = 128; wgCv.height = 128;
+    const wgCtx = wgCv.getContext('2d');
+    wgCtx.fillStyle = '#041225';
+    wgCtx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 24; i++) {
+      const ry = (i * 19 + 7) % 128;
+      const rx = (i * 37) % 96;
+      const rw = 18 + (i * 13) % 34;
+      wgCtx.fillStyle = i % 3 === 0 ? 'rgba(42,188,220,0.34)' : 'rgba(18,96,142,0.42)';
+      wgCtx.fillRect(rx, ry, rw, 3);
     }
-    const gapRamp = new Group();
-    const rampBody = new Mesh(new BoxGeometry(2.6, 0.36, 5.4), new MeshBasicMaterial({ color: '#1B2238' }));
-    const rampStripeMat = new MeshBasicMaterial({ color: '#FFD23F', toneMapped: false });
-    for (let k = 0; k < 3; k++) {
-      const bar = new Mesh(new BoxGeometry(2.2, 0.06, 0.42), rampStripeMat);
-      bar.position.set(0, 0.21, -1.6 + k * 1.5);
-      rampBody.add(bar);
-    }
-    rampBody.rotation.x = 0.24;
-    rampBody.position.set(0, 0.65, 8.2);
-    gapRamp.add(rampBody);
-    this.bridgeGapRig.add(gapRamp);
+    this.chasmWaterTex = new CanvasTexture(wgCv); // vfx-only
+    this.chasmWaterTex.colorSpace = SRGBColorSpace;
+    this.chasmWaterTex.wrapS = RepeatWrapping;
+    this.chasmWaterTex.wrapT = RepeatWrapping;
+    this.chasmWaterMat = new MeshBasicMaterial({ // vfx-only
+      map: this.chasmWaterTex, color: 0x3ba8c8, transparent: true, opacity: 0.78, side: DoubleSide,
+    });
+    const waterGlint = new Mesh(new PlaneGeometry(2.96, 11.9).rotateX(-Math.PI / 2), this.chasmWaterMat); // vfx-only
+    waterGlint.position.set(0, 0.042, 0);
+    this.bridgeGapRig.add(waterGlint);
     this.bridgeGapRig.visible = false;
     this.scene.add(this.bridgeGapRig);
+    new GLTFLoader().load(
+      new URL('/models/world/bridge_chasm.glb', location.href).href,
+      (gltf) => {
+        const root = gltf.scene;
+        root.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = false;
+          o.receiveShadow = true;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const mat of mats) {
+            if (!mat) continue;
+            if (mat.name === 'M_RampGlow' || mat.name === 'M_RampGold') {
+              mat.toneMapped = false;
+              if (mat.emissive) mat.emissiveIntensity = 2.0;
+            } else if (mat.name === 'M_BeaconRed') {
+              mat.toneMapped = false;
+              if (mat.emissive) mat.emissiveIntensity = 3.0;
+              if (!this.chasmBeaconMats.includes(mat)) this.chasmBeaconMats.push(mat);
+            }
+          }
+        });
+        this.bridgeGapRig.add(root);
+      },
+      undefined,
+      (e) => console.warn('bridge_chasm.glb', e),
+    );
 
     // Штормова блискавка: кільце-приціл на рейках + вертикальний розряд із неба
     this.lightningRig = new Group();
@@ -549,7 +591,7 @@ export class Runner {
     this.roofCarId = null; this.roofStreak = 0; this.roofKingOn = false;
     this.activeWind = null; this.nextStripD = 230; this.nextChoiceD = 470;
     this.lightning = null; this.nextLightningD = 1150; this.portalState = null;
-    this.bridgeGapRig.visible = false;
+    this._debugGapHold = false; this.bridgeGapRig.visible = false;
     this.lightningRig.visible = false; this.lightningBolt.visible = false;
     this.biomePortal.visible = false;
     this.windStreaks.visible = false; this.emit('wind', null);
@@ -662,11 +704,29 @@ export class Runner {
   setTarpanSponsors(nicks = []) {
     this.tarpanSponsors = [...new Set((Array.isArray(nicks) ? nicks : []).filter(Boolean))];
   }
-  debugTriggerWind(dir = 1) {
-    this.activeWind = { dir: dir >= 0 ? 1 : -1, untilD: this.d + 36 };
+  debugTriggerWind(dir = 1, ahead = 14) {
+    const dVal = dir >= 0 ? 1 : -1;
+    const gustD = this.d + Math.max(0, Number(ahead) || 0);
+    this.activeWind = { dir: dVal, warnD: this.d - 12, gustD, untilD: gustD + 24 };
     this.windStreaks.visible = true;
     this.windStreaks.position.set(0, 0, -this.d);
-    this.emit('wind', { dir: this.activeWind.dir });
+    this.obstacles.push({
+      kind: 'bridge', lane: 1, d: this.d, dNear: this.d, dFar: gustD + 28,
+      solid: false, hit: false, flee: false, slots: [], lights: null, decal: null,
+      gusts: [{ d: gustD, dir: dVal, warned: true, fired: false }],
+    });
+    this.emit('wind', { dir: dVal });
+    const targetLane = Math.max(0, Math.min(2, this.p.lane + dVal));
+    return { dir: dVal, gustD, targetLane, nextLaneSafe: targetLane !== this.p.lane && this.isLaneSafeAhead(targetLane, gustD, 36) };
+  }
+  debugPlaceTrainAhead(lane = 2, ahead = 18) {
+    const l = Math.max(0, Math.min(2, Math.round(Number(lane) || 0)));
+    const dPos = this.d + Math.max(2, Number(ahead) || 18);
+    const tpl = this.track?.obstacles?.find((o) => o.kind === 'train' && Array.isArray(o.cars) && o.cars.length > 0 && !o.s);
+    const cars = tpl?.cars?.length ? tpl.cars : ['er9_head', { name: 'er9_head', flip: true }];
+    const len = consists.layout(this.park, cars).length;
+    this.spawnObstacle({ kind: 'train', rake: tpl?.rake || 'erShort', cars, lane: l, d: dPos, len, top: PHYS.ROOF, runnable: false, s: 0 });
+    return { lane: l, dNear: dPos, dFar: dPos + len };
   }
   debugSpawnSpeedStrip() {
     const slot = this.speedStrips[0];
@@ -712,6 +772,7 @@ export class Runner {
     this.bridgeGapRig.visible = true;
     this.bridgeGapRig.position.set(LANES[1], 0, -(this.d + 19));
   }
+  debugTriggerBridgeGap() { return this.debugSpawnBridgeGap(); }
   debugTriggerLightning(struck = true) {
     this._debugLightHold = true;
     this.lightningRig.visible = true;
@@ -860,6 +921,19 @@ export class Runner {
     else this.kirill.play('Slide', { fade: 0.06, timeScale: 1.3 / (SLIDE_T + 0.12) });
     sfx.slide();
     this.burst(this.p.x, this.p.y + 0.15, -this.d, 0xc8b89a, 8, 2.5, 2.2);
+  }
+
+  /** Чи безпечна колія на відрізку [fromD - 4, fromD + aheadM] (включаючи зустрічні потяги). */
+  isLaneSafeAhead(lane, fromD = this.d, aheadM = 36) {
+    if (lane < 0 || lane > 2) return false;
+    const minD = fromD - 4, maxD = fromD + aheadM;
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const o = this.obstacles[i];
+      if (!o.solid || o.hit || o.flee || o.lane !== lane || o.kind === 'ramp') continue;
+      if (o.dFar >= minD && o.dNear <= maxD) return false;
+      if (o.s < 0 && o.m <= maxD + 4 && (o.m + o.len / (1 - o.s)) >= minD) return false;
+    }
+    return true;
   }
 
   /** Чи стоїть щось у колії на рівні гравця просто зараз (для бокового удару). */
@@ -1318,19 +1392,22 @@ export class Runner {
       }
     }
 
-    // Боковий вітер на мостах: попередження, візуальні смуги, попутний порив або зсув на сусідню колію
+    // Боковий вітер на мостах: довге попередження (46 м), пір’ясті стрічки, чесний sway при зайнятій колії попереду
     for (let i = 0; i < this.obstacles.length; i++) {
       const o = this.obstacles[i];
       if (o.kind !== 'bridge' || !o.gusts) continue;
       for (const g of o.gusts) {
-        if (!g.warned && d >= g.d - 24 && d <= g.d + 8) {
+        if (!g.warned && d >= g.d - 46 && d <= g.d + 8) {
           g.warned = true;
-          this.activeWind = { dir: g.dir, untilD: g.d + 10 };
+          this.activeWind = { dir: g.dir, warnD: g.d - 46, gustD: g.d, untilD: g.d + 10 };
           sfx.wind();
           this.emit('wind', { dir: g.dir });
         }
         if (!g.fired && d >= g.d) {
           g.fired = true;
+          const targetLane = Math.max(0, Math.min(2, p.lane + g.dir));
+          const nextLaneSafe = targetLane !== p.lane && this.isLaneSafeAhead(targetLane, d, 36);
+          const ownLaneSafe = this.isLaneSafeAhead(p.lane, d, 14);
           const res = resolveBridgeWind({
             windDir: g.dir,
             playerLane: p.lane,
@@ -1341,6 +1418,7 @@ export class Runner {
             jetpackT: p.jetpackT,
             boardT: p.boardT,
             shieldT: p.shieldT,
+            nextLaneSafe,
           });
           if (res.outcome === 'slipstream') {
             this.addKg(-res.kgBonus, true);
@@ -1349,27 +1427,48 @@ export class Runner {
             this.burst(p.x, p.y + 1.1, -d, 0x00f5d4, 20, 4.5, 4);
             this.emit('popup', { text: 'ПОПУТНИЙ ПОРИВ!', kind: 'power', label: '−2,5 кг · +12 Волі' });
           } else if (res.outcome === 'pushed' && res.nextLane !== p.lane && !this.blocked(res.nextLane)) {
-            p.laneFrom = p.lane; p.lane = res.nextLane; p.vx += g.dir * 5.5;
-            this.shake = Math.max(this.shake, 0.25); vibrate(18);
-            this.emit('popup', { text: 'ПОРИВ ВІТРУ!', kind: 'bad', label: 'здуло на сусідню колію' });
+            const changing = Math.abs(p.x - LANES[p.lane]) > 0.35;
+            if (!changing || ownLaneSafe) {
+              p.laneFrom = p.lane; p.lane = res.nextLane; p.vx += g.dir * 3.2;
+              this.shake = Math.max(this.shake, 0.22); vibrate(16);
+              this.emit('popup', { text: 'ПОРИВ ВІТРУ!', kind: 'bad', label: 'здуло на сусідню колію' });
+            } else {
+              p.vx += g.dir * 1.2;
+              this.shake = Math.max(this.shake, 0.16); vibrate(10);
+              this.emit('popup', { text: 'БОКОВИЙ ВІТЕР', kind: 'bad', label: 'ТРИМАЙСЯ!' });
+            }
+          } else if (res.outcome === 'sway' || res.outcome === 'pushed') {
+            p.vx += g.dir * (ownLaneSafe ? 2.2 : 1.0);
+            this.shake = Math.max(this.shake, 0.2); vibrate(12);
+            this.emit('popup', { text: 'БОКОВИЙ ВІТЕР', kind: 'bad', label: 'ТРИМАЙСЯ!' });
           }
         }
       }
     }
     if (this.activeWind) {
-      if (d > this.activeWind.untilD) {
+      const aw = this.activeWind;
+      if (d > aw.untilD) {
         this.activeWind = null;
         this.windStreaks.visible = false;
         this.emit('wind', null);
       } else {
+        const warnD = aw.warnD ?? (aw.untilD - 56);
+        const gustD = aw.gustD ?? (aw.untilD - 10);
+        const rampIn = d < gustD ? MathUtils.clamp((d - warnD) / Math.max(1, gustD - warnD), 0.38, 1) : 1;
+        const fadeOut = d > gustD ? MathUtils.clamp((aw.untilD - d) / Math.max(1, aw.untilD - gustD), 0, 1) : 1;
+        const envelope = Math.min(rampIn, fadeOut);
         this.windStreaks.visible = true;
         this.windStreaks.position.set(0, 0, -d);
-        const dir = this.activeWind.dir;
+        const dir = aw.dir;
         const ch = this.windStreaks.children;
         for (let i = 0; i < ch.length; i++) {
           const s = ch[i];
-          const phase = ((this.time * 24 + i * 2.3) % 14) - 7;
+          const meta = this.windRibbonMeta[i];
+          const phase = ((this.time * meta.speed + meta.offset) % 22) - 11;
           s.position.x = phase * dir;
+          s.position.y = meta.baseY + Math.sin(this.time * 2.8 + i) * 0.16;
+          s.rotation.z = meta.tilt * dir;
+          meta.mat.opacity = meta.baseOp * envelope;
         }
       }
     }
@@ -1513,6 +1612,15 @@ export class Runner {
       }
     }
     if (!gapVisible && this.bridgeGapRig.visible && !this._debugGapHold) this.bridgeGapRig.visible = false;
+    if (this.bridgeGapRig.visible) {
+      if (this.chasmWaterTex) {
+        this.chasmWaterTex.offset.y = (this.time * 0.22) % 1;
+      }
+      if (this.chasmBeaconMats.length) {
+        const pulse = this.reduced ? 2.6 : 1.6 + Math.abs(Math.sin(this.time * 5.2)) * 2.6;
+        for (let i = 0; i < this.chasmBeaconMats.length; i++) this.chasmBeaconMats[i].emissiveIntensity = pulse;
+      }
+    }
 
     // Штормова блискавка + «Перевантаження броні» в Залізному режимі
     if (!this.boss.active && !this.lightning && d >= this.nextLightningD && (this.currentBiome?.id === 'iron_storm' || this.expressLap >= 2 || d >= 1450)) {

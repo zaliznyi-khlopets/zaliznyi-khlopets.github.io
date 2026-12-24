@@ -63,18 +63,40 @@ test('підкат рятує на даху перед тунелем, а без
   assert.equal(resolveTunnelRoofCollision({ y: PHYS.ROOF }), 'crash');
 });
 
-test('боковий вітер на мостах: свайп назустріч або підкат дають попутний порив, захист імунітет', () => {
+test('боковий вітер на мостах: свайп назустріч (<=1.5с) або підкат дають попутний порив, зайнята колія дає sway, захист імунітет', () => {
   assert.deepEqual(
     resolveBridgeWind({ windDir: 1, playerLane: 1, lastSwipeDir: -1, swipeAge: 0.4 }),
     { outcome: 'slipstream', nextLane: 1, kgBonus: 2.5, willBonus: 12 },
+  );
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, lastSwipeDir: -1, swipeAge: 1.48 }),
+    { outcome: 'slipstream', nextLane: 1, kgBonus: 2.5, willBonus: 12 },
+  );
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, lastSwipeDir: -1, swipeAge: 1.6 }),
+    { outcome: 'pushed', nextLane: 2, kgBonus: 0, willBonus: 0 },
   );
   assert.deepEqual(
     resolveBridgeWind({ windDir: -1, playerLane: 2, slideT: 0.3 }),
     { outcome: 'slipstream', nextLane: 2, kgBonus: 2.5, willBonus: 12 },
   );
   assert.deepEqual(
-    resolveBridgeWind({ windDir: 1, playerLane: 0, lastSwipeDir: 1, swipeAge: 0.2 }),
+    resolveBridgeWind({ windDir: 1, playerLane: 0, lastSwipeDir: 1, swipeAge: 0.2, nextLaneSafe: true }),
     { outcome: 'pushed', nextLane: 1, kgBonus: 0, willBonus: 0 },
+  );
+  // Зайнята сусідня колія попереду → sway (залишає гравця в своїй колії, не кидає під потяг)
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, nextLaneSafe: false }),
+    { outcome: 'sway', nextLane: 1, kgBonus: 0, willBonus: 0 },
+  );
+  // Крайня колія → sway (не pushed в ту саму колію)
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: 1, playerLane: 2, nextLaneSafe: true }),
+    { outcome: 'sway', nextLane: 2, kgBonus: 0, willBonus: 0 },
+  );
+  assert.deepEqual(
+    resolveBridgeWind({ windDir: -1, playerLane: 0, nextLaneSafe: true }),
+    { outcome: 'sway', nextLane: 0, kgBonus: 0, willBonus: 0 },
   );
   assert.equal(
     resolveBridgeWind({ windDir: 1, playerLane: 1, ironT: 2 }).outcome,
@@ -82,6 +104,14 @@ test('боковий вітер на мостах: свайп назустріч
   );
   assert.equal(
     resolveBridgeWind({ windDir: 1, playerLane: 1, boardT: 4 }).outcome,
+    'immune',
+  );
+  assert.equal(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, jetpackT: 2 }).outcome,
+    'immune',
+  );
+  assert.equal(
+    resolveBridgeWind({ windDir: 1, playerLane: 1, shieldT: 2 }).outcome,
     'immune',
   );
 });
