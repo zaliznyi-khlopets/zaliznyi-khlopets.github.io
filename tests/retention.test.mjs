@@ -63,8 +63,27 @@ test('allDailyDone та rankBadgeText коректно формують стат
   assert.equal(allDailyDone([{ done: true }, { done: false }]), false);
   assert.equal(allDailyDone([{ done: true }, { done: true }, { done: true }]), true);
 
-  assert.equal(rankBadgeText({ rankDay: 1, rankWeek: 2 }), '👑 #1 У РЕЙТИНГУ ДНЯ!');
-  assert.equal(rankBadgeText({ rankDay: 2, rankWeek: 4 }), '🏆 №2 ЗА СЬОГОДНІ · №4 ЗА ТИЖДЕНЬ');
-  assert.equal(rankBadgeText({ bestRankBeaten: 5 }), '🏆 ТОП-5 ЗА СЬОГОДНІ');
+  assert.equal(rankBadgeText({ rankDay: 1, rankWeek: 2 }), '#1 У РЕЙТИНГУ ДНЯ!');
+  assert.equal(rankBadgeText({ isLeader: true }), '#1 У РЕЙТИНГУ ДНЯ!');
+  assert.equal(rankBadgeText({ rankDay: 2, rankWeek: 4 }), '№2 ЗА СЬОГОДНІ · №4 ЗА ТИЖДЕНЬ');
+  assert.equal(rankBadgeText({ rankDay: 3 }), '№3 ЗА СЬОГОДНІ');
+  assert.equal(rankBadgeText({ rankWeek: 7 }), '№7 ЗА ТИЖДЕНЬ');
+  assert.equal(rankBadgeText({ bestRankBeaten: 1 }), '#1 У РЕЙТИНГУ ДНЯ!');
+  assert.equal(rankBadgeText({ bestRankBeaten: 5 }), 'ТОП-5 ЗА СЬОГОДНІ');
   assert.equal(rankBadgeText({}), '');
+
+  const emojiRe = /[\p{Extended_Pictographic}\u2600-\u27BF]/u;
+  const samples = [
+    { rankDay: 1, rankWeek: 2 },
+    { isLeader: true },
+    { rankDay: 2, rankWeek: 4 },
+    { rankDay: 3 },
+    { rankWeek: 7 },
+    { bestRankBeaten: 1 },
+    { bestRankBeaten: 5 },
+    {},
+  ];
+  for (const s of samples) {
+    assert.equal(emojiRe.test(rankBadgeText(s)), false, `unexpected emoji in ${JSON.stringify(s)}`);
+  }
 });

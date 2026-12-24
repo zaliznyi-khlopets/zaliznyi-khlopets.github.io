@@ -61,7 +61,7 @@ export async function renderCard(res, { achievements = [], daily = true, best = 
   // низ: виклик і адреса
   g.textAlign = 'center';
   g.fillStyle = C.shirt; g.font = D(64);
-  g.fillText(gained ? 'Твоя черга — зроби краще' : 'Твоя черга', W / 2, 1760);
+  g.fillText(gained ? 'Твоя черга: зроби краще' : 'Твоя черга', W / 2, 1760);
   g.fillStyle = C.ink3; g.font = T(34, 400);
   g.fillText(`kyrylo.site/game${daily ? ` · Рейс дня ${dayLabel(res.seed)}` : ''}`, W / 2, 1826);
   if (best) { g.fillStyle = C.ink5; g.font = T(28, 400); g.fillText(best, W / 2, 1872); }
@@ -132,7 +132,7 @@ function rankBadge(g, txt, y) {
   fit(g, txt, W / 2, y + 48, w - 42, 'center');
 }
 function eventBadge(g, y) {
-  const txt = WINTER ? '❄ РІЗДВЯНИЙ РЕЙС · ПРОТИ АНТИБОНУСУ · −45+ КГ ❄' : '★ ПРОТИ АНТИБОНУСУ · −45+ КГ · 11 ЕФІР ★';
+  const txt = WINTER ? 'РІЗДВЯНИЙ РЕЙС · ПРОТИ АНТИБОНУСУ · −45+ КГ' : 'ПРОТИ АНТИБОНУСУ · −45+ КГ · 11 ЕФІР';
   g.font = D(30);
   const w = Math.min(W - 96, g.measureText(txt).width + 88);
   const x = (W - w) / 2;

@@ -109,13 +109,13 @@ export function allDailyDone(tasks) {
 export function rankBadgeText({ rankDay, rankWeek, bestRankBeaten, isLeader } = {}) {
   const rd = Number(rankDay) || 0;
   const rw = Number(rankWeek) || 0;
-  if (rd === 1 || (isLeader && !rd)) return '👑 #1 У РЕЙТИНГУ ДНЯ!';
-  if (rd > 0 && rw > 0) return `🏆 №${rd} ЗА СЬОГОДНІ · №${rw} ЗА ТИЖДЕНЬ`;
-  if (rd > 0) return `🏆 №${rd} ЗА СЬОГОДНІ`;
-  if (rw > 0) return `🏆 №${rw} ЗА ТИЖДЕНЬ`;
-  if (Number(bestRankBeaten) === 1) return '👑 #1 У РЕЙТИНГУ ДНЯ!';
+  if (rd === 1 || (isLeader && !rd)) return '#1 У РЕЙТИНГУ ДНЯ!';
+  if (rd > 0 && rw > 0) return `№${rd} ЗА СЬОГОДНІ · №${rw} ЗА ТИЖДЕНЬ`;
+  if (rd > 0) return `№${rd} ЗА СЬОГОДНІ`;
+  if (rw > 0) return `№${rw} ЗА ТИЖДЕНЬ`;
+  if (Number(bestRankBeaten) === 1) return '#1 У РЕЙТИНГУ ДНЯ!';
   if (Number(bestRankBeaten) > 0 && Number(bestRankBeaten) <= 10) {
-    return `🏆 ТОП-${bestRankBeaten} ЗА СЬОГОДНІ`;
+    return `ТОП-${bestRankBeaten} ЗА СЬОГОДНІ`;
   }
   return '';
 }

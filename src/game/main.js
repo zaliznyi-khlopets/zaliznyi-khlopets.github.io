@@ -334,6 +334,14 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   addEventListener('resize', () => { runner.resize(); measure(); });
 
   const ghostGate = makeGhostGate(runner.scene);
+  window.__zkGame.triggerGhostGate = (label = 'Іван', remKg = 3.2, tag = '#2') => {
+    if (runner.state === 'intro') { runner.state = 'run'; runner.emit('run'); }
+    const rem = Math.max(0.1, Number(remKg) || 3.2);
+    const targetKg = runner.lostKg + rem;
+    ghostGate.show(runner, { id: `dbg-${tag}-${label}-${Date.now()}`, tag, label, kg: targetKg }, rem);
+    ghostGate.placeAhead(runner, 22);
+  };
+  window.__zkGame.passGhostGate = () => ghostGate.pass(runner);
   const rivalEl = $('rival'), rivalTagEl = $('rivalTag'), rivalNameEl = $('rivalName'), rivalKgEl = $('rivalKg'), rivalFillEl = $('rivalFill');
   let rivalBeaten = false;
 
@@ -347,7 +355,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const streakLabel = st.count > 0
       ? `Серія ${st.count} ${st.count === 1 ? 'день' : st.count < 5 ? 'дні' : 'днів'}${st.shieldBonus ? ' · стартовий щит' : ''}`
       : 'Граємо щодня → щит з 2-го дня';
-    const taskLabel = bonusDone ? '✓ 3/3 → +15% кг' : `Завдання ${doneCount}/3 → +15% кг`;
+    const taskLabel = bonusDone ? 'Виконано 3/3 → +15% кг' : `Завдання ${doneCount}/3 → +15% кг`;
     bar.innerHTML = `<span class="${st.count >= 2 ? 'streakbar__fire' : ''}">${streakLabel}</span><span class="${bonusDone ? 'streakbar__bonus' : ''}">${taskLabel}</span>`;
     bar.toggleAttribute('data-hot', st.shieldBonus || bonusDone);
     bar.hidden = false;
@@ -399,7 +407,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     const canShowGhost = !st.isLeader && st.target && (st.target.kind === 'board' || st.target.kind === 'friend') && st.remaining > 0.05 && st.remaining <= 8;
     if (canShowGhost) {
       ghostGate.show(runner, st.target, st.remaining);
-    } else if (ghostGate.getActiveId() && !ghostGate.isFading()) {
+    } else if (ghostGate.getActiveId() && !ghostGate.getActiveId().startsWith('dbg-') && !ghostGate.isFading()) {
       ghostGate.hide();
     }
 
@@ -1024,7 +1032,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     let bonusNote = '';
     if (r === 'shared' || r === 'downloaded') {
       track('share', { k: 'card' });
-      if (grantShareBonus(daySeedV)) { bonusNote = ' · 🛡️ +щит на наступний забіг!'; paintShareBonusTag(); }
+      if (grantShareBonus(daySeedV)) { bonusNote = ' · +щит на наступний забіг!'; paintShareBonusTag(); }
     }
     if (r === 'downloaded' && touch) showCard(blob);
     msg.dataset.tone = 'ok';
@@ -1037,7 +1045,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     let bonusNote = '';
     if (r === 'shared' || r === 'copied') {
       track('share', { k: 'link' });
-      if (grantShareBonus(daySeedV)) { bonusNote = ' · 🛡️ +щит на наступний забіг!'; paintShareBonusTag(); }
+      if (grantShareBonus(daySeedV)) { bonusNote = ' · +щит на наступний забіг!'; paintShareBonusTag(); }
     }
     const msg = $('shareMsg'); msg.dataset.tone = r === 'fail' ? 'err' : 'ok';
     msg.textContent = r === 'copied' ? `Посилання скопійовано: кидай другу${bonusNote}` : r === 'shared' ? `Надіслано!${bonusNote}` : r === 'fail' ? 'Не вийшло скопіювати' : '';
