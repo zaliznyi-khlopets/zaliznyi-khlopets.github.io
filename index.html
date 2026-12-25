@@ -251,11 +251,17 @@
               <strong data-ev-kg>−0&nbsp;кг</strong>
               <span data-ev-goal>із 500&nbsp;000&nbsp;кг</span>
             </div>
-            <div class="evcard__bar" aria-hidden="true"><i data-ev-bar></i></div>
+            <div class="evcard__track">
+              <div class="evcard__bar" role="progressbar" aria-label="Прогрес колективного івенту" aria-valuemin="0" aria-valuemax="500000" aria-valuenow="0"><i data-ev-bar></i></div>
+              <div class="evcard__ticks" data-ev-ticks aria-hidden="true">
+                <i class="evcard__tick" style="--pos:20%"></i>
+                <i class="evcard__tick" style="--pos:50%"></i>
+              </div>
+            </div>
             <div class="evcard__stages" data-ev-stages aria-hidden="true">
-              <span data-stage="100000">100 т · локомотив</span>
-              <span data-stage="250000">250 т · пів складу</span>
-              <span data-stage="500000">500 т · «Тарпан»</span>
+              <span data-stage="100000" style="--pos:20%"><b>100&nbsp;т</b><small>локомотив</small></span>
+              <span data-stage="250000" style="--pos:50%"><b>250&nbsp;т</b><small>пів&nbsp;складу</small></span>
+              <span data-stage="500000" style="--pos:100%"><b>500&nbsp;т</b><small>«Тарпан»</small></span>
             </div>
             <p class="evcard__meta" data-ev-meta>Рахуємо забіги…</p>
           </div>

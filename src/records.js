@@ -10,12 +10,15 @@ const fmtBoardKg = (kg) => new Intl.NumberFormat('uk-UA', { maximumFractionDigit
 
 let recordsInited = false;
 let recordsIo = null;
+let activePeriod = 'day';
+let loadSeq = 0;
 
 export function initRecords({ eager = false } = {}) {
   if (!recordsInited) {
     recordsInited = true;
     const tabs = [...document.querySelectorAll('[data-period]')];
     const select = (tab, focus) => {
+      recordsIo?.disconnect();
       tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
       $('[data-records-panel]').setAttribute('aria-labelledby', tab.id);
       if (focus) tab.focus();
@@ -34,20 +37,32 @@ export function initRecords({ eager = false } = {}) {
   }
   if (eager || location.hash === '#rekordy') {
     recordsIo?.disconnect();
-    return load('day');
+    return load(activePeriod);
   }
   return Promise.resolve();
 }
 
-async function load(period) {
+async function load(period, { force = false } = {}) {
   const panel = $('[data-records-panel]');
-  if (!cache[period]) panel.innerHTML = skeleton();
-  try {
-    cache[period] ||= await api.getRecords(period);
+  if (!panel) return;
+  activePeriod = period;
+  const seq = ++loadSeq;
+  if (force) delete cache[period];
+  if (cache[period]) {
     render(panel, cache[period], period);
+    return;
+  }
+  panel.innerHTML = skeleton();
+  try {
+    const rows = await api.getRecords(period);
+    const list = Array.isArray(rows) ? rows : [];
+    cache[period] = list;
+    if (seq !== loadSeq || period !== activePeriod) return;
+    render(panel, list, period);
   } catch {
-    panel.innerHTML = '<div class="empty"></div>';
-    errorNotice(panel.firstChild, () => load(period), 'Рекорди не завантажились');
+    if (seq !== loadSeq || period !== activePeriod) return;
+    panel.innerHTML = '<div class="empty empty--error"></div>';
+    errorNotice(panel.firstChild, () => load(period, { force: true }), 'Рекорди не завантажились');
   }
 }
 
@@ -61,14 +76,14 @@ function tierBadge(r) {
   if (t === 'legend') return `<span class="honor honor--legend" title="Головний спонсор рейсу">${icons.crown}<span class="sr-only">Головний спонсор: </span></span>`;
   if (t === 'vip') return `<span class="honor honor--vip" title="VIP-машиніст">${icons.star}<span class="sr-only">VIP-машиніст: </span></span>`;
   if (t === 'gold') return `<span class="honor honor--gold" title="Золотий вагон">${icons.ticket}<span class="sr-only">Золотий вагон: </span></span>`;
-  return `<span class="honor">${icons.ticket}<span class="sr-only">Почесний пасажир: </span></span>`;
+  return `<span class="honor" title="Почесний пасажир">${icons.ticket}<span class="sr-only">Почесний пасажир: </span></span>`;
 }
 
 function render(panel, rows, period) {
   if (!rows.length) {
     panel.innerHTML = `<div class="empty"><span class="empty__ico">${icons.train}</span>
       <p class="empty__title">${period === 'day' ? 'Сьогодні ще ніхто не доїхав до Нового життя' : 'Цього тижня рейс ще порожній'}</p>
-      <p class="empty__text">Перший, хто скине за мене найбільше, стане тут машиністом дня.</p>
+      <p class="empty__text">Перший, хто скине за мене найбільше, стане тут машиністом ${period === 'day' ? 'дня' : 'тижня'}.</p>
       <a class="btn btn--primary btn--sm" href="/game/">${icons.play}Сісти в потяг</a></div>`;
     return;
   }
@@ -80,10 +95,10 @@ function render(panel, rows, period) {
       const rankHtml = rank <= 3
         ? `<span class="rmedal rmedal--${rank}">${rank}</span>`
         : String(rank).padStart(2, '0');
-      const distKm = (r.distanceM / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 });
+      const distKm = ((Number(r.distanceM) || 0) / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 });
       return `<li class="rrow${topCls}">
         <span class="rrow__rank">${rankHtml}</span>
-        <div class="rrow__who" title="${esc(r.nick)}${r.honor ? ' — Пасажир «Тарпана»' : ''}">
+        <div class="rrow__who" title="${esc(r.nick)}${r.honor ? ': Пасажир «Тарпана»' : ''}">
           <span class="rrow__nick">${tierBadge(r)}<span class="rrow__name">${esc(r.nick)}</span></span>
           <span class="rrow__meta">${distKm}&nbsp;км</span>
         </div>
