@@ -11,7 +11,7 @@ import { hooks } from './hooks.js';
 import { ROUTE as STATIONS, FINISH_AT as FINISH } from './route.js';
 import { MAX_RUN_KG } from './patterns.js';
 import { checkRun, dailyTasks, addToDaily } from './achievements.js';
-import { SKINS, PERK_MAP, loadDepot, isSkinUnlocked, setEquippedSkin, setDonorTier, saveDepotRun } from './perks.js';
+import { SKINS, BRANCHES, PERK_MAP, computeBuildSynergies, loadDepot, isSkinUnlocked, setEquippedSkin, setDonorTier, saveDepotRun } from './perks.js';
 import { renderCard, shareCard, shareLink, challengeUrl, readChallenge } from './share.js';
 import { getRoute, tierAtLeast, getMyDonorTier, myTicket, EVENT_GOAL_KG } from '../donate.js';
 import { api } from '../data.js';
@@ -78,7 +78,7 @@ function paintSound() {
     b.setAttribute('aria-pressed', on);
     b.setAttribute('aria-label', on ? 'Вимкнути звук' : 'Увімкнути звук');
     const ico = b.querySelector('.ico'); if (ico) ico.outerHTML = icons[on ? 'soundOn' : 'soundOff'];
-    const l = b.querySelector('[data-sound-label]'); if (l) l.textContent = on ? 'Звук увімкнено' : 'Звук вимкнено';
+    const l = b.querySelector('[data-sound-label]'); if (l) l.textContent = on ? 'Звук: увімк' : 'Звук: вимк';
   }
 }
 document.querySelectorAll('[data-sound]').forEach((b) => b.addEventListener('click', () => { sfx.set(!sfx.enabled); paintSound(); if (sfx.enabled) sfx.good(); }));
@@ -171,8 +171,8 @@ const SAY = {
   boost: 'Мій «Тарпан»! Поїхали!', coach: 'Тільки не свисток…', stumble: 'Ой… вагон широкий',
   second: 'Друге дихання!', station: (name) => `${name}! Біжу далі`,
 };
-const CAUGHT = ['«Попався, любителю хот-догів!»', '«Кириле, присідання о шостій!»', '«Від мене не втечеш — я теж бігав!»', '«Ще кілометр — і я б здався. Жартую.»'];
-const CRASH = ['Вагон не поступився. Вагони взагалі вперті.', 'Бах! Тренер навіть не біг — просто підійшов.', 'Не вписався в колію. Буває і з залізними.'];
+const CAUGHT = ['«Попався, любителю хот-догів!»', '«Кириле, присідання о шостій!»', '«Від мене не втечеш, я теж бігав!»', '«Ще кілометр, і я б здався. Жартую.»'];
+const CRASH = ['Вагон не поступився. Вагони взагалі вперті.', 'Бах! Тренер навіть не біг, просто підійшов.', 'Не вписався в колію. Буває і з залізними.'];
 const GTA_CAUGHT = ['Штраф: 50 присідань прямо на коліях', 'Нічний перекус конфісковано тренером', 'Пульс 170. Тренування починається зараз', 'Від свистка ще ніхто не тікав'];
 const GTA_CRASH = ['Вагон виявився важчим за 190 кг', 'Потяг розклад не змінює', 'Колія зайнята. Дивись на семафор'];
 const voice = { list: null, el: null };
@@ -196,6 +196,11 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     triggerBossAttack: (projDist = 6.2) => runner.boss.debugTriggerAttack(projDist),
     triggerBossGate: (goodLane = 1, distAhead = 20) => runner.boss.debugTriggerGate(goodLane, distAhead),
     triggerPerkChoice: (bossId = 1) => runner.openPerkChoice(bossId),
+    openPerkChoice: (bossId = 1) => runner.openPerkChoice(bossId),
+    showPause: (on = true) => {
+      if (on && runner.state === 'intro') { runner.state = 'run'; runner.emit('run'); }
+      runner.pause(!!on);
+    },
     triggerIronMode: () => { runner.will = 100; runner.activateIronWill(); },
     setDarkStretch: (v) => { runner.forceDark = v === null ? null : !!v; },
     setSkin: (id) => runner.setSkin(id),
@@ -581,6 +586,21 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     btn.toggleAttribute('data-active', !!active);
     $('willLabel').textContent = active ? 'ЗАЛІЗНА БРОНЯ' : lockout > 0 ? `ПЕРЕЗАРЯД ${lockout}с` : ready ? 'ЗАЛІЗНА ВОЛЯ!' : `ВОЛЯ ${pct}%`;
   });
+  const LOCK_ICO = '<svg class="ico depot__lock" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const UP_ICO = '<svg class="ico perkcard__up" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+  const renderSynergies = (syn) => {
+    const box = $('synergyPills');
+    if (!box) return;
+    const active = syn?.active || [];
+    box.hidden = !active.length;
+    box.innerHTML = active.map((b) => {
+      const info = BRANCHES[b];
+      if (!info) return '';
+      const icoName = b === 'agility' ? 'bolt' : b === 'strength' ? 'shield' : 'crown';
+      return `<span class="synpill synpill--${b}" title="${info.synergyDesc}" aria-label="Синергія ${info.synergyTitle}: ${info.synergyDesc}">${icons[icoName] || ''}<span>${info.synergyTitle}</span></span>`;
+    }).join('');
+  };
+  runner.on('synergies', renderSynergies);
   runner.on('perks', (list) => {
     const box = $('perkPills');
     if (!box) return;
@@ -603,14 +623,59 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       if (openScreen === 'perkModal') show(null);
       return;
     }
+    hideHint();
+    if ($('event')) $('event').hidden = true;
+    const syn = computeBuildSynergies(runner.perks);
+    const allContracts = options.length > 0 && options.every((o) => o.tag === 'Контракт');
+    if ($('perkSub')) $('perkSub').textContent = allContracts ? 'Високий Експрес · контракт' : 'Боса подолано';
+    if ($('perk-title')) $('perk-title').textContent = allContracts ? 'Обери умову забігу' : 'Обери підсилення';
+    const meta = $('perkMeta');
+    if (meta) {
+      if (allContracts) {
+        meta.textContent = 'Усі 9 навичок на максимумі. Контракти не дають безсмертя.';
+      } else {
+        meta.innerHTML = ['agility', 'strength', 'greed'].map((b) => {
+          const info = BRANCHES[b];
+          const pts = syn.points[b] || 0;
+          const on = pts >= 3;
+          return `<span class="perksheet__syn perksheet__syn--${b}"${on ? ' data-active=""' : ''}><i></i>${info.name} ${Math.min(3, pts)}/3</span>`;
+        }).join('');
+      }
+      meta.hidden = false;
+    }
     options.forEach((opt, i) => {
       const btn = $(`perkOpt${i}`);
       if (!btn) return;
       const ico = icons[opt.icon] || icons.bolt;
       const br = opt.branch || 'strength';
-      const lvTag = opt.nextLv ? `LV.${opt.nextLv}` : opt.tag;
-      btn.className = `perkcard perkcard--${br}`;
-      btn.innerHTML = `<div class="perkcard__head"><span class="perkcard__title"><span class="perkcard__ico">${ico}</span>${opt.title}</span><span class="perkcard__tag">${opt.isUpgrade ? `↑ ${lvTag}` : lvTag}</span></div><span class="perkcard__desc">${opt.desc}</span>`;
+      const brInfo = BRANCHES[br];
+      const isContract = opt.tag === 'Контракт';
+      const nextLv = isContract ? 0 : (opt.nextLv || 1);
+      const curLv = Math.max(0, nextLv - 1);
+      const maxLv = isContract ? 0 : (opt.maxLv || 3);
+      const eyebrow = isContract ? 'Контракт Експресу' : (brInfo?.name || opt.tag);
+      const tagInner = isContract
+        ? 'КОНТРАКТ'
+        : (opt.isUpgrade ? `${UP_ICO}<span>LV.${nextLv}</span>` : `<span>LV.${nextLv}</span>`);
+      const tagCls = !isContract && opt.isUpgrade ? 'perkcard__tag perkcard__tag--up' : 'perkcard__tag';
+      const pips = isContract
+        ? ''
+        : `<span class="perkcard__pips" aria-hidden="true">${[0, 1, 2].map((idx) => {
+            const st = idx < curLv ? 'filled' : idx === curLv ? 'next' : 'empty';
+            return `<i data-state="${st}"></i>`;
+          }).join('')}</span>`;
+      const pts = syn.points[br] || 0;
+      const stateText = isContract
+        ? (opt.id === 'overdriveContract' ? 'До кінця забігу' : 'Миттєва дія')
+        : (pts === 2 ? 'Відкриє синергію' : nextLv >= maxLv ? 'Максимум навички' : opt.isUpgrade ? 'Підсилення' : 'Нова навичка');
+      btn.className = `perkcard perkcard--${br}${isContract ? ' perkcard--contract' : ''}`;
+      btn.setAttribute('aria-label', `${opt.title}, ${eyebrow}${isContract ? '' : `, рівень ${nextLv} з ${maxLv}`}: ${opt.desc}`);
+      btn.innerHTML = [
+        `<div class="perkcard__eyebrow"><span class="perkcard__branch">${eyebrow}</span><span class="${tagCls}">${tagInner}</span></div>`,
+        `<div class="perkcard__main"><span class="perkcard__ico" aria-hidden="true">${ico}</span><span class="perkcard__title">${opt.title}</span></div>`,
+        `<span class="perkcard__desc">${opt.desc}</span>`,
+        `<div class="perkcard__foot"><span class="perkcard__lvl">${pips}<span class="perkcard__state">${stateText}</span></span><kbd class="perkcard__kbd" aria-hidden="true">${i + 1}</kbd></div>`,
+      ].join('');
     });
     show('perkModal');
   });
@@ -634,8 +699,24 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
   runner.on('say', ({ id, name }) => say(id, name));
   runner.on('stumble', () => { if (!reduced) document.body.animate([{ filter: 'none' }, { filter: 'saturate(.4) brightness(1.3)' }, { filter: 'none' }], { duration: 260 }); });
   runner.on('pause', (v) => {
-    if (v) { show('pause'); sfx.rumble(0); }
-    else if (openScreen === 'pause') { show(null); }
+    if (v) {
+      const pm = $('pauseMeta');
+      if (pm) {
+        const lost = Math.max(0, runner.lostKg || 0);
+        const dist = Math.max(0, Math.round(runner.d || 0));
+        const bosses = runner.stats?.bosses || 0;
+        const perksN = runner.perks?.size || 0;
+        const parts = [`−${fmtKg(lost)} кг`, `${nf.format(dist)} м`];
+        if (bosses > 0) parts.push(`Босів: ${bosses}`);
+        if (perksN > 0) parts.push(`Перків: ${perksN}`);
+        pm.textContent = parts.join(' · ');
+        pm.hidden = false;
+      }
+      show('pause');
+      sfx.rumble(0);
+    } else if (openScreen === 'pause') {
+      show(null);
+    }
   });
   runner.on('busted', ({ reason }) => {
     $('hud').hidden = true;
@@ -885,6 +966,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     if ($('parryBtn')) $('parryBtn').hidden = true;
     ghostGate.hide();
     if ($('perkPills')) { $('perkPills').hidden = true; $('perkPills').innerHTML = ''; }
+    if ($('synergyPills')) { $('synergyPills').hidden = true; $('synergyPills').innerHTML = ''; }
     if ($('willBtn')) { $('willBtn').hidden = true; $('willBtn').removeAttribute('data-ready'); $('willBtn').removeAttribute('data-active'); }
     if ($('perkModal')) $('perkModal').hidden = true;
     if ($('bossGuide')) $('bossGuide').hidden = true;
@@ -1112,7 +1194,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
       const ok = isSkinUnlocked(s, depot);
       const eq = depot.skin === s.id;
       const dAttr = s.donor ? ` data-donor="${s.donor}"` : '';
-      return `<button class="depot__chip" type="button" data-skin="${s.id}"${dAttr} aria-pressed="${eq}" ${ok ? '' : 'data-locked=""'} title="${s.hint}">${ok ? '' : '🔒 '}${s.name}</button>`;
+      return `<button class="depot__chip" type="button" data-skin="${s.id}"${dAttr} aria-pressed="${eq}" ${ok ? '' : 'data-locked=""'} title="${s.hint}">${ok ? '' : LOCK_ICO}<span>${s.name}</span></button>`;
     }).join('');
     const cur = SKINS.find((s) => s.id === depot.skin) || SKINS[0];
     if (hint) hint.textContent = `${cur.name} · ${depot.bossesTotal ? `босів ${depot.bossesTotal} · ` : ''}${nf.format(Math.round(depot.totalKg))} кг`;
@@ -1167,7 +1249,7 @@ async function start({ Runner, fmtDelta, bindInput, park, items, heroes, seed })
     });
     controls();
     const el = $('leader');
-    if (!day) { el.textContent = 'Тренування без рекордів — для розминки й завдань дня'; return; }
+    if (!day) { el.textContent = 'Тренування без рекордів: для розминки й завдань дня'; return; }
     el.textContent = 'Одна траса на всіх до півночі';
     const L = await refreshBoard();
     if (!L || mode !== 'day') return;

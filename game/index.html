@@ -83,6 +83,7 @@
     <div class="hud__bl">
       <div class="powers" id="powers"></div>
       <div class="perkpills" id="perkPills" hidden aria-label="Активні перки"></div>
+      <div class="synpills" id="synergyPills" hidden aria-label="Активні синергії"></div>
     </div>
     <button class="parrybtn" id="parryBtn" type="button" hidden aria-label="Відбити атаку боса"><span data-icon="bolt"></span>ВІДБИТИ!</button>
     <button class="willbtn" id="willBtn" type="button" hidden aria-label="Залізна воля">
@@ -317,7 +318,7 @@
   <!-- Старт: квиток «Рейс дня» -->
   <section class="screen screen--start" id="start" hidden aria-labelledby="start-title">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="Залізний хлопець — на головну"><img src="/mark.svg" width="32" height="32" alt=""><span>Залізний хлопець</span></a>
+      <a class="brand" href="/" aria-label="Залізний хлопець: на головну"><img src="/mark.svg" width="32" height="32" alt=""><span>Залізний хлопець</span></a>
       <div class="topbar__actions">
         <button class="topbar__pwa" type="button" id="installStartBtn" hidden><span data-icon="phone"></span><span>Додаток</span></button>
         <button class="icon-btn" type="button" data-sound aria-pressed="false" aria-label="Звук"><span data-icon="soundOff"></span></button>
@@ -339,7 +340,7 @@
             <span class="rookie__pill" id="rookiePill">УВІМК</span>
           </button>
         </div>
-        <div class="ticket__head"><span class="label" id="modeLabel">Одна траса на&nbsp;всіх</span><span class="label" id="seedLabel">№ —</span></div>
+        <div class="ticket__head"><span class="label" id="modeLabel">Одна траса на&nbsp;всіх</span><span class="label" id="seedLabel">№ …</span></div>
         <p class="run__route">Лозова <span aria-hidden="true">→</span><span class="sr-only">до</span> Нове&nbsp;життя</p>
         <div class="ticket__perf"></div>
         <p class="run__leader" id="leader">Одна траса на&nbsp;всіх до&nbsp;півночі</p>
@@ -362,9 +363,12 @@
 
   <!-- Вибір перка після перемоги над босом -->
   <section class="screen screen--perks" id="perkModal" hidden aria-labelledby="perk-title" role="dialog" aria-modal="true">
-    <div class="gsheet gsheet--card perksheet">
-      <p class="label label--shirt" id="perkSub">Боса подолано!</p>
-      <h2 class="gsheet__title perksheet__title" id="perk-title">Обери підсилення</h2>
+    <div class="gsheet perksheet">
+      <header class="perksheet__head">
+        <p class="label label--shirt" id="perkSub">Боса подолано</p>
+        <h2 class="gsheet__title perksheet__title" id="perk-title">Обери підсилення</h2>
+        <p class="perksheet__meta" id="perkMeta"></p>
+      </header>
       <div class="perksheet__grid">
         <button class="perkcard" type="button" id="perkOpt0"></button>
         <button class="perkcard" type="button" id="perkOpt1"></button>
@@ -385,16 +389,17 @@
 
   <!-- Пауза -->
   <section class="screen screen--pause" id="pause" hidden aria-labelledby="pause-title" role="dialog" aria-modal="true">
-    <div class="gsheet gsheet--card">
+    <div class="gsheet gsheet--card pausesheet">
       <p class="label">Стоїмо на&nbsp;перегоні</p>
       <h2 class="gsheet__title" id="pause-title">Пауза</h2>
+      <p class="pausesheet__meta" id="pauseMeta" hidden></p>
       <div class="gsheet__cta">
         <button class="btn btn--primary btn--block" type="button" id="resume">Їдемо далі <span data-icon="play"></span></button>
         <button class="btn btn--secondary btn--block" type="button" id="restart">Почати заново <span data-icon="retry"></span></button>
         <button class="btn btn--secondary btn--block" type="button" data-card-open="game_pause"><span data-icon="heart"></span>Поповнити банку</button>
         <div class="gsheet__row">
           <a class="btn btn--secondary btn--sm" href="/">На головну</a>
-          <button class="btn btn--secondary btn--sm" type="button" data-sound aria-pressed="false"><span data-icon="soundOff"></span><span data-sound-label>Звук вимкнено</span></button>
+          <button class="btn btn--secondary btn--sm" type="button" data-sound aria-pressed="false"><span data-icon="soundOff"></span><span data-sound-label>Звук: вимк</span></button>
         </div>
       </div>
     </div>
@@ -461,7 +466,7 @@
       <img class="poster__hero" src="/mark.svg" alt="" width="96" height="96" hidden>
     </div>
     <header class="topbar">
-      <a class="brand" href="/" aria-label="Залізний хлопець — на головну"><img src="/mark.svg" width="32" height="32" alt=""><span>Залізний хлопець</span></a>
+      <a class="brand" href="/" aria-label="Залізний хлопець: на головну"><img src="/mark.svg" width="32" height="32" alt=""><span>Залізний хлопець</span></a>
     </header>
     <div class="gsheet">
       <div class="dep" role="table" aria-label="Табло відправлення">

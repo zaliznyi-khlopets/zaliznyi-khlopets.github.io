@@ -1,7 +1,7 @@
 // Залізний хлопець 3.0: дерево білдів (3 гілки, Lv 1–3, синергії), контракти Експресу і пороги скінів Депо.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PERKS, SKINS, pickPerkPair, computeBuildSynergies, isSkinUnlocked } from '../src/game/perks.js';
+import { PERKS, BRANCHES, OVERDRIVE_CONTRACT, TACTICAL_CLEAR, SKINS, pickPerkPair, computeBuildSynergies, isSkinUnlocked } from '../src/game/perks.js';
 
 test('pickPerkPair детермінований для однакового seed і bossIdx', () => {
   const a = pickPerkPair(20261217, 1, new Map());
@@ -76,4 +76,19 @@ test('пороги відкриття скінів у Депо відповід�
   assert.equal(isSkinUnlocked('neon', { ...base, bossesTotal: 1 }), true);
   assert.equal(isSkinUnlocked('gold', { ...base, maxBosses: 3 }), true);
   assert.equal(isSkinUnlocked('tarpan_night', { ...base, totalKg: 500 }), true);
+});
+
+test('тексти перків, гілок, контрактів і скінів не містять довгих/середніх тире та емодзі', () => {
+  const dashRe = /[\u2013\u2014]/;
+  const emojiRe = /\p{Extended_Pictographic}/u;
+  const strings = [];
+  for (const b of Object.values(BRANCHES)) strings.push(b.name, b.synergyTitle, b.synergyDesc);
+  for (const p of [...PERKS, OVERDRIVE_CONTRACT, TACTICAL_CLEAR]) {
+    strings.push(p.title, p.tag, p.desc, ...(p.levels || []));
+  }
+  for (const s of SKINS) strings.push(s.name, s.hint);
+  for (const text of strings) {
+    assert.equal(dashRe.test(text), false, `unexpected dash in: ${text}`);
+    assert.equal(emojiRe.test(text), false, `unexpected emoji in: ${text}`);
+  }
 });
